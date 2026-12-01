@@ -35,6 +35,8 @@ export function followEvents(options: FollowOptions): FollowedEvents {
   let closed = false;
   let current: EventStream | null = null;
   let wake: (() => void) | null = null;
+  let signalClosed!: () => void;
+  const whenClosed = new Promise<null>((resolve) => (signalClosed = () => resolve(null)));
 
   const pause = () =>
     new Promise<void>((resolve) => {
@@ -52,15 +54,18 @@ export function followEvents(options: FollowOptions): FollowedEvents {
   async function* events(): AsyncGenerator<ServerEvent> {
     try {
       while (!closed) {
-        let stream: EventStream;
+        let stream: EventStream | null;
         try {
-          stream = await options.open(lastEventId);
+          const opening = options.open(lastEventId);
+          opening.then((late) => closed && late.close(), () => {});
+          stream = await Promise.race([opening, whenClosed]);
         } catch (error) {
           if (closed) return;
           if (!isDrop(error)) throw error;
           await pause();
           continue;
         }
+        if (!stream) return;
         if (closed) return stream.close();
         if (stream.status !== 200) {
           stream.close();
@@ -69,6 +74,7 @@ export function followEvents(options: FollowOptions): FollowedEvents {
         current = stream;
         try {
           for await (const event of stream.events) {
+            if (closed) break;
             if (event.id !== null) lastEventId = event.id;
             yield event;
           }
@@ -89,6 +95,7 @@ export function followEvents(options: FollowOptions): FollowedEvents {
     events: events(),
     close() {
       closed = true;
+      signalClosed();
       current?.close();
       wake?.();
     },

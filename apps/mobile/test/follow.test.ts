@@ -93,6 +93,27 @@ describe("followEvents", () => {
     expect(opens).toBe(1);
   });
 
+  it("close ends the events while open still waits for the computer, and closes the late stream", async () => {
+    let answer!: (stream: EventStream) => void;
+    const followed = followEvents({ open: () => new Promise((resolve) => (answer = resolve)) });
+    const waiting = followed.events.next();
+    await vi.advanceTimersByTimeAsync(0);
+    followed.close();
+    await expect(waiting).resolves.toEqual({ done: true, value: undefined });
+    const late = stream([event("1")], "hang");
+    answer(late);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(late.closes).toBeGreaterThan(0);
+  });
+
+  it("gives no events already parsed from the same read after close", async () => {
+    const batch = stream([event("1"), event("2"), event("3")], "hang");
+    const followed = followEvents({ open: async () => batch });
+    expect((await followed.events.next()).value).toEqual(event("1"));
+    followed.close();
+    await expect(followed.events.next()).resolves.toEqual({ done: true, value: undefined });
+  });
+
   it("throws on a status other than 200 and closes that stream", async () => {
     const refused = stream([], null, 401);
     const followed = followEvents({ open: async () => refused });
