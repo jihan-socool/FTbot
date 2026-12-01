@@ -7,7 +7,10 @@ export const OFFLINE_MAX_MS = 5 * 60_000;
 /** On a direct route this close means the computer does not know this phone (wire spec, section 11). */
 export const NOT_PAIRED = 4001;
 
-export type StopReason = "removed" | "untrusted" | "stopped";
+/** `removed`: the computer said so inside the encryption, so delete the pairing. `refused`: a direct route closed with
+ * 4001 before or without that message; the close code is not authenticated, so keep the pairing and offer to pair
+ * again. `untrusted`: the computer's key does not match the pairing. */
+export type StopReason = "removed" | "refused" | "untrusted" | "stopped";
 
 export type ConnectionStatus =
   | { kind: "connecting"; route: string; attempt: number }
@@ -43,12 +46,12 @@ type Failure = { stop: StopReason } | { retry: true };
 
 function classify(error: unknown): Failure {
   if (error instanceof NoiseError) return { stop: "untrusted" };
-  if (error instanceof SessionClosed && error.code === NOT_PAIRED) return { stop: "removed" };
+  if (error instanceof SessionClosed && error.code === NOT_PAIRED) return { stop: "refused" };
   return { retry: true };
 }
 
 /** Keeps one session to the computer open: tries each direct route, last good one first, then waits a jittered delay
- * that grows, and grows slower once the computer looks offline. Stops for good when the computer removed this phone
+ * that grows, and grows slower once the computer looks offline. Stops for good when the computer refuses this phone
  * or its key does not match the pairing. */
 export class Connection {
   readonly #options: ConnectionOptions;
@@ -146,7 +149,7 @@ export class Connection {
   async #run(): Promise<void> {
     const cycle = ++this.#cycle;
     this.#lastTry = this.#now();
-    for (const route of [...this.#routes]) {
+    for (const route of this.#routes) {
       this.#set({ kind: "connecting", route, attempt: this.#attempt });
       let session: PhoneSession;
       try {
@@ -163,7 +166,8 @@ export class Connection {
       this.#set({ kind: "open", route, session });
       const code = await session.closed;
       if (cycle !== this.#cycle) return;
-      if (session.removed || code === NOT_PAIRED) return this.#finish("removed");
+      if (session.removed) return this.#finish("removed");
+      if (code === NOT_PAIRED) return this.#finish("refused");
       return this.#schedule(retryDelay(0, this.#random));
     }
     if (cycle !== this.#cycle) return;

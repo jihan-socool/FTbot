@@ -23,8 +23,9 @@ chat with them and answer their approvals and questions. The connection is end t
   foreground, and `retryNow()` from a "Try again" button.
 - Show the reconnect countdown only while the status is `waiting`, from its `retryAt`. Show "Computer is off" while
   `offline` is true, not an error.
-- On `stopped` with `removed`, delete the pairing and offer to pair again. On `untrusted`, do not retry: the key in
-  the QR code does not match the computer.
+- On `stopped` with `removed`, delete the pairing and offer to pair again. On `refused`, offer to pair again but keep
+  the pairing until a new one works: anyone on the Wi-Fi can fake that close. On `untrusted`, do not retry: the key
+  in the QR code does not match the computer.
 
 ## Next, on a Mac
 

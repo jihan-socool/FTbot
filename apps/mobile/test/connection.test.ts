@@ -151,11 +151,20 @@ describe("Connection", () => {
     expect(connection.status.kind).toBe("stopped");
   });
 
-  it("stops when a direct route answers 4001 during the handshake", async () => {
+  it("stops as refused, not removed, on a bare 4001 close, which is not authenticated", async () => {
+    const fake = fakeSession();
+    const connection = connect(async () => fake.session);
+    await flush();
+    fake.drop(4001, false);
+    await flush();
+    expect(connection.status).toEqual({ kind: "stopped", reason: "refused" });
+  });
+
+  it("stops as refused when a direct route answers 4001 during the handshake", async () => {
     const connection = connect(async () => {
       throw new SessionClosed(4001);
     });
-    const stopped = expect(connection.session()).rejects.toEqual(new ConnectionStopped("removed"));
+    const stopped = expect(connection.session()).rejects.toEqual(new ConnectionStopped("refused"));
     await flush();
     await stopped;
   });
