@@ -11,9 +11,33 @@ chat with them and answer their approvals and questions. The connection is end t
 | Encrypted streams (`src/core/yamux.ts`, `session.ts`, `dial.ts`) | Done, tested against FTbot's own computer side |
 | HTTP and the event stream over a stream (`src/core/http.ts`) | Done, tested against FTbot's own computer side |
 | Reading the pairing QR link (`src/core/pairing.ts`) | Done |
+| Staying connected (`src/core/connection.ts`): routes in order with the last good one first, a growing jittered wait, a slower wait while the computer is off, an immediate try after a network change, a stop when this phone was removed | Done, tested with fake timers |
+| An event stream that resumes after a drop with `Last-Event-ID` (`src/core/follow.ts`) | Done |
 | The Expo app, the native WebSocket module, the screens | Next; needs Xcode on a Mac |
 
 `src/core` has no React Native imports, so it runs and is tested in Node.
+
+## What the app screens should use
+
+- Call `Connection.networkChanged()` when iOS reports a new network path, `resume()` when the app returns to the
+  foreground, and `retryNow()` from a "Try again" button.
+- Show the reconnect countdown only while the status is `waiting`, from its `retryAt`. Show "Computer is off" while
+  `offline` is true, not an error.
+- On `stopped` with `removed`, delete the pairing and offer to pair again. On `untrusted`, do not retry: the key in
+  the QR code does not match the computer.
+
+## Next, on a Mac
+
+These need Xcode or a phone, so they are not in `src/core` yet:
+
+- The native WebSocket module that sends no `Origin` header, and a development build (not Expo Go).
+- An app lock with Face ID, and a read-only, encrypted copy of the bots and recent chats for when the Mac is off.
+  Removing the pairing deletes the copy.
+- One inbox for approvals, bot questions and sign-in or captcha requests. Load a long approval again when the
+  connection is back. Disable a button that cannot work, and say why.
+- Per-feature gating on what the computer says it supports, so an older FTbot on the Mac hides what it cannot do.
+- Later: notifications with Allow and Deny on the lock screen, removed when the item is answered on the Mac; a Live
+  Activity for a long bot task; the share sheet to send a photo or link to a bot.
 
 ## Test the core
 

@@ -1,0 +1,173 @@
+import { NoiseError } from "./noise.ts";
+import { SessionClosed, type PhoneSession } from "./session.ts";
+
+export const FAST_RETRY_MS = [0, 1_000, 2_000, 4_000, 8_000] as const;
+export const OFFLINE_FIRST_MS = 15_000;
+export const OFFLINE_MAX_MS = 5 * 60_000;
+/** On a direct route this close means the computer does not know this phone (wire spec, section 11). */
+export const NOT_PAIRED = 4001;
+
+export type StopReason = "removed" | "untrusted" | "stopped";
+
+export type ConnectionStatus =
+  | { kind: "connecting"; route: string; attempt: number }
+  | { kind: "open"; route: string; session: PhoneSession }
+  /** `retryAt` is for a countdown; `offline` once the fast tries are used up. */
+  | { kind: "waiting"; retryAt: number; attempt: number; offline: boolean }
+  | { kind: "stopped"; reason: StopReason };
+
+export class ConnectionStopped extends Error {
+  readonly reason: StopReason;
+  constructor(reason: StopReason) {
+    super(`connection stopped (${reason})`);
+    this.reason = reason;
+  }
+}
+
+export interface ConnectionOptions {
+  routes: readonly string[];
+  dial(route: string): Promise<PhoneSession>;
+  onStatus?(status: ConnectionStatus): void;
+  now?(): number;
+  random?(): number;
+}
+
+export function retryDelay(attempt: number, random: () => number = Math.random): number {
+  const base = attempt < FAST_RETRY_MS.length
+    ? FAST_RETRY_MS[attempt]!
+    : Math.min(OFFLINE_MAX_MS, OFFLINE_FIRST_MS * 2 ** (attempt - FAST_RETRY_MS.length));
+  return Math.round(base * (0.8 + 0.4 * random()));
+}
+
+type Failure = { stop: StopReason } | { retry: true };
+
+function classify(error: unknown): Failure {
+  if (error instanceof NoiseError) return { stop: "untrusted" };
+  if (error instanceof SessionClosed && error.code === NOT_PAIRED) return { stop: "removed" };
+  return { retry: true };
+}
+
+/** Keeps one session to the computer open: tries each direct route, last good one first, then waits a jittered delay
+ * that grows, and grows slower once the computer looks offline. Stops for good when the computer removed this phone
+ * or its key does not match the pairing. */
+export class Connection {
+  readonly #options: ConnectionOptions;
+  readonly #now: () => number;
+  readonly #random: () => number;
+  #routes: string[];
+  #status: ConnectionStatus = { kind: "waiting", retryAt: 0, attempt: 0, offline: false };
+  #attempt = 0;
+  #lastTry = 0;
+  #timer: ReturnType<typeof setTimeout> | null = null;
+  #cycle = 0;
+  #started = false;
+  #waiters: Array<{ resolve(session: PhoneSession): void; reject(error: Error): void }> = [];
+
+  constructor(options: ConnectionOptions) {
+    if (!options.routes.length) throw new Error("no routes");
+    this.#options = options;
+    this.#routes = [...options.routes];
+    this.#now = options.now ?? Date.now;
+    this.#random = options.random ?? Math.random;
+  }
+
+  get status(): ConnectionStatus {
+    return this.#status;
+  }
+
+  start(): void {
+    if (this.#started) return;
+    this.#started = true;
+    void this.#run();
+  }
+
+  /** The open session, now or once one opens. Rejects with ConnectionStopped. */
+  session(): Promise<PhoneSession> {
+    if (this.#status.kind === "open") return Promise.resolve(this.#status.session);
+    if (this.#status.kind === "stopped") return Promise.reject(new ConnectionStopped(this.#status.reason));
+    return new Promise((resolve, reject) => this.#waiters.push({ resolve, reject }));
+  }
+
+  /** A new network path: what failed on the old one may work now. */
+  networkChanged(): void {
+    if (this.#status.kind !== "waiting" || !this.#started) return;
+    this.#attempt = 0;
+    this.#dialNow();
+  }
+
+  /** The app came back to the foreground: keep the backoff, but try no later than OFFLINE_FIRST_MS after the last try. */
+  resume(): void {
+    if (this.#status.kind !== "waiting" || !this.#started) return;
+    const latest = Math.max(this.#now(), this.#lastTry + OFFLINE_FIRST_MS);
+    if (this.#status.retryAt > latest) this.#schedule(latest - this.#now());
+  }
+
+  /** The person asked to try again. */
+  retryNow(): void {
+    if (this.#status.kind === "waiting" && this.#started) this.#dialNow();
+  }
+
+  stop(): void {
+    if (this.#status.kind === "open") this.#status.session.shutdown();
+    this.#finish("stopped");
+  }
+
+  #set(status: ConnectionStatus): void {
+    this.#status = status;
+    if (status.kind === "open") for (const waiter of this.#waiters.splice(0)) waiter.resolve(status.session);
+    if (status.kind === "stopped") for (const waiter of this.#waiters.splice(0)) waiter.reject(new ConnectionStopped(status.reason));
+    this.#options.onStatus?.(status);
+  }
+
+  #finish(reason: StopReason): void {
+    if (this.#status.kind === "stopped") return;
+    this.#cycle += 1;
+    if (this.#timer) clearTimeout(this.#timer);
+    this.#timer = null;
+    this.#set({ kind: "stopped", reason });
+  }
+
+  #dialNow(): void {
+    if (this.#timer) clearTimeout(this.#timer);
+    this.#timer = null;
+    void this.#run();
+  }
+
+  #schedule(delay: number): void {
+    if (this.#timer) clearTimeout(this.#timer);
+    const cycle = this.#cycle;
+    this.#set({ kind: "waiting", retryAt: this.#now() + delay, attempt: this.#attempt, offline: this.#attempt >= FAST_RETRY_MS.length });
+    this.#timer = setTimeout(() => {
+      this.#timer = null;
+      if (cycle === this.#cycle) void this.#run();
+    }, delay);
+  }
+
+  async #run(): Promise<void> {
+    const cycle = ++this.#cycle;
+    this.#lastTry = this.#now();
+    for (const route of [...this.#routes]) {
+      this.#set({ kind: "connecting", route, attempt: this.#attempt });
+      let session: PhoneSession;
+      try {
+        session = await this.#options.dial(route);
+      } catch (error) {
+        if (cycle !== this.#cycle) return;
+        const failure = classify(error);
+        if ("stop" in failure) return this.#finish(failure.stop);
+        continue;
+      }
+      if (cycle !== this.#cycle) return session.shutdown();
+      this.#routes = [route, ...this.#routes.filter((other) => other !== route)];
+      this.#attempt = 0;
+      this.#set({ kind: "open", route, session });
+      const code = await session.closed;
+      if (cycle !== this.#cycle) return;
+      if (session.removed || code === NOT_PAIRED) return this.#finish("removed");
+      return this.#schedule(retryDelay(0, this.#random));
+    }
+    if (cycle !== this.#cycle) return;
+    this.#attempt += 1;
+    this.#schedule(retryDelay(this.#attempt, this.#random));
+  }
+}
