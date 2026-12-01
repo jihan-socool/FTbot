@@ -35,8 +35,7 @@ export function followEvents(options: FollowOptions): FollowedEvents {
   let closed = false;
   let current: EventStream | null = null;
   let wake: (() => void) | null = null;
-  let signalClosed!: () => void;
-  const whenClosed = new Promise<null>((resolve) => (signalClosed = () => resolve(null)));
+  let cancelOpen: (() => void) | null = null;
 
   const pause = () =>
     new Promise<void>((resolve) => {
@@ -56,15 +55,21 @@ export function followEvents(options: FollowOptions): FollowedEvents {
       while (!closed) {
         let stream: EventStream | null;
         try {
-          const opening = options.open(lastEventId);
-          opening.then((late) => closed && late.close(), () => {});
-          stream = await Promise.race([opening, whenClosed]);
+          stream = await new Promise<EventStream | null>((resolve, reject) => {
+            cancelOpen = () => resolve(null);
+            options.open(lastEventId).then((opened) => {
+              if (closed) opened.close();
+              resolve(opened);
+            }, reject);
+          });
         } catch (error) {
           if (closed) return;
           if (!isDrop(error)) throw error;
+          cancelOpen = null;
           await pause();
           continue;
         }
+        cancelOpen = null;
         if (!stream) return;
         if (closed) return stream.close();
         if (stream.status !== 200) {
@@ -95,7 +100,7 @@ export function followEvents(options: FollowOptions): FollowedEvents {
     events: events(),
     close() {
       closed = true;
-      signalClosed();
+      cancelOpen?.();
       current?.close();
       wake?.();
     },
