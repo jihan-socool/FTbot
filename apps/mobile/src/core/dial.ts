@@ -1,7 +1,7 @@
 // Dials one route and returns an open session. The socket is injected: the app passes its native WebSocket module
 // (which never sends an Origin header; the computer refuses one), tests pass Node's built-in WebSocket.
 // Direct routes (Wi-Fi, Tailscale) only; the relay comes in a later phase.
-import { HANDSHAKE_DEADLINE_MS, TRANSPORT_DIRECT, type KeyPair } from "./noise.ts";
+import { HANDSHAKE_DEADLINE_MS, TRANSPORT_DIRECT, type KeyPair, type TransportByte } from "./noise.ts";
 import { PhoneSession, SEND_BUFFER_HIGH, SessionClosed, type RecordTransport } from "./session.ts";
 
 export const DIRECT_PROTOCOL = "omb-e2e.v1";
@@ -53,7 +53,10 @@ export function webSocketFactory(Impl: WebSocketConstructor = globalThis.WebSock
       },
       onceDrained(listener) {
         const check = () => {
-          if (socket.readyState !== 1 || socket.bufferedAmount <= SEND_BUFFER_HIGH / 4) listener();
+          // A closing socket never drains. Answering in the same turn lets the queued writer re-enter here until the
+          // stack overflows, and the close event needs a turn to arrive too.
+          if (socket.readyState !== 1) setTimeout(listener, DRAIN_POLL_MS);
+          else if (socket.bufferedAmount <= SEND_BUFFER_HIGH / 4) listener();
           else setTimeout(check, DRAIN_POLL_MS);
         };
         check();
@@ -74,6 +77,8 @@ export interface DialOptions {
   pingTimeoutMs?: number;
   /** Test-only. */
   ephemeral?: KeyPair;
+  /** Test-only: the relay prologue byte, for the interop server's relay paths. */
+  transportByte?: TransportByte;
 }
 
 /** Rejects with SessionClosed (the close code: 4001 means this phone is not paired, or was removed) or a NoiseError
@@ -94,7 +99,7 @@ export function dial(options: DialOptions): Promise<PhoneSession> {
         try {
           session = new PhoneSession({
             transport,
-            transportByte: TRANSPORT_DIRECT,
+            transportByte: options.transportByte ?? TRANSPORT_DIRECT,
             remoteStatic: options.remoteStatic,
             psk: options.psk,
             app: options.app,

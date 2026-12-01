@@ -9,7 +9,7 @@ import { fromB64u } from "../src/core/bytes.ts";
 import { pskFor } from "../src/core/credentials.ts";
 import { dial, webSocketFactory } from "../src/core/dial.ts";
 import { openEvents, request } from "../src/core/http.ts";
-import { NoiseError } from "../src/core/noise.ts";
+import { NoiseError, TRANSPORT_RELAY } from "../src/core/noise.ts";
 import { SessionClosed, type PhoneSession } from "../src/core/session.ts";
 
 const SERVER = fileURLToPath(new URL("../../../companion/src/e2e/interop-server.ts", import.meta.url));
@@ -18,6 +18,7 @@ interface Ready {
   direct: string;
   relayTransport: string;
   wrongKey: string;
+  removed: string;
   k: string;
   deviceToken: string;
   pairingToken: string;
@@ -128,6 +129,21 @@ describe("the phone port with FTbot's computer side", () => {
   it("stops hard when the computer can't prove it holds the pinned key", async () => {
     const error = await connect(ready.wrongKey).catch((caught: unknown) => caught);
     expect(error).toBeInstanceOf(NoiseError);
+  });
+
+  it("hears inside the encryption that this phone was removed, then the 4001 close", async () => {
+    const key = fromB64u(ready.k)!;
+    const session = await dial({
+      url: ready.removed,
+      socket: webSocketFactory(),
+      remoteStatic: key,
+      psk: pskFor(ready.deviceToken, key),
+      app: "ios/test",
+      transportByte: TRANSPORT_RELAY,
+    });
+    open.push(session);
+    expect(await session.closed).toBe(4001);
+    expect(session.removed).toBe(true);
   });
 
   it("does not connect with the wrong transport byte", async () => {
