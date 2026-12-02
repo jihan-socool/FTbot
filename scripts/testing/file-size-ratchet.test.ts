@@ -40,7 +40,7 @@ const LINES: Record<string, number> = {
   "server/container-computer.ts": 1156,
   "src/components/ModelPicker.tsx": 1017,
   "src/components/PhoneSetupFlow.tsx": 1088,
-  "server/cli.ts": 1053,
+  "server/cli.ts": 1057, // FTbot: +4 for ftbot relay (the command is in server/cli-own-relay.ts)
   "src/components/AttachmentPreview.tsx": 1025,
   "server/meetings/meetbot.ts": 1047,
   "electron/data-dir-lease.node-test.mjs": 846, // the data-folder lease's own tests: many platform cases (Windows probes in data-dir-lease-windows.node-test.mjs)
