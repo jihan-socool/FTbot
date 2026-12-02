@@ -8,7 +8,8 @@ import { isPublicKey, PUBLIC_KEY_BYTES } from "./noise.ts";
 export const DESCRIPTOR_VERSION = 1;
 export const MAX_DESCRIPTOR_CHARS = 1024;
 export const MAX_RELAY_NODES = 4;
-export const RELAY_HOST = /^relay[1-9][0-9]?\.openmausbot\.com$/;
+/** The person's own relay: a lowercase DNS name with a dot and a letter-only last label, never an IP, port or path. */
+export const RELAY_HOST = /^(?=.{4,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/;
 export const PAIRING_SCHEMES = ["ftbot:", "ftbot-dev:", "ftbot-next:"] as const;
 export const MAX_PAIRING_HOSTS = 8;
 
@@ -184,4 +185,16 @@ export function directRoutes(invite: Pick<PairingInvite, "address" | "hosts" | "
     add(invite.address.replace(/\/$/, ""));
   }
   return routes;
+}
+
+/** `wss://<relay>/v1/phone` for each relay the computer named, in its order; none for a phone kept to local routes. */
+export function relayRoutes(descriptor: Pick<E2EDescriptor, "r" | "routes">): string[] {
+  if (descriptor.routes === "local") return [];
+  return (descriptor.r ?? []).map((host) => `wss://${host}/v1/phone`);
+}
+
+/** Every route to the computer: the relay first, since the phone is seldom on the computer's network, then the direct
+ * ones. Connection moves whichever route worked to the front. */
+export function phoneRoutes(invite: Pick<PairingInvite, "address" | "hosts" | "endpoints" | "descriptor">): string[] {
+  return [...relayRoutes(invite.descriptor), ...directRoutes(invite)];
 }
