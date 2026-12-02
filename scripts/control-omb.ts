@@ -267,6 +267,8 @@ export function verificationServerEnvironment(parentEnv: NodeJS.ProcessEnv, data
   }
   // The driver record the app hands its own server: without it, no server may use this computer.
   if (parentEnv.OMB_TEST_DESKTOP_CUA_CONNECTION) childEnv.OMB_TEST_DESKTOP_CUA_CONNECTION = parentEnv.OMB_TEST_DESKTOP_CUA_CONNECTION;
+  // FTbot lets only the main bot use this computer; upstream checks that drive it with an ordinary bot lift that here.
+  if (parentEnv.OMB_TEST_ANY_BOT_THIS_COMPUTER === "1") childEnv.OMB_TEST_ANY_BOT_THIS_COMPUTER = "1";
   return childEnv;
 }
 
