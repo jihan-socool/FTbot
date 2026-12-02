@@ -19,6 +19,7 @@ import { COMPANION_INSTALLATION_CREDENTIAL_FIELD, resolveCompanionControlPlaneUR
 import { createControlPlaneClient } from "../electron/control-plane-client.mjs";
 import { MANAGED_COMPANION_ENDPOINT_FIELD } from "../electron/managed-companion-tunnel.mjs";
 import { createRelayTokenService, validRelayGrant, type RelayGrant } from "../electron/relay-token.mjs";
+import { ownRelayGrant } from "../electron/own-relay.mjs";
 import { isLoopbackHost } from "../electron/server-address.mjs";
 import { writeFileAtomic } from "./atomic.ts";
 import { reportableServerVersion } from "./environment.ts";
@@ -225,10 +226,12 @@ export function startPhoneRelay(options: PhoneRelayOptions): PhoneRelay | null {
   const controlPlane = resolveCompanionControlPlaneURL({ isPackaged: true, environment: options.env });
   const client = controlPlane ? createControlPlaneClient({ baseURL: controlPlane }) : null;
   const fetchGrant = options.fetchGrant ?? (async (devicesNow: { e2e: number; legacy: number }) => {
-    const document = openTunnelCredentials(dataDir).read();
-    const stored = document[COMPANION_INSTALLATION_CREDENTIAL_FIELD];
     tunnelReason = tunnelHolder(options.env, dataDir);
     if (tunnelReason) throw Object.assign(new Error(tunnelReason), { code: TUNNEL_HELD });
+    const own = ownRelayGrant(dataDir);
+    if (own) return own;
+    const document = openTunnelCredentials(dataDir).read();
+    const stored = document[COMPANION_INSTALLATION_CREDENTIAL_FIELD];
     const credential = typeof stored === "string" ? stored : null;
     if (!client || !credential) throw Object.assign(new Error("signed out"), { code: "signed_out" });
     return client.relayToken(credential, { appVersion: options.version, devices: devicesNow, kind: "server" });
