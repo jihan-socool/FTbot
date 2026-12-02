@@ -74,7 +74,7 @@ describe("independent bot tasks through the isolated control surface", () => {
     // The approval deadline fires only on a marker file.
     // Each server hears the desktop app's driver record from its parent, as the app's own server does; absent, there is none.
     rmSync(cuaRecord, { force: true });
-    session = await launchVerificationServer({ ...process.env, OMB_TEST_APPROVAL_CLOCK: "1", OMB_TEST_DESKTOP_CUA_CONNECTION: cuaRecord });
+    session = await launchVerificationServer({ ...process.env, OMB_TEST_APPROVAL_CLOCK: "1", OMB_TEST_DESKTOP_CUA_CONNECTION: cuaRecord, OMB_TEST_ANY_BOT_THIS_COMPUTER: "1" });
     evidence = [{ fixture: session.info }];
     const wrapper = join(session.info.dataDir, "gated-claude.mjs");
     const fake = pathToFileURL(join(process.cwd(), "server/testing/fake-claude-cli.ts")).href;
