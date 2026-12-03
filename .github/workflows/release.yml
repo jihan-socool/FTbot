@@ -149,7 +149,7 @@ jobs:
     name: macOS arm64 + x64 (sign, notarize, staple)
     needs: prepare
     if: needs.prepare.outputs.should_release == 'true'
-    runs-on: [self-hosted, macOS, ARM64]
+    runs-on: macos-15
     timeout-minutes: 90
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -172,7 +172,6 @@ jobs:
         run: |
           KEYCHAIN="$RUNNER_TEMP/release.keychain-db"
           KEYCHAIN_PASSWORD="$(uuidgen)"
-          security list-keychains -d user > "$RUNNER_TEMP/keychains-before"
           echo "$MAC_CERT_P12_BASE64" | base64 --decode > "$RUNNER_TEMP/cert.p12"
           security create-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN"
           security set-keychain-settings -lut 21600 "$KEYCHAIN"
@@ -184,7 +183,7 @@ jobs:
           rm "$RUNNER_TEMP/cert.p12"
 
       - name: Package both architectures
-        # Node's default heap stops near 2 GB; the server typecheck needs a little more.
+        # macos-15 runners have 7 GB, so Node's default heap stops near 2 GB; the server typecheck now needs a little more.
         env:
           NODE_OPTIONS: --max-old-space-size=4096
         run: pnpm package:mac
@@ -348,15 +347,6 @@ jobs:
             release/latest-mac.yml
           if-no-files-found: error
           retention-days: 7
-
-      - name: Remove the throwaway keychain
-        # Self-hosted runners keep the user's keychain list between jobs.
-        if: always()
-        run: |
-          if [ -f "$RUNNER_TEMP/keychains-before" ]; then
-            xargs security list-keychains -d user -s < "$RUNNER_TEMP/keychains-before"
-          fi
-          security delete-keychain "$RUNNER_TEMP/release.keychain-db" 2>/dev/null || true
 
   windows:
     name: Windows x64
