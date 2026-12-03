@@ -656,9 +656,9 @@ export function createBotPatchRoutes(deps: BotPatchRouteDeps): RouteHandler {
       if (body.controlsThisComputer !== undefined && existingBot && !mayControlThisComputer(existingBot) &&
           mayControlThisComputer({ ...existingBot, controlsThisComputer: body.controlsThisComputer ?? undefined })) loosened.push("controlsThisComputer");
       // A shell can forge an Origin header: control of this computer from local scripts only while every bot is idle.
-      if (loosened.includes("controlsThisComputer") && auth.kind === "loopback" && !DESKTOP_MANAGED && store.bots.some(bot => bot.busy)) {
-        return json(res, 409, { error: "A bot is working right now, so letting a bot control this computer has to wait until every bot is idle, or be done in the desktop app." });
-      }
+      const computerGrantRefused = () => loosened.includes("controlsThisComputer") && auth.kind === "loopback" && !DESKTOP_MANAGED && store.bots.some(bot => bot.busy);
+      const COMPUTER_GRANT_BUSY = "A bot is working right now, so letting a bot control this computer has to wait until every bot is idle, or be done in the desktop app.";
+      if (computerGrantRefused()) return json(res, 409, { error: COMPUTER_GRANT_BUSY });
       const browserOrigin = typeof req.headers.origin === "string" && req.headers.origin.trim() !== "";
       if (loosened.length && auth.kind === "loopback" && !DESKTOP_MANAGED && !browserOrigin) {
         if (store.bots.some((candidate) => candidate.busy)) {
@@ -680,6 +680,8 @@ export function createBotPatchRoutes(deps: BotPatchRouteDeps): RouteHandler {
           closeOpenApprovals(groupTurn.threadId);
         }
       }
+      // Rechecked: a bot may have started during the awaits above.
+      if (computerGrantRefused()) return json(res, 409, { error: COMPUTER_GRANT_BUSY });
       const chiefMovedSections =
         Boolean(existingBot?.chiefOfStaff) &&
         body.chiefOfStaff !== false &&
