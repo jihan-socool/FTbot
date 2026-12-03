@@ -23,7 +23,7 @@ concurrency:
 jobs:
   mac:
     name: macOS arm64 DMG (ad-hoc signed)
-    runs-on: macos-15
+    runs-on: [self-hosted, macOS, ARM64]
     timeout-minutes: 120
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -40,7 +40,7 @@ jobs:
         run: pnpm exec vitest run server/ftbot-main-bot.test.ts
 
       - name: Build the app's parts
-        # macos-15 runners have 7 GB; the server build needs more than Node's default heap.
+        # The server build needs more than Node's default heap.
         env:
           NODE_OPTIONS: --max-old-space-size=4096
         run: |
