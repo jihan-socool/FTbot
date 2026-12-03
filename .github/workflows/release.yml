@@ -172,6 +172,7 @@ jobs:
         run: |
           KEYCHAIN="$RUNNER_TEMP/release.keychain-db"
           KEYCHAIN_PASSWORD="$(uuidgen)"
+          security list-keychains -d user > "$RUNNER_TEMP/keychains-before"
           echo "$MAC_CERT_P12_BASE64" | base64 --decode > "$RUNNER_TEMP/cert.p12"
           security create-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN"
           security set-keychain-settings -lut 21600 "$KEYCHAIN"
@@ -352,7 +353,9 @@ jobs:
         # Self-hosted runners keep the user's keychain list between jobs.
         if: always()
         run: |
-          security list-keychains -d user -s login.keychain
+          if [ -f "$RUNNER_TEMP/keychains-before" ]; then
+            xargs security list-keychains -d user -s < "$RUNNER_TEMP/keychains-before"
+          fi
           security delete-keychain "$RUNNER_TEMP/release.keychain-db" 2>/dev/null || true
 
   windows:
