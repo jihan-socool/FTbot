@@ -359,6 +359,7 @@ describe("PATCH /api/bots/:id phoneApps", () => {
     store.patchBot(busy.id, { busy: true });
 
     expect((await patch(bot.id, { controlsThisComputer: true })).status).toBe(409);
+    expect((await patch(bot.id, { controlsThisComputer: true }, { headers: { origin: "http://localhost:5173" } })).status).toBe(409);
     expect(store.bot(bot.id)?.controlsThisComputer).toBeUndefined();
     expect((await patch(bot.id, { controlsThisComputer: false })).status).toBe(200);
   });

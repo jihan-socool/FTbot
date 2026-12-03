@@ -655,6 +655,10 @@ export function createBotPatchRoutes(deps: BotPatchRouteDeps): RouteHandler {
       if (Object.hasOwn(body, "toolScope") && toolScopeWidens(existingBot?.toolScope, patch.toolScope)) loosened.push("toolScope");
       if (body.controlsThisComputer !== undefined && existingBot && !mayControlThisComputer(existingBot) &&
           mayControlThisComputer({ ...existingBot, controlsThisComputer: body.controlsThisComputer ?? undefined })) loosened.push("controlsThisComputer");
+      // A shell can forge an Origin header: control of this computer from local scripts only while every bot is idle.
+      if (loosened.includes("controlsThisComputer") && auth.kind === "loopback" && !DESKTOP_MANAGED && store.bots.some(bot => bot.busy)) {
+        return json(res, 409, { error: "A bot is working right now, so letting a bot control this computer has to wait until every bot is idle, or be done in the desktop app." });
+      }
       const browserOrigin = typeof req.headers.origin === "string" && req.headers.origin.trim() !== "";
       if (loosened.length && auth.kind === "loopback" && !DESKTOP_MANAGED && !browserOrigin) {
         if (store.bots.some((candidate) => candidate.busy)) {
