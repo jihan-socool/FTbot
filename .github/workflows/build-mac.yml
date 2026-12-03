@@ -78,7 +78,7 @@ jobs:
           pid=$!
           show_logs() {
             echo "--- app output"; tail -n 80 "$log" || true
-            for f in "$home/Library/Logs/FTbot"/*.log "$HOME/Library/Logs/FTbot"/*.log; do [ -f "$f" ] && { echo "--- $f"; tail -n 80 "$f"; }; done
+            for f in "$home/Library/Logs/FTbot"/*.log "$HOME/Library/Logs/FTbot"/*.log; do if [ -f "$f" ]; then echo "--- $f"; tail -n 80 "$f"; fi; done
           }
           answered=""
           for second in $(seq 1 120); do
