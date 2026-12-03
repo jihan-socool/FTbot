@@ -30,6 +30,7 @@ import { unreadTargetTask } from "../task-record.ts";
 import { MAX_MCP_SERVERS, mcpServerNameError } from "../mcp-registry.ts";
 import type { MemoryUpkeep } from "../memory-upkeep.ts";
 import { phoneAppsFor } from "../phones/access.ts";
+import { mayControlThisComputer } from "../ftbot-main-bot.ts";
 import { profileSnapshot } from "../profile-revision.ts";
 import { recordProfileChange } from "../profile-versions.ts";
 import { memberBotPatchViolation, requestSource, type RequestAuth } from "../request-auth.ts"; import { defaultBotPatchRefusal, ownsDefaultBot } from "../default-bot.ts";
@@ -410,6 +411,12 @@ export function createBotPatchRoutes(deps: BotPatchRouteDeps): RouteHandler {
         }
         patch.browser = body.browser;
       }
+      if (body.controlsThisComputer !== undefined) {
+        if (body.controlsThisComputer !== null && typeof body.controlsThisComputer !== "boolean") {
+          return json(res, 400, { error: "controlsThisComputer must be true, false or null" });
+        }
+        patch.controlsThisComputer = body.controlsThisComputer ?? undefined;
+      }
       if (body.recordBrowserSteps !== undefined) {
         if (typeof body.recordBrowserSteps !== "boolean") return json(res, 400, { error: "recordBrowserSteps must be true or false" });
         patch.recordBrowserSteps = body.recordBrowserSteps;
@@ -646,6 +653,8 @@ export function createBotPatchRoutes(deps: BotPatchRouteDeps): RouteHandler {
         loosened.push("mcpServers");
       }
       if (Object.hasOwn(body, "toolScope") && toolScopeWidens(existingBot?.toolScope, patch.toolScope)) loosened.push("toolScope");
+      if (body.controlsThisComputer !== undefined && existingBot && !mayControlThisComputer(existingBot) &&
+          mayControlThisComputer({ ...existingBot, controlsThisComputer: body.controlsThisComputer ?? undefined })) loosened.push("controlsThisComputer");
       const browserOrigin = typeof req.headers.origin === "string" && req.headers.origin.trim() !== "";
       if (loosened.length && auth.kind === "loopback" && !DESKTOP_MANAGED && !browserOrigin) {
         if (store.bots.some((candidate) => candidate.busy)) {

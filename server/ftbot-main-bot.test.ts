@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it } from "vitest";
 
 import { readTeamRolesWith } from "./chief-level.ts";
-import { hostComputerNote, hostComputerRefusal, isMainBot, mainBotMustAsk, mainBotOf } from "./ftbot-main-bot.ts";
+import { hostComputerNote, hostComputerRefusal, isMainBot, mainBotMustAsk, mainBotOf, mayControlThisComputer } from "./ftbot-main-bot.ts";
 
 const main = { id: "main", name: "Mia", defaultBot: {} };
 const shopper = { id: "shopper", name: "Shopper" };
@@ -35,32 +35,46 @@ describe("FTbot main bot", () => {
 });
 
 describe("FTbot host computer rule", () => {
-  it("lets only the main bot control this computer", () => {
+  it("lets the main bot control this computer by default", () => {
     expect(hostComputerRefusal(main, bots)).toBeNull();
     expect(hostComputerNote(main, bots)).toBe("");
   });
 
-  it("sends every other bot to the main bot with coordinate_bots", () => {
+  it("sends every other bot to the main bot with coordinate_bots until the person turns it on", () => {
     for (const bot of [shopper, chief]) {
       const refusal = hostComputerRefusal(bot, bots);
-      expect(refusal).toContain("Only Mia, the main bot, controls this computer");
+      expect(refusal).toContain(`has not turned on "Control this computer" for ${bot.name}`);
       expect(refusal).toContain('coordinate_bots (bot_ids: ["main"])');
       expect(refusal).toContain("own browser");
       expect(hostComputerNote(bot, bots)).toBe(` ${refusal}`);
     }
   });
 
+  it("lets any bot the person turned it on for control this computer", () => {
+    const trusted = { ...shopper, controlsThisComputer: true };
+    expect(mayControlThisComputer(trusted)).toBe(true);
+    expect(hostComputerRefusal(trusted, [trusted, main])).toBeNull();
+  });
+
+  it("refuses the main bot once the person turns it off, and points other bots at their own setting", () => {
+    const offMain = { ...main, controlsThisComputer: false };
+    expect(hostComputerRefusal(offMain, [offMain, shopper])).toContain(`in ${main.name}'s settings`);
+    const refusal = hostComputerRefusal(shopper, [offMain, shopper]);
+    expect(refusal).toContain(`in ${shopper.name}'s settings`);
+    expect(refusal).not.toContain("coordinate_bots");
+  });
+
   it("lets any bot through only on a test server that asks for the original behaviour", () => {
     process.env.OMB_TEST_ANY_BOT_THIS_COMPUTER = "1";
     expect(hostComputerRefusal(shopper, bots)).toBeNull();
     process.env.OMB_TEST_ANY_BOT_THIS_COMPUTER = "true";
-    expect(hostComputerRefusal(shopper, bots)).toContain("Only Mia");
+    expect(hostComputerRefusal(shopper, bots)).toContain("Control this computer");
     delete process.env.OMB_TEST_ANY_BOT_THIS_COMPUTER;
-    expect(hostComputerRefusal(shopper, bots)).toContain("Only Mia");
+    expect(hostComputerRefusal(shopper, bots)).toContain("Control this computer");
   });
 
-  it("refuses every bot when no main bot is set up", () => {
-    expect(hostComputerRefusal(shopper, [shopper, chief])).toContain("none is set up");
+  it("points a bot at its own setting when no main bot is set up", () => {
+    expect(hostComputerRefusal(shopper, [shopper, chief])).toContain(`in ${shopper.name}'s settings`);
   });
 
   it("makes the main bot ask the person only for work another bot handed it", () => {

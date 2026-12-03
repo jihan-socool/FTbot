@@ -3,8 +3,8 @@
 **A team of AI assistants that share one Mac, each with its own browser, and you can watch them work.**
 
 FTbot runs several AI assistants on a single Mac (for example a Mac mini). Each assistant has its own browser and its own
-visible mouse pointer, so you can watch it move, click and type on web pages. One of them, the **main bot**, can control
-the whole computer and hand work to the others. You use FTbot from your Mac or your iPhone.
+visible mouse pointer, so you can watch it move, click and type on web pages. One of them, the **main bot**, controls
+the whole computer and hands work to the others; you can let any other bot control the computer too. You use FTbot from your Mac or your iPhone.
 
 > FTbot is in an early stage. It is based on [OpenMausBot](https://github.com/milind-soni/OpenMausBot) (Apache-2.0).
 
@@ -16,10 +16,11 @@ the whole computer and hand work to the others. You use FTbot from your Mac or y
   different websites at the same time without getting in each other's way.
 - **Watch them work.** Every bot's browser shows a live view with the bot's pointer moving and clicking. You can take
   over a bot's browser at any time, for example to type a password, and hand it back.
-- **One main bot runs the computer.** The main bot (your default bot) is the only one allowed to control the Mac itself:
-  the desktop, other apps and files. It also hands tasks to the other bots.
-- **Other bots ask the main bot.** When another bot needs something done on the Mac itself, it sends that step to the main
-  bot. The main bot asks you for approval before it acts on work another bot handed it.
+- **You choose who runs the computer.** The main bot (your default bot) may control the Mac itself (the desktop, other
+  apps and files) and hands tasks to the other bots. Turn on **Control this computer** in another bot's settings to let it
+  control the Mac too, or turn it off for the main bot.
+- **Other bots ask the main bot.** When a bot without that setting needs something done on the Mac itself, it sends that
+  step to the main bot. The main bot asks you for approval before it acts on work another bot handed it.
 - **Mac and iPhone.** Run FTbot on your Mac and check on your bots, approve requests and chat with them from your
   iPhone.
 - **Make it yours.** Change what each bot does, how it behaves and which features it uses.
@@ -40,7 +41,7 @@ the whole computer and hand work to the others. You use FTbot from your Mac or y
 | --- | --- |
 | Several bots, each with its own browser and visible pointer | Works (from OpenMausBot) |
 | Main bot delegates work to other bots | Works (from OpenMausBot) |
-| Only the main bot may control the Mac; other bots hand those steps to it | Done in FTbot |
+| Only the main bot may control the Mac unless you turn it on for another bot; the others hand those steps to it | Done in FTbot |
 | Main bot asks you before using the Mac for work another bot handed it | Done in FTbot |
 | New bots start in their own browser instead of on the Mac | Done in FTbot |
 | No MausBot Cloud plans, checkout, billing or sponsor offers | Done in FTbot |

@@ -373,6 +373,9 @@ export interface WireBot extends DefaultBotFields, BotAccessFields {
   fallback?: Array<{ instanceId: string; model: string }>;
   /** Whether this bot gets the app's built-in browser. */
   browser?: boolean;
+  /** Whether this bot may control this computer's desktop and other apps. Absent: the main bot may and every other bot
+   * may not. Only a person sets it. */
+  controlsThisComputer?: boolean;
   /** Record a screenshot and a short note of each browser action, kept with
    * the conversation. Off unless true. */
   recordBrowserSteps?: boolean;

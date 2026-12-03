@@ -533,6 +533,18 @@ function TeamFilesCard({ bot, patch }: { bot: Bot; patch: (patch: { teamFilesEdi
   );
 }
 
+function ThisComputerRow({ on, onChange }: { on: boolean; onChange: (on: boolean) => void }) {
+  return (
+    <div className="mt-3 flex items-center justify-between gap-4 border-t border-hairline/40 pt-3">
+      <div>
+        <div className="text-[14px] font-medium text-ink">{t("botAccess.thisComputer.title")}</div>
+        <div className="mt-0.5 text-[13px] text-ink-secondary">{on ? t("botAccess.thisComputer.on") : t("botAccess.thisComputer.off")}</div>
+      </div>
+      <Switch checked={on} aria-label={t("botAccess.thisComputer.title")} onClick={() => onChange(!on)} />
+    </div>
+  );
+}
+
 function RecordStepsRow({ on, browserOn, myChrome, onChange }: { on: boolean; browserOn: boolean; myChrome: boolean; onChange: (on: boolean) => void }) {
   return (
     <div className="mt-3 flex items-center justify-between gap-4 border-t border-hairline/40 pt-3">
@@ -687,6 +699,12 @@ export function AccessSection({
           </button>
         </>}
         <CloudPreference bot={bot} patch={patch} />
+        {!draft && !state.config?.cloudHome && (
+          <ThisComputerRow
+            on={bot.controlsThisComputer ?? Boolean(bot.defaultBot)}
+            onChange={(controlsThisComputer) => patch({ controlsThisComputer })}
+          />
+        )}
       </div>}
 
       {shows("folder") && <WorkingFolder bot={bot} />}

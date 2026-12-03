@@ -340,6 +340,29 @@ describe("PATCH /api/bots/:id alwaysAllow", () => {
 });
 
 describe("PATCH /api/bots/:id phoneApps", () => {
+  it("stores whether a bot may control this computer, clears it with null, and refuses anything else", async () => {
+    const { store, bot, patch } = fixture();
+
+    expect((await patch(bot.id, { controlsThisComputer: true })).status).toBe(200);
+    expect(store.bot(bot.id)?.controlsThisComputer).toBe(true);
+
+    expect((await patch(bot.id, { controlsThisComputer: null })).status).toBe(200);
+    expect(store.bot(bot.id)?.controlsThisComputer).toBeUndefined();
+
+    const refused = await patch(bot.id, { controlsThisComputer: "yes" });
+    expect(refused).toEqual({ status: 400, body: { error: "controlsThisComputer must be true, false or null" } });
+  });
+
+  it("refuses a local script turning on this computer for a bot while another bot works", async () => {
+    const { store, bot, patch } = fixture();
+    const busy = store.createBot({ name: "Busy" });
+    store.patchBot(busy.id, { busy: true });
+
+    expect((await patch(bot.id, { controlsThisComputer: true })).status).toBe(409);
+    expect(store.bot(bot.id)?.controlsThisComputer).toBeUndefined();
+    expect((await patch(bot.id, { controlsThisComputer: false })).status).toBe(200);
+  });
+
   it("stores phoneApps and clears it with null", async () => {
     const { store, bot, patch } = fixture();
 

@@ -1,13 +1,14 @@
-// FTbot: only the main bot controls this computer.
+// FTbot: who controls this computer.
 //
 // The main bot is the person's default bot (the built-in helper every install starts with) while it holds a Chief's
-// powers. Every other bot keeps its own browser, its own tools and its own instructions, but never this computer's
-// desktop, apps or a shared computer's screen. When one of them needs the desktop it hands that step to the main bot
-// with coordinate_bots, and the main bot asks the person before it acts on work another bot handed it.
+// powers. It controls this computer's desktop, apps and a shared computer's screen unless the person turns that off; every
+// other bot does only once the person turns it on for that bot (`controlsThisComputer`). A bot without it keeps its own
+// browser, tools and instructions, and hands a desktop step to the main bot with coordinate_bots; the main bot asks the
+// person before it acts on work another bot handed it.
 import { chiefLevel } from "./chief-level.ts";
 import type { DefaultBotFields } from "../shared/default-bot.ts";
 
-type MainBotCandidate = { id: string; name: string; chiefOfStaff?: boolean; movedTo?: unknown } & DefaultBotFields;
+type MainBotCandidate = { id: string; name: string; chiefOfStaff?: boolean; movedTo?: unknown; controlsThisComputer?: boolean } & DefaultBotFields;
 
 export const FTBOT_MAIN_ONLY_CODE = "ftbot_main_bot_only";
 
@@ -17,7 +18,7 @@ export function anyBotUsesThisComputerForTests(): boolean {
   return process.env.OMB_TEST_ANY_BOT_THIS_COMPUTER === "1";
 }
 
-/** Whether this bot is the main bot, the only one allowed to control this computer. */
+/** Whether this bot is the main bot. */
 export function isMainBot(bot: MainBotCandidate | null | undefined): boolean {
   return Boolean(bot?.defaultBot) && chiefLevel(bot);
 }
@@ -27,17 +28,21 @@ export function mainBotOf<T extends MainBotCandidate>(bots: readonly T[]): T | u
   return bots.find((bot) => isMainBot(bot) && !bot.movedTo);
 }
 
-/** Why this bot may not control this computer, in words for the bot; null for the main bot. */
+/** Whether the person lets this bot control this computer: the main bot unless turned off, any other bot once turned on. */
+export function mayControlThisComputer(bot: MainBotCandidate): boolean {
+  return bot.controlsThisComputer ?? isMainBot(bot);
+}
+
+/** Why this bot may not control this computer, in words for the bot; null when it may. */
 export function hostComputerRefusal(bot: MainBotCandidate | null | undefined, bots: readonly MainBotCandidate[]): string | null {
-  if (!bot || isMainBot(bot) || anyBotUsesThisComputerForTests()) return null;
+  if (!bot || mayControlThisComputer(bot) || anyBotUsesThisComputerForTests()) return null;
+  const why = `The person has not turned on "Control this computer" for ${bot.name}, so it cannot use this computer's desktop, apps or a shared computer's screen. ` +
+    "Do website work in your own browser as usual. ";
   const main = mainBotOf(bots);
-  if (!main) {
-    return `Only the main bot may control this computer, and none is set up, so ${bot.name} cannot use the desktop or other apps. ` +
-      "Do website work in your own browser. If a step needs the desktop, tell the person plainly that only the main bot can do it.";
+  if (!main || main.id === bot.id || !mayControlThisComputer(main)) {
+    return why + `If a step really needs the desktop or another app, tell the person plainly that they can turn on "Control this computer" in ${bot.name}'s settings. Never try to get around this.`;
   }
-  return `Only ${main.name}, the main bot, controls this computer, so ${bot.name} cannot use its desktop, apps or a shared computer's screen. ` +
-    "Do website work in your own browser as usual. " +
-    `If a step really needs the desktop or another app, hand exactly that step to ${main.name} with coordinate_bots ` +
+  return why + `If a step really needs the desktop or another app, hand exactly that step to ${main.name}, the main bot, with coordinate_bots ` +
     `(bot_ids: ["${main.id}"]): say what to do, on which app or site, and put what counts as finished in done_when. ` +
     `${main.name} asks the person before it acts, and its result comes back to you. Never try to get around this.`;
 }
