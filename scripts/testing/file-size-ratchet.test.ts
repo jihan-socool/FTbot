@@ -20,6 +20,7 @@ const LINES: Record<string, number> = {
   "src/state/store.tsx": 3262, // FTbot: +2 to ignore the Cloud checkout
   "electron/main.mjs": 3125, // FTbot: +1 for the MausBot Cloud switch
   "server/store.ts": 2256,
+  "packages/phone-protocol/src/wire.ts": 1002, // FTbot: which bots control this computer
   "src/components/Sidebar.tsx": 1657,
   "server/drivers/claude.ts": 2016,
   "server/drivers/acp/core.ts": 1541,
