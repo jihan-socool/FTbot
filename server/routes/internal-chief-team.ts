@@ -1,8 +1,10 @@
 import { hasTeamAuthority, peerAllowed } from "../peer-roster.ts"; import { chiefLevel } from "../chief-level.ts";
+import { mainBotOf } from "../ftbot-main-bot.ts";
 import type { DecisionRow } from "../decision-log.ts";
 import type { RoutineRun } from "../routines.ts";
 import type { BotRecord, Message, TaskRecord } from "../store.ts";
 import { libraryTeamRoles } from "../team-library.ts";
+import type { TeamReport } from "../team-reports.ts";
 import { PASS, type RouteHandler } from "./table.ts";
 
 interface CatalogInstance {
@@ -19,6 +21,9 @@ const HOUR_MS = 60 * 60_000;
 const MAX_ACTIVITY_HOURS = 31 * 24;
 const THREADS_PER_BOT = 20;
 const LISTED_PER_KIND = 5;
+const LISTED_REPORTS = 10;
+const SUMMARY_MAX = 300;
+const DETAILS_MAX = 2000;
 const clip = (text: string | undefined, max: number) => (text && text.length > max ? `${text.slice(0, max - 1)}…` : text ?? "");
 const DENIED = new Set(["auto-denied", "user-denied"]);
 const FAILED_RUN = new Set(["failed", "missed"]);
@@ -31,6 +36,15 @@ export interface TeamActivitySources {
   shown(threadId: string): boolean;
   runs(from: number, to: number): readonly RoutineRun[];
   decisions(range: { from: Date; to: Date }): readonly DecisionRow[];
+  reports(from: number, to: number): readonly TeamReport[];
+  now?(): number;
+}
+
+/** Where a teammate's report_to_main_bot lands. */
+export interface TeamReportSink {
+  threadId(): string;
+  readBody(): Promise<unknown>;
+  append(report: TeamReport): void;
   now?(): number;
 }
 
@@ -44,6 +58,7 @@ export function createInternalChiefTeamRoutes(deps: {
   instances(): Promise<readonly CatalogInstance[]>;
   library?: typeof libraryTeamRoles;
   activity?: TeamActivitySources;
+  reports?: TeamReportSink;
 }): RouteHandler {
   const chief = () => {
     const bot = deps.bot();
@@ -63,6 +78,7 @@ export function createInternalChiefTeamRoutes(deps: {
     }).sort((a, b) => b.lastAt - a.lastAt);
     const runs = sources.runs(from, to).filter((run) => run.botId === bot.id && [run.threadId, run.resultsThreadId].every((id) => !id || sources.shown(id)));
     const decisions = sources.decisions({ from: new Date(from), to: new Date(to) }).filter((row) => row.botId === bot.id && sources.shown(row.threadId));
+    const reports = sources.reports(from, to).filter((report) => report.botId === bot.id && sources.shown(report.threadId));
     const count = <T>(rows: readonly T[], key: (row: T) => string, weight: (row: T) => number = () => 1) => rows.reduce<Record<string, number>>((all, row) => ({ ...all, [key(row)]: (all[key(row)] ?? 0) + weight(row) }), {});
     return {
       id: bot.id, name: bot.name, title: bot.title, busy: bot.busy === true,
@@ -73,6 +89,8 @@ export function createInternalChiefTeamRoutes(deps: {
       decisions: count(decisions, (row) => row.decision),
       denied: decisions.filter((row) => DENIED.has(row.decision)).slice(-LISTED_PER_KIND)
         .map((row) => ({ at: Date.parse(row.at), tool: row.tool ?? "", summary: clip(row.summary, 200) })),
+      reports: reports.slice(-LISTED_REPORTS).map((report) => ({ at: report.at, urgent: report.urgent, summary: report.summary, details: clip(report.details, 500) })),
+      moreReports: Math.max(0, reports.length - LISTED_REPORTS),
     };
   };
   return async ({ res, url, path, method, json }) => {
@@ -89,6 +107,25 @@ export function createInternalChiefTeamRoutes(deps: {
       if (wanted && !picked.length) return json(res, 404, { error: `No teammate you look after matches "${wanted}". Call list_bots for names.` });
       const to = deps.activity.now?.() ?? Date.now(), from = to - hours * HOUR_MS;
       return json(res, 200, { hours, from, to, bots: picked.map((bot) => activityOf(bot, deps.activity!, from, to)) });
+    }
+    if (method === "POST" && path === "/api/internal/team-reports" && deps.reports) {
+      const current = deps.bot();
+      if (!current || current.hidden) return json(res, 403, { error: "This bot can't send reports." });
+      const main = mainBotOf(deps.bots());
+      if (!main || main.hidden || !peerAllowed(current, main)) return json(res, 409, { error: "There is no main bot you can reach to report to; tell the person in your reply instead." });
+      if (main.id === current.id) return json(res, 400, { error: "You are the main bot: review your team with team_activity instead." });
+      const body = await deps.reports.readBody() as { summary?: unknown; details?: unknown; urgent?: unknown } | null;
+      const summary = typeof body?.summary === "string" ? body.summary.trim() : "";
+      const details = typeof body?.details === "string" ? body.details.trim() : undefined;
+      if (!summary || summary.length > SUMMARY_MAX || (body?.details !== undefined && details === undefined) || (details?.length ?? 0) > DETAILS_MAX
+        || (body?.urgent !== undefined && typeof body.urgent !== "boolean")) {
+        return json(res, 400, { error: `report_to_main_bot takes summary (1-${SUMMARY_MAX} characters), optional details (up to ${DETAILS_MAX}) and optional urgent (true or false).` });
+      }
+      deps.requireActive();
+      const report: TeamReport = { at: deps.reports.now?.() ?? Date.now(), botId: current.id, threadId: deps.reports.threadId(), summary,
+        ...(details ? { details } : {}), urgent: body?.urgent === true };
+      deps.reports.append(report);
+      return json(res, 201, { main: { id: main.id, name: main.name }, urgent: report.urgent });
     }
     if (method !== "GET" || (path !== "/api/internal/team-setup-catalog" && path !== "/api/internal/team-library")) return PASS;
     if (!chief()) return json(res, 403, { error: NOT_CHIEF });

@@ -651,7 +651,7 @@ describe("agents-proxy MCP surface", () => {
       "usage_limits",
       "list_rooms",
       "select_computer",
-      "list_threads", "team_activity",
+      "list_threads", "team_activity", "report_to_main_bot",
       "close_thread",
       "rename_thread",
       "run_workflow",

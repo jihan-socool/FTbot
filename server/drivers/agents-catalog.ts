@@ -252,6 +252,16 @@ const TOOL_DEFINITIONS = [
     } },
   },
   {
+    name: "report_to_main_bot",
+    description:
+      "Tell the main bot a finding it should know: a problem, risk, repeated failure or lead. It joins its next team review; urgent also tells it now. Not for progress or instead of your reply.",
+    inputSchema: { type: "object", additionalProperties: false, required: ["summary"], properties: {
+      summary: { type: "string", minLength: 1, maxLength: 300, description: "One or two sentences." },
+      details: { type: "string", maxLength: 2000, description: "Evidence: counts, links, examples." },
+      urgent: { type: "boolean", description: "True only when it needs action before the next review." },
+    } },
+  },
+  {
     name: "close_thread",
     description:
       "Mark a thread you opened (or one of your own) as finished once you have read its result: it leaves the person's default sidebar list (still under all threads, with a note saying you closed it) and list_threads reports it as closed. Nothing is deleted — deleting stays the person's decision — and a thread that is still running cannot be closed; wait for it or leave it. Use the thread id from list_threads or from the start_thread result. If a close is refused, do not retry it.",
