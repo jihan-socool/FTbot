@@ -126,9 +126,11 @@ describe("what a Chief of Staff reads about its team", () => {
         { botId: "scout", routineName: "Read comments", status: "failed", scheduledFor: now - hour, error: "TikTok did not load" } as never,
         { botId: "scout", routineName: "Read comments", status: "succeeded", scheduledFor: now - 3 * hour } as never,
         { botId: "main", routineName: "Brief", status: "failed", scheduledFor: now - hour } as never,
+        { botId: "scout", routineName: "Private", status: "failed", scheduledFor: now - hour, threadId: "scout-secret", error: "secret" } as never,
       ],
       decisions: () => [
         { at: new Date(now - hour).toISOString(), threadId: "scout-work", botId: "scout", tool: "send_dm", summary: "Message a buyer", decision: "user-denied", source: "user" } as never,
+        { at: new Date(now - hour).toISOString(), threadId: "scout-secret", botId: "scout", tool: "send_dm", summary: "Private", decision: "user-denied", source: "user" } as never,
       ],
       now: () => now,
     };
