@@ -63,11 +63,11 @@ export function createInternalChiefTeamRoutes(deps: {
     }).sort((a, b) => b.lastAt - a.lastAt);
     const runs = sources.runs(from, to).filter((run) => run.botId === bot.id && [run.threadId, run.resultsThreadId].every((id) => !id || sources.shown(id)));
     const decisions = sources.decisions({ from: new Date(from), to: new Date(to) }).filter((row) => row.botId === bot.id && sources.shown(row.threadId));
-    const count = <T>(rows: readonly T[], key: (row: T) => string) => rows.reduce<Record<string, number>>((all, row) => ({ ...all, [key(row)]: (all[key(row)] ?? 0) + 1 }), {});
+    const count = <T>(rows: readonly T[], key: (row: T) => string, weight: (row: T) => number = () => 1) => rows.reduce<Record<string, number>>((all, row) => ({ ...all, [key(row)]: (all[key(row)] ?? 0) + weight(row) }), {});
     return {
       id: bot.id, name: bot.name, title: bot.title, busy: bot.busy === true,
       threads: threads.slice(0, THREADS_PER_BOT), moreThreads: Math.max(0, threads.length - THREADS_PER_BOT),
-      runs: count(runs, (run) => run.status),
+      runs: count(runs, (run) => run.status, (run) => run.skipped?.count ?? 1),
       failedRuns: runs.filter((run) => FAILED_RUN.has(run.status)).slice(0, LISTED_PER_KIND)
         .map((run) => ({ routine: run.routineName, at: run.finishedAt ?? run.scheduledFor, status: run.status, error: clip(run.error, 300) })),
       decisions: count(decisions, (row) => row.decision),

@@ -125,6 +125,7 @@ describe("what a Chief of Staff reads about its team", () => {
       runs: () => [
         { botId: "scout", routineName: "Read comments", status: "failed", scheduledFor: now - hour, error: "TikTok did not load" } as never,
         { botId: "scout", routineName: "Read comments", status: "succeeded", scheduledFor: now - 3 * hour } as never,
+        { botId: "scout", routineName: "Read comments", status: "missed", scheduledFor: now - 4 * hour, skipped: { count: 3, firstAt: now - 6 * hour, lastAt: now - 4 * hour } } as never,
         { botId: "main", routineName: "Brief", status: "failed", scheduledFor: now - hour } as never,
         { botId: "scout", routineName: "Private", status: "failed", scheduledFor: now - hour, threadId: "scout-secret", error: "secret" } as never,
       ],
@@ -140,8 +141,8 @@ describe("what a Chief of Staff reads about its team", () => {
     expect(answer.body.bots).toEqual([{
       id: "scout", name: "Scout", title: "", busy: false, moreThreads: 0,
       threads: [{ threadId: "scout-work", title: "Comments", lastAt: now - hour, fromPerson: 1, replies: 1, lastReply: "Replied to 12 comments." }],
-      runs: { failed: 1, succeeded: 1 },
-      failedRuns: [{ routine: "Read comments", at: now - hour, status: "failed", error: "TikTok did not load" }],
+      runs: { failed: 1, succeeded: 1, missed: 3 },
+      failedRuns: [{ routine: "Read comments", at: now - hour, status: "failed", error: "TikTok did not load" }, { routine: "Read comments", at: now - 4 * hour, status: "missed", error: "" }],
       decisions: { "user-denied": 1 },
       denied: [{ at: now - hour, tool: "send_dm", summary: "Message a buyer" }],
     }]);
