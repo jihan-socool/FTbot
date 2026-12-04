@@ -6,7 +6,7 @@ import { json, readBody } from "../harness/http.ts";
 import type { RequestAuth } from "../request-auth.ts";
 import type { BotRecord } from "../store.ts";
 import type { LibraryTeamRoles } from "../team-library.ts";
-import { createInternalChiefTeamRoutes } from "./internal-chief-team.ts";
+import { createInternalChiefTeamRoutes, type TeamActivitySources } from "./internal-chief-team.ts";
 import { dispatchRoutes } from "./table.ts";
 
 const servers: Server[] = [];
@@ -21,7 +21,7 @@ const bot = (id: string, extra: Partial<BotRecord> = {}): BotRecord => ({
 
 const TEAMS: LibraryTeamRoles[] = [{ name: "Inbox Follow-up", summary: "Recover quiet sales threads.", roles: [{ name: "Scout", title: "Researcher" }] }];
 
-async function serve(caller: BotRecord, library: () => Promise<LibraryTeamRoles[]>, team: { teams?: string[]; bots?: BotRecord[] } = {}) {
+async function serve(caller: BotRecord, library: () => Promise<LibraryTeamRoles[]>, team: { teams?: string[]; bots?: BotRecord[]; activity?: TeamActivitySources } = {}) {
   const state = { caller: caller as BotRecord | null, active: true };
   const routes = [createInternalChiefTeamRoutes({
     bot: () => state.caller,
@@ -31,6 +31,7 @@ async function serve(caller: BotRecord, library: () => Promise<LibraryTeamRoles[
     instances: async () => [{ instanceId: "claude", driverKind: "claudeAgent", displayName: "Claude", snapshot: { state: "available" },
       models: { default: "sonnet", options: [] }, capabilities: { effortLevels: ["low", "high"] } }],
     library,
+    ...(team.activity ? { activity: team.activity } : {}),
   })];
   const server = createServer(async (req, res) => {
     const url = new URL(req.url ?? "/", "http://localhost");
@@ -107,6 +108,45 @@ describe("what a Chief of Staff reads about its team", () => {
       ],
       instances: [{ instanceId: "claude", driverKind: "claudeAgent", displayName: "Claude", state: "available", effortLevels: ["low", "high"] }],
     });
+  });
+
+  it("gives the main bot each teammate's recent conversations, failed runs and denied actions, and nothing older or hidden", async () => {
+    const now = Date.UTC(2026, 11, 4, 12);
+    const hour = 60 * 60_000;
+    const main = bot("main", { defaultBot: {} });
+    const scout = bot("scout", { name: "Scout" });
+    const msg = (id: string, role: "bot" | "user", at: number, text: string) => ({ id, role, kind: "text" as const, text, at });
+    const activity: TeamActivitySources = {
+      tasks: (id) => (id === "scout" ? [{ threadId: "scout-work", title: "Comments", createdAt: 1 } as never, { threadId: "scout-secret", title: "Hidden", createdAt: 1 } as never] : []),
+      messages: (threadId) => threadId === "scout-work"
+        ? [msg("old", "bot", now - 30 * hour, "yesterday"), msg("ask", "user", now - 2 * hour, "reply to comments"), msg("done", "bot", now - hour, "Replied to 12 comments.")]
+        : threadId === "scout-secret" ? [msg("s", "bot", now - hour, "private")] : [],
+      shown: (threadId) => threadId !== "scout-secret",
+      runs: () => [
+        { botId: "scout", routineName: "Read comments", status: "failed", scheduledFor: now - hour, error: "TikTok did not load" } as never,
+        { botId: "scout", routineName: "Read comments", status: "succeeded", scheduledFor: now - 3 * hour } as never,
+        { botId: "main", routineName: "Brief", status: "failed", scheduledFor: now - hour } as never,
+      ],
+      decisions: () => [
+        { at: new Date(now - hour).toISOString(), threadId: "scout-work", botId: "scout", tool: "send_dm", summary: "Message a buyer", decision: "user-denied", source: "user" } as never,
+      ],
+      now: () => now,
+    };
+    const { get } = await serve(main, async () => TEAMS, { bots: [main, scout], activity });
+    const answer = await get("/api/internal/team-activity?hours=24");
+    expect(answer.status).toBe(200);
+    expect(answer.body.bots).toEqual([{
+      id: "scout", name: "Scout", title: "", busy: false, moreThreads: 0,
+      threads: [{ threadId: "scout-work", title: "Comments", lastAt: now - hour, fromPerson: 1, replies: 1, lastReply: "Replied to 12 comments." }],
+      runs: { failed: 1, succeeded: 1 },
+      failedRuns: [{ routine: "Read comments", at: now - hour, status: "failed", error: "TikTok did not load" }],
+      decisions: { "user-denied": 1 },
+      denied: [{ at: now - hour, tool: "send_dm", summary: "Message a buyer" }],
+    }]);
+    expect((await get("/api/internal/team-activity?hours=0")).status).toBe(400);
+    expect((await get("/api/internal/team-activity?bot=nobody")).status).toBe(404);
+    const helper = await serve(scout, async () => TEAMS, { bots: [main, scout], activity });
+    expect((await helper.get("/api/internal/team-activity")).status).toBe(403);
   });
 
   it("leaves every other route to the next handler", async () => {

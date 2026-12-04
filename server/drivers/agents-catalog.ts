@@ -243,6 +243,15 @@ const TOOL_DEFINITIONS = [
     } },
   },
   {
+    name: "team_activity",
+    description:
+      "Read-only: what each teammate you look after did in the last hours: conversations with new messages and their last reply, scheduled runs by outcome with each failure's error, and denied approvals. For a daily or weekly review the person asks for, set up a trigger that calls this with hours 24 or 168 and reports what went well, what failed and what needs the person.",
+    inputSchema: { type: "object", additionalProperties: false, properties: {
+      hours: { type: "integer", minimum: 1, maximum: 744, description: "Default 24; 168 is a week." },
+      bot: { type: "string", description: "One teammate's name or id; omit for all." },
+    } },
+  },
+  {
     name: "close_thread",
     description:
       "Mark a thread you opened (or one of your own) as finished once you have read its result: it leaves the person's default sidebar list (still under all threads, with a note saying you closed it) and list_threads reports it as closed. Nothing is deleted — deleting stays the person's decision — and a thread that is still running cannot be closed; wait for it or leave it. Use the thread id from list_threads or from the start_thread result. If a close is refused, do not retry it.",
@@ -813,6 +822,7 @@ export const SHARED_COMPUTER_TOOL_NAMES = new Set(["list_shared_computers", "sha
 const VOICE_TOOL_NAMES = new Set(["send_voice_note"]);
 const CHIEF_ONLY_TOOL_NAMES = new Set([
   "create_bot", "list_team_setup", "list_team_library", "propose_team_setup", "propose_bot_deletion", "manage_room", "retry_thread",
+  "team_activity",
 ]);
 const CHIEF_TARGET_TOOL_NAMES = new Set(["propose_profile", "propose_model", "reset_cloud_computer"]);
 const CHIEF_TARGET_FIELDS = new Set(["for_bot_id", "browserProfile"]);
