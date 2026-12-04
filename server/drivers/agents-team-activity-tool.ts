@@ -57,6 +57,6 @@ export async function callReportToMainBotTool(args: Json, context: ToolCallConte
   if (r.body.urgent !== true) return { text: saved };
   const message = [`Urgent report from a teammate: ${String(args.summary).trim()}`, typeof args.details === "string" && args.details.trim() ? args.details.trim() : ""].filter(Boolean).join("\n\n");
   const sent = await context.client.apiResponse("/api/internal/coordinate-bots", { method: "POST", body: JSON.stringify({ botIds: [String(main.id)], message, reply: "none", reason: "Urgent report" }) });
-  if (!sent.ok) return { text: `${saved} It could not be sent to ${name} now: ${String(sent.body.error ?? `HTTP ${sent.status}`)}` };
+  if (!sent.ok) return { text: `${saved} It could not be sent to ${name} now: ${String(sent.body.error ?? `HTTP ${sent.status}`)}. If ${name} handed you this work, put the finding at the top of your result: that reaches it as soon as you finish.` };
   return { text: `${saved} ${name} was also told now; nothing comes back to you.` };
 }
