@@ -178,6 +178,11 @@ describe("what a Chief of Staff reads about its team", () => {
     expect((await self.post("/api/internal/team-reports", { summary: "x" })).status).toBe(400);
     const alone = await serve(scout, async () => TEAMS, { ...team, bots: [scout] });
     expect((await alone.post("/api/internal/team-reports", { summary: "x" })).status).toBe(409);
+    const outside = await serve(bot("away", { section: "Private" }), async () => TEAMS, { ...team, bots: [main, bot("away", { section: "Private" })] });
+    expect((await outside.post("/api/internal/team-reports", { summary: "x" })).status).toBe(409);
+    const otherMain = bot("their-main", { defaultBot: {}, chiefOfStaff: true, section: "Private" });
+    const picked = await serve(scout, async () => TEAMS, { ...team, bots: [otherMain, main, scout] });
+    expect((await picked.post("/api/internal/team-reports", { summary: "x" })).body.main).toEqual({ id: "main", name: "main" });
     expect(state.reports).toHaveLength(1);
   });
 

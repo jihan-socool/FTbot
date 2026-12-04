@@ -1,5 +1,5 @@
 import { hasTeamAuthority, peerAllowed } from "../peer-roster.ts"; import { chiefLevel } from "../chief-level.ts";
-import { mainBotOf } from "../ftbot-main-bot.ts";
+import { isMainBot } from "../ftbot-main-bot.ts";
 import type { DecisionRow } from "../decision-log.ts";
 import type { RoutineRun } from "../routines.ts";
 import type { BotRecord, Message, TaskRecord } from "../store.ts";
@@ -111,9 +111,9 @@ export function createInternalChiefTeamRoutes(deps: {
     if (method === "POST" && path === "/api/internal/team-reports" && deps.reports) {
       const current = deps.bot();
       if (!current || current.hidden) return json(res, 403, { error: "This bot can't send reports." });
-      const main = mainBotOf(deps.bots());
-      if (!main || main.hidden || !peerAllowed(current, main)) return json(res, 409, { error: "There is no main bot you can reach to report to; tell the person in your reply instead." });
-      if (main.id === current.id) return json(res, 400, { error: "You are the main bot: review your team with team_activity instead." });
+      if (isMainBot(current)) return json(res, 400, { error: "You are the main bot: review your team with team_activity instead." });
+      const main = deps.bots().find((bot) => isMainBot(bot) && !bot.movedTo && !bot.hidden && peerAllowed(current, bot) && hasTeamAuthority(bot, current.section));
+      if (!main) return json(res, 409, { error: "There is no main bot you can reach that looks after your department; tell the person in your reply instead." });
       const body = await deps.reports.readBody() as { summary?: unknown; details?: unknown; urgent?: unknown } | null;
       const summary = typeof body?.summary === "string" ? body.summary.trim() : "";
       const details = typeof body?.details === "string" ? body.details.trim() : undefined;
