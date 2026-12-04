@@ -19,8 +19,8 @@ const monthOf = (at: number) => new Date(at).toISOString().slice(0, 7);
 
 export function appendTeamReport(dataDir: string, report: TeamReport): void {
   const dir = join(dataDir, DIR);
-  mkdirSync(dir, { recursive: true });
-  appendFileSync(join(dir, `${monthOf(report.at)}.ndjson`), `${JSON.stringify(redactSecrets(report))}\n`);
+  mkdirSync(dir, { recursive: true, mode: 0o700 });
+  appendFileSync(join(dir, `${monthOf(report.at)}.ndjson`), `${JSON.stringify(redactSecrets(report))}\n`, { mode: 0o600 });
   const months = readdirSync(dir).filter((name) => MONTH_FILE.test(name)).sort();
   for (const old of months.slice(0, Math.max(0, months.length - KEPT_MONTHS))) rmSync(join(dir, old), { force: true });
 }
