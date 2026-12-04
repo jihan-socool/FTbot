@@ -58,7 +58,7 @@ export function createInternalChiefTeamRoutes(deps: {
       if (!recent.length) return [];
       const lastReply = recent.filter((message) => message.role === "bot").at(-1);
       return [{ threadId, title: titles.get(threadId) ?? "main chat", lastAt: recent.at(-1)!.at,
-        fromPerson: recent.filter((message) => message.role === "user").length, replies: recent.filter((message) => message.role === "bot").length,
+        fromPerson: recent.filter((message) => message.role === "user" && !message.automated && !message.aside).length, replies: recent.filter((message) => message.role === "bot").length,
         lastReply: clip(lastReply?.text, 300) }];
     }).sort((a, b) => b.lastAt - a.lastAt);
     const runs = sources.runs(from, to).filter((run) => run.botId === bot.id && [run.threadId, run.resultsThreadId].every((id) => !id || sources.shown(id)));

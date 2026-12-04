@@ -119,7 +119,7 @@ describe("what a Chief of Staff reads about its team", () => {
     const activity: TeamActivitySources = {
       tasks: (id) => (id === "scout" ? [{ threadId: "scout-work", title: "Comments", createdAt: 1 } as never, { threadId: "scout-secret", title: "Hidden", createdAt: 1 } as never] : []),
       messages: (threadId) => threadId === "scout-work"
-        ? [msg("old", "bot", now - 30 * hour, "yesterday"), msg("ask", "user", now - 2 * hour, "reply to comments"), msg("done", "bot", now - hour, "Replied to 12 comments.")]
+        ? [msg("old", "bot", now - 30 * hour, "yesterday"), msg("ask", "user", now - 2 * hour, "reply to comments"), { ...msg("run", "user", now - 2 * hour, "Routine: read comments"), automated: true }, msg("done", "bot", now - hour, "Replied to 12 comments.")]
         : threadId === "scout-secret" ? [msg("s", "bot", now - hour, "private")] : [],
       shown: (threadId) => threadId !== "scout-secret",
       runs: () => [
