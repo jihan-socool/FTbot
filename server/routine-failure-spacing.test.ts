@@ -6,6 +6,22 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+// A simulated day flushes routines.json and the run ledger to disk ~600 times back to back, which alone takes a Windows
+// runner past the test timeout. The files are still written; only the flush, which these tests do not check, is dropped.
+vi.mock("node:fs", async (importOriginal) => {
+  const fs = await importOriginal<typeof import("node:fs")>();
+  const appendFileSync: typeof fs.appendFileSync = (file, data, options) =>
+    fs.appendFileSync(file, data, options && typeof options === "object" ? { ...options, flush: false } : options);
+  return { ...fs, appendFileSync, default: { ...fs, appendFileSync } };
+});
+vi.mock("./atomic.ts", async (importOriginal) => {
+  const atomic = await importOriginal<typeof import("./atomic.ts")>();
+  class OwnedFile extends atomic.OwnedFile {
+    constructor(path: string, options: ConstructorParameters<typeof atomic.OwnedFile>[1] = {}) { super(path, { ...options, durable: false }); }
+  }
+  return { ...atomic, OwnedFile };
+});
+
 import { FAILURE_FIRST_SPACING_MS, FAILURE_SPACING_MS, failedRuns, failureSpacing, failureSpacingAlert, failureSpacingLimits, runSpacing } from "./routine-failure-spacing.ts";
 import { sessionHolds, startPrompt } from "./routine-recovery.ts";
 import { RoutineManager, type RoutineManagerOptions, type RoutineRun } from "./routines.ts";
