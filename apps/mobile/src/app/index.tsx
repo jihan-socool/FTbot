@@ -65,7 +65,7 @@ export default function BotsScreen() {
   const theme = useTheme();
   const insets = useSafeAreaInsets();
   const router = useRouter();
-  const { pairing, status, model, error, refresh, retry, markRead, stop } = useFtbot();
+  const { pairing, status, model, error, refresh, retry, markAllRead, stop } = useFtbot();
   const [refreshing, setRefreshing] = useState(false);
   const { main, team } = homeSections(model);
   const bots = main ? [main, ...team] : team;
@@ -75,8 +75,8 @@ export default function BotsScreen() {
   const open = (bot: WireBot) => router.push({ pathname: "/chat/[botId]", params: { botId: bot.id } });
   const actions = (bot: WireBot) => {
     const choices: Array<{ label: string; run(): void; destructive?: boolean }> = [{ label: "Open chat", run: () => open(bot) }];
-    if (bot.unread) choices.push({ label: "Mark as read", run: () => markRead(bot) });
-    if (botWorking(bot)) choices.push({ label: "Stop current task", destructive: true, run: () => void stop(bot).catch(() => {}) });
+    if (bot.unread) choices.push({ label: "Mark as read", run: () => markAllRead(bot) });
+    if (connected && botWorking(bot)) choices.push({ label: "Stop current task", destructive: true, run: () => void stop(bot).catch(() => {}) });
     ActionSheetIOS.showActionSheetWithOptions(
       {
         title: bot.name,
