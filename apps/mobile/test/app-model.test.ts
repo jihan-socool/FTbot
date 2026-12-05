@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { applyFrame, botStatus, cardAnswerRequests, cardOpen, emptyModel, homeSections, lastLine, messageText, openAsks, reduce, visibleMessages, workLine, type OptionCardData, type WireBot, type WireMessage } from "../src/lib/model.ts";
+import { applyFrame, botStatus, cardAnswerRequests, cardOpen, busyThread, emptyModel, homeSections, liveTurnId, unreadThreads, lastLine, messageText, openAsks, reduce, visibleMessages, workLine, type OptionCardData, type WireBot, type WireMessage } from "../src/lib/model.ts";
 import { connectionLine } from "../src/ui/connection-line.ts";
 
 const bot = (fields: Partial<WireBot> = {}): WireBot => ({ id: "b1", threadId: "t1", name: "Scout", title: "", description: "", notifications: true, color: "blue", avatarUrl: null, unread: false, ...fields }) as WireBot;
@@ -39,6 +39,18 @@ describe("the model", () => {
     expect(model.bots.map((item) => item.id)).toEqual(["b", "a"]);
     model = applyFrame(model, { kind: "bot.deleted", botId: "b" });
     expect(model.bots.map((item) => item.id)).toEqual(["a"]);
+  });
+});
+
+describe("a bot with several conversations", () => {
+  it("stops the busy conversation's live turn and reads every unread one", () => {
+    const tasks = [{ threadId: "t1", title: "Now" }, { threadId: "t2", title: "Background", busy: true, unread: true }] as WireBot["tasks"];
+    const scout = bot({ busy: true, unread: true, tasks });
+    expect(busyThread(scout)).toBe("t2");
+    expect(unreadThreads(scout)).toEqual(["t2"]);
+    expect(unreadThreads(bot({ unread: true }))).toEqual(["t1"]);
+    const model = reduce(emptyModel(), { type: "thread", threadId: "t2", messages: [{ ...text("a", "a"), turnId: "turn-1" }, text("b", "b")], more: false });
+    expect(liveTurnId(model, "t2")).toBe("turn-1");
   });
 });
 

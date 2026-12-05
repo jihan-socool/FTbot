@@ -5,7 +5,7 @@ import { AppState } from "react-native";
 
 import type { ConnectionStatus } from "../core/connection.ts";
 import { ApiError, FtbotClient } from "../lib/client.ts";
-import { cardAnswerRequests, emptyModel, reduce, type Model, type OptionCardData, type ServerFrame, type WireBot, type WireMessage } from "../lib/model.ts";
+import { busyThread, cardAnswerRequests, emptyModel, liveTurnId, reduce, unreadThreads, type Model, type OptionCardData, type ServerFrame, type WireBot, type WireMessage } from "../lib/model.ts";
 import { clearPairing, loadPairing, savePairing, type Pairing } from "../lib/pairing-store.ts";
 import { nativeSocketFactory } from "../../modules/ftbot-socket/index.ts";
 
@@ -28,6 +28,7 @@ interface FtbotContext {
   stop(bot: WireBot): Promise<void>;
   answer(botId: string, threadId: string, messageId: string, card: OptionCardData, answer: string): Promise<void>;
   markRead(bot: WireBot): void;
+  markAllRead(bot: WireBot): void;
 }
 
 const Context = createContext<FtbotContext | null>(null);
@@ -131,6 +132,24 @@ export function FtbotProvider({ children }: { children: ReactNode }) {
     }
   }, [model.bots, model.threads]);
 
+  // The computer switched a thread to a branch whose end this phone has not loaded (an older edit): load the page
+  // around that end, so the chat shows the branch the computer shows.
+  const fetchedLeaves = useRef(new Set<string>());
+  useEffect(() => {
+    const client = clientRef.current;
+    if (!client) return;
+    for (const [threadId, leaf] of Object.entries(model.leaves)) {
+      const messages = model.threads[threadId];
+      const key = `${threadId}:${leaf}`;
+      if (!leaf || !messages || messages.some((message) => message.id === leaf) || fetchedLeaves.current.has(key)) continue;
+      fetchedLeaves.current.add(key);
+      client.api<{ messages: WireMessage[]; hasMore?: boolean; activeLeafId?: string | null }>(
+        "GET", `/api/threads/${encodeURIComponent(threadId)}/messages?limit=${PAGE}&around=${encodeURIComponent(leaf)}`)
+        .then((page) => dispatch({ type: "thread", threadId, messages: page.messages, more: page.hasMore === true, leaf: page.activeLeafId }))
+        .catch(() => {});
+    }
+  }, [model.leaves, model.threads]);
+
   // A missed frame: read everything again.
   useEffect(() => {
     const client = clientRef.current;
@@ -182,7 +201,9 @@ export function FtbotProvider({ children }: { children: ReactNode }) {
       if (reply?.message) dispatch({ type: "sent", threadId: reply.threadId ?? bot.threadId, message: reply.message });
     },
     async stop(bot) {
-      await client().api("POST", `/api/bots/${encodeURIComponent(bot.id)}/interrupt`, { threadId: bot.threadId });
+      const threadId = busyThread(bot);
+      const turnId = liveTurnId(model, threadId);
+      await client().api("POST", `/api/bots/${encodeURIComponent(bot.id)}/interrupt`, { threadId, ...(turnId ? { turnId } : {}) });
     },
     async answer(botId, threadId, messageId, card, answer) {
       for (const step of cardAnswerRequests(botId, threadId, messageId, card, answer)) {
@@ -193,6 +214,11 @@ export function FtbotProvider({ children }: { children: ReactNode }) {
     markRead(bot) {
       if (!bot.unread) return;
       clientRef.current?.api("POST", `/api/bots/${encodeURIComponent(bot.id)}/read`, { threadId: bot.threadId }).catch(() => {});
+    },
+    markAllRead(bot) {
+      for (const threadId of unreadThreads(bot)) {
+        clientRef.current?.api("POST", `/api/bots/${encodeURIComponent(bot.id)}/read`, { threadId }).catch(() => {});
+      }
     },
   }), [pairing, status, model, error, loadAll]);
 

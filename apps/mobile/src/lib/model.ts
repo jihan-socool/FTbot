@@ -232,6 +232,24 @@ export function openAsks(model: Model): { asks: Ask[]; waiting: WireBot[] } {
   return { asks, waiting };
 }
 
+/** The conversation a bot's running turn is in: a task opened elsewhere can be the busy one. */
+export function busyThread(bot: WireBot): string {
+  return bot.tasks?.find((task) => task.busy || task.activity === "working")?.threadId ?? bot.threadId;
+}
+
+/** The turn the phone saw running in a thread, so a Stop sent late cannot end the turn after it. */
+export function liveTurnId(model: Model, threadId: string): string | undefined {
+  const messages = model.threads[threadId] ?? [];
+  for (let i = messages.length - 1; i >= 0; i--) if (messages[i]!.turnId) return messages[i]!.turnId;
+  return undefined;
+}
+
+/** The conversations with unread messages; a bot's unread mark can come from any of them. */
+export function unreadThreads(bot: WireBot): string[] {
+  const unread = bot.tasks?.filter((task) => task.unread).map((task) => task.threadId) ?? [];
+  return unread.length ? unread : bot.unread ? [bot.threadId] : [];
+}
+
 /** Whether the bot has a turn running. */
 export const botWorking = (bot: WireBot): boolean => botStatus(bot).tone === "working";
 
