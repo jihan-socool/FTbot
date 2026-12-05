@@ -30,6 +30,10 @@ interface FtbotContext {
   answer(botId: string, threadId: string, messageId: string, card: OptionCardData, answer: string): Promise<void>;
   markRead(bot: WireBot): void;
   markAllRead(bot: WireBot): void;
+  /** Opens a new conversation with the bot and selects it, as the desktop's New chat does. */
+  newChat(bot: WireBot): Promise<void>;
+  /** Selects one of the bot's conversations (on the computer too, as on the desktop). */
+  switchChat(bot: WireBot, threadId: string): Promise<void>;
   /** Presses a button of a bot's widget, as the desktop sends it: the server turns it into the person's answer. */
   press(bot: WireBot, threadId: string, message: WireMessage, ref: string): Promise<void>;
 }
@@ -223,6 +227,14 @@ export function FtbotProvider({ children }: { children: ReactNode }) {
         "POST", `/api/bots/${encodeURIComponent(bot.id)}/messages`,
         { threadId, sendId, widgetAction: { messageId: message.id, ref, ...(message.widget?.rev !== undefined ? { rev: message.widget.rev } : {}) } });
       if (reply?.message) dispatch({ type: "sent", threadId: reply.threadId ?? threadId, message: reply.message });
+    },
+    async newChat(bot) {
+      const reply = await client().api<{ bot?: WireBot }>("POST", `/api/bots/${encodeURIComponent(bot.id)}/tasks`, {});
+      if (reply?.bot) dispatch({ type: "frame", frame: { kind: "bot", bot: reply.bot } });
+    },
+    async switchChat(bot, threadId) {
+      const reply = await client().api<{ bot?: WireBot }>("POST", `/api/bots/${encodeURIComponent(bot.id)}/tasks/${encodeURIComponent(threadId)}?messages=0`, {});
+      if (reply?.bot) dispatch({ type: "frame", frame: { kind: "bot", bot: reply.bot } });
     },
     markAllRead(bot) {
       for (const threadId of unreadThreads(bot)) {

@@ -2,7 +2,7 @@
 import { Stack, useLocalSearchParams } from "expo-router";
 import { useHeaderHeight } from "expo-router/react-navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { ActivityIndicator, FlatList, Keyboard, KeyboardAvoidingView, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
+import { ActionSheetIOS, ActivityIndicator, Alert, FlatList, Keyboard, KeyboardAvoidingView, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { SymbolView } from "expo-symbols";
@@ -16,7 +16,7 @@ export default function ChatScreen() {
   const theme = useTheme();
   const insets = useSafeAreaInsets();
   const { botId } = useLocalSearchParams<{ botId: string }>();
-  const { model, status, loadThread, send, stop, answer, press, markRead, retry } = useFtbot();
+  const { model, status, loadThread, send, stop, answer, press, markRead, retry, newChat, switchChat } = useFtbot();
   const bot = model.bots.find((item) => item.id === botId);
   const threadId = bot?.threadId;
   const messages = threadId ? visibleMessages(model, threadId) : undefined;
@@ -82,6 +82,21 @@ export default function ChatScreen() {
   const status_ = bot ? botStatus(bot) : null;
   const working = !!bot && threadWorking(bot, bot.threadId);
   const canSend = !!draft.trim() && open && !sending;
+  const failed = (error: unknown) => Alert.alert("Not done", error instanceof Error ? error.message : String(error));
+  const startChat = () => { if (bot) newChat(bot).catch(failed); };
+  const pickChat = () => {
+    if (!bot) return;
+    const recent = (task: NonNullable<typeof bot.tasks>[number]) => task.updatedAt ?? task.createdAt ?? 0;
+    const others = (bot.tasks ?? []).filter((task) => task.threadId !== bot.threadId).sort((a, b) => recent(b) - recent(a)).slice(0, 8);
+    const options = [...others.map((task) => task.title || "Untitled chat"), "New chat", "Cancel"];
+    ActionSheetIOS.showActionSheetWithOptions(
+      { title: "Conversations", message: bot.tasks?.find((task) => task.threadId === bot.threadId)?.title || undefined, options, cancelButtonIndex: options.length - 1 },
+      (index) => {
+        if (index < others.length) switchChat(bot, others[index]!.threadId).catch(failed);
+        else if (index === others.length) startChat();
+      },
+    );
+  };
   const stopTurn = async () => {
     if (!bot) return;
     try {
@@ -99,15 +114,22 @@ export default function ChatScreen() {
           headerTransparent: false,
           headerStyle: { backgroundColor: theme.background },
           headerShadowVisible: false,
+          headerRight: () =>
+            bot && open ? (
+              <Pressable accessibilityRole="button" accessibilityLabel="New chat" hitSlop={8} onPress={startChat} style={styles.headerIcon}>
+                <SymbolView name="square.and.pencil" size={19} tintColor={theme.text} />
+              </Pressable>
+            ) : null,
           headerTitle: () =>
             bot ? (
-              <View style={[styles.titlePill, { backgroundColor: theme.surface }]}>
+              <Pressable accessibilityRole="button" accessibilityLabel={`${bot.name}, conversations`} onPress={pickChat} disabled={!open} style={[styles.titlePill, { backgroundColor: theme.surface }]}>
                 <BotAvatar bot={bot} size={24} working={working} />
                 <Text style={[styles.titleName, { color: theme.text }]} numberOfLines={1}>{bot.name}</Text>
                 {status_ && status_.tone !== "idle" ? (
                   <View style={[styles.titleDot, { backgroundColor: status_.tone === "needs" ? theme.needs : theme.working }]} />
                 ) : null}
-              </View>
+                <SymbolView name="chevron.down" size={10} weight="semibold" tintColor={theme.faint} />
+              </Pressable>
             ) : null,
         }}
       />
@@ -182,6 +204,7 @@ const styles = StyleSheet.create({
   titlePill: { flexDirection: "row", alignItems: "center", gap: 7, paddingLeft: 6, paddingRight: 12, height: 36, borderRadius: 18, maxWidth: 240 },
   titleName: { fontSize: 16, fontWeight: "600", flexShrink: 1 },
   titleDot: { width: 7, height: 7, borderRadius: 4 },
+  headerIcon: { width: 36, height: 36, alignItems: "center", justifyContent: "center" },
   toBottom: { alignSelf: "center", width: 40, height: 40, borderRadius: 20, borderWidth: StyleSheet.hairlineWidth, alignItems: "center", justifyContent: "center", marginTop: -46, marginBottom: 6, zIndex: 1 },
   center: { flex: 1, alignItems: "center", justifyContent: "center", padding: 24, textAlign: "center" },
   empty: { textAlign: "center", padding: 32, transform: [{ scaleY: -1 }] },
