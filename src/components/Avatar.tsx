@@ -277,7 +277,6 @@ export type BotAvatarProps = Omit<MausAvatarProps, "color" | "gradient"> & {
     mascotFaceColor?: MascotFaceColor | null;
     mascotBodyColor?: string | null;
     mascotMaterial?: MascotMaterial | null;
-    /** Set on the person's default bot, the main bot, which wears Earth by default. */
     defaultBot?: unknown;
   };
 };

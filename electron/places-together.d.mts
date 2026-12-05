@@ -18,6 +18,8 @@ export interface PlaceBotRow {
   mascotBodyColor?: string;
   mascotMaterial?: string;
   chief?: true;
+  /** The person's default bot there: its main bot, drawn as Earth while it keeps the default look. */
+  main?: true;
   waiting?: true;
   working?: true;
   unread?: true;
