@@ -88,7 +88,18 @@ describe("CI concurrency", () => {
     expect(workflow.jobs.vitest.strategy.matrix).toBe("${{ fromJSON(needs.static.outputs.vitest_matrix) }}");
     expect(workflow.jobs.vitest["timeout-minutes"]).toBe("${{ matrix.os == 'ubuntu-latest' && 25 || 30 }}");
     // Ubuntu 26.04 (today's ubuntu-latest) lets bubblewrap box the Cloud e2e fixtures; the Linux shards keep 24.04.
-    expect(workflow.jobs.vitest["runs-on"]).toBe("${{ matrix.os == 'ubuntu-latest' && 'ubuntu-24.04' || matrix.os == 'macos-latest' && fromJSON('[\"self-hosted\",\"macOS\",\"ARM64\"]') || matrix.os }}");
+    expect(workflow.jobs.vitest["runs-on"]).toBe("${{ matrix.os == 'ubuntu-latest' && 'ubuntu-24.04' || matrix.os == 'macos-latest' && fromJSON(needs.static.outputs.mac_runner) || matrix.os }}");
+  });
+
+  it("runs a fork's pull request on GitHub's macOS runner, never on the self-hosted Mac", () => {
+    expect(workflow.jobs.static.outputs.mac_runner).toBe(
+      "${{ (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && '[\"self-hosted\",\"macOS\",\"ARM64\"]' || '\"macos-latest\"' }}",
+    );
+    for (const [name, job] of Object.entries(workflow.jobs as Record<string, { "runs-on": unknown }>)) {
+      const runsOn = JSON.stringify(job["runs-on"]);
+      expect(runsOn, name).not.toContain("self-hosted");
+      if (runsOn.includes("mac_runner")) expect(workflow.jobs[name].needs, name).toContain("static");
+    }
   });
 
   it("runs each selected platform's own shards, and its e2e files, from ci-scope's matrix", () => {
@@ -118,7 +129,7 @@ describe("CI concurrency", () => {
 
   it("keeps each PR to one macOS job", () => {
     const macosJobs = Object.entries(workflow.jobs as Record<string, { "runs-on": unknown; strategy?: { matrix?: { os?: unknown } } }>)
-      .filter(([, job]) => JSON.stringify(job["runs-on"]).includes("macOS") && !JSON.stringify(job["runs-on"]).includes("matrix.os")
+      .filter(([, job]) => JSON.stringify(job["runs-on"]).includes("mac_runner") && !JSON.stringify(job["runs-on"]).includes("matrix.os")
         || JSON.stringify(job.strategy?.matrix?.os ?? "").includes("macos"))
       .map(([name]) => name);
     expect(macosJobs.sort()).toEqual(["electron-smokes"]);
@@ -262,6 +273,7 @@ describe("CI concurrency", () => {
       vitest_os: "${{ steps.scope.outputs.vitest_os }}",
       vitest_matrix: "${{ steps.scope.outputs.vitest_matrix }}",
       packaged_server_os: "${{ steps.scope.outputs.packaged_server_os }}",
+      mac_runner: expect.stringContaining("github.event.pull_request.head.repo.full_name == github.repository"),
     });
     // The build job runs where the scope selects it, and static holds only what is quick and always runs.
     expect(workflow.jobs.build.if).toBe(`contains(needs.static.outputs.jobs, '"build"')`);
