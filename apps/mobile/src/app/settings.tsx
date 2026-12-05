@@ -3,11 +3,10 @@ import * as LocalAuthentication from "expo-local-authentication";
 import { useRouter } from "expo-router";
 import { useEffect, useState, type ReactNode } from "react";
 import { Alert, Pressable, ScrollView, StyleSheet, Switch, Text, View } from "react-native";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
 
-import { loadLockEnabled, saveLockEnabled } from "../../lib/pairing-store.ts";
-import { useFtbot } from "../../state/ftbot.tsx";
-import { type, useTheme } from "../../ui/theme.ts";
+import { loadLockEnabled, saveLockEnabled } from "../lib/pairing-store.ts";
+import { useFtbot } from "../state/ftbot.tsx";
+import { type, useTheme } from "../ui/theme.ts";
 
 function routeLabel(route: string): string {
   if (route.endsWith("/v1/phone")) return `Relay · ${route.replace(/^wss?:\/\//, "").replace(/\/v1\/phone$/, "")}`;
@@ -16,7 +15,6 @@ function routeLabel(route: string): string {
 
 export default function SettingsScreen() {
   const theme = useTheme();
-  const insets = useSafeAreaInsets();
   const router = useRouter();
   const { pairing, status, unpair } = useFtbot();
   const [lock, setLock] = useState(false);
@@ -45,8 +43,7 @@ export default function SettingsScreen() {
   const connected = status?.kind === "open" ? routeLabel(status.route) : status?.kind === "waiting" && status.offline ? "Computer is off" : "Not connected";
 
   return (
-    <ScrollView style={{ flex: 1, backgroundColor: theme.background }} contentContainerStyle={{ paddingTop: insets.top + 8, paddingBottom: 40, gap: 22 }}>
-      <Text style={[type.title, styles.title, { color: theme.text }]}>Settings</Text>
+    <ScrollView style={{ flex: 1, backgroundColor: theme.background }} contentInsetAdjustmentBehavior="automatic" contentContainerStyle={{ paddingTop: 8, paddingBottom: 40, gap: 22 }}>
 
       <Section title="Computer">
         <Row label="Name" value={pairing?.name ?? "—"} />
@@ -99,7 +96,6 @@ function Row({ label, value, last }: { label: string; value?: string; last?: boo
 }
 
 const styles = StyleSheet.create({
-  title: { fontSize: 34, lineHeight: 41, paddingHorizontal: 16 },
   sectionTitle: { paddingHorizontal: 32 },
   group: { marginHorizontal: 16, borderRadius: 12, overflow: "hidden" },
   row: { minHeight: 44, paddingHorizontal: 16, paddingVertical: 11, flexDirection: "row", alignItems: "center", gap: 12 },

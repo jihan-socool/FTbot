@@ -8,6 +8,7 @@ export interface Theme {
   surfaceRaised: string;
   text: string;
   muted: string;
+  faint: string;
   border: string;
   accent: string;
   accentText: string;
@@ -16,46 +17,52 @@ export interface Theme {
   botBubble: string;
   working: string;
   needs: string;
+  unread: string;
   danger: string;
   ok: string;
 }
 
+// Palettes copied from Rakazo's @rakazo/ui-tokens (https://github.com/elie222/rakazo, Apache-2.0).
 const light: Theme = {
   dark: false,
-  background: "#f6f6f4",
-  surface: "#ffffff",
-  surfaceRaised: "#efefec",
-  text: "#18181b",
-  muted: "#6b6b73",
-  border: "#e2e2de",
-  accent: "#2f6fed",
-  accentText: "#ffffff",
-  userBubble: "#2f6fed",
-  userText: "#ffffff",
-  botBubble: "#ffffff",
-  working: "#2f6fed",
-  needs: "#d97706",
-  danger: "#dc2626",
-  ok: "#16a34a",
+  background: "#FCFCFC",
+  surface: "#EFEFEF",
+  surfaceRaised: "#E4E4E3",
+  text: "#000000",
+  muted: "#3C3C43B3",
+  faint: "#3C3C4394",
+  border: "#14141414",
+  accent: "#000000",
+  accentText: "#FFFFFF",
+  userBubble: "#0B0B0B",
+  userText: "#FFFFFF",
+  botBubble: "#F2F2F1",
+  working: "#0C64C1",
+  needs: "#885A07",
+  unread: "#006CEB",
+  danger: "#CE2C31",
+  ok: "#3FA266",
 };
 
 const dark: Theme = {
   dark: true,
-  background: "#0f0f11",
-  surface: "#1a1a1d",
-  surfaceRaised: "#242428",
-  text: "#f4f4f5",
-  muted: "#a1a1aa",
-  border: "#2e2e33",
-  accent: "#5b8def",
-  accentText: "#ffffff",
-  userBubble: "#3b6fd9",
-  userText: "#ffffff",
-  botBubble: "#1f1f23",
-  working: "#5b8def",
-  needs: "#f59e0b",
-  danger: "#f87171",
-  ok: "#4ade80",
+  background: "#141414",
+  surface: "#202020",
+  surfaceRaised: "#2C2C2E",
+  text: "#FFFFFF",
+  muted: "#EBEBF599",
+  faint: "#EBEBF573",
+  border: "#FCFCFC14",
+  accent: "#FFFFFF",
+  accentText: "#000000",
+  userBubble: "#5C5C5C",
+  userText: "#FFFFFF",
+  botBubble: "#202020",
+  working: "#459FFE",
+  needs: "#DB941E",
+  unread: "#006CEB",
+  danger: "#FF9592",
+  ok: "#3FA266",
 };
 
 export function useTheme(): Theme {

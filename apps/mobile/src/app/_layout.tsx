@@ -116,7 +116,9 @@ export default function RootLayout() {
         <LockGate>
           <PairingGate />
           <Stack screenOptions={{ contentStyle: { backgroundColor: theme.background } }}>
-            <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
+            <Stack.Screen name="index" options={{ headerShown: false }} />
+            <Stack.Screen name="inbox" options={{ title: "Needs you", headerBackTitle: "Bots", headerShadowVisible: false, headerStyle: { backgroundColor: theme.background } }} />
+            <Stack.Screen name="settings" options={{ title: "Settings", headerBackTitle: "Bots", headerShadowVisible: false, headerStyle: { backgroundColor: theme.background } }} />
             <Stack.Screen name="chat/[botId]" options={{ title: "", headerBackTitle: "Bots" }} />
             <Stack.Screen name="pair" options={{ title: "Pair with your computer", presentation: "modal" }} />
           </Stack>

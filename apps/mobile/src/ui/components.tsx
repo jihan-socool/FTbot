@@ -172,8 +172,10 @@ export function MessageBubble({ message, onAnswer }: { message: WireMessage; onA
   }
   if (!mine) {
     return (
-      <View style={styles.reply}>
-        <Markdown style={markdownStyles(theme, false)}>{text}</Markdown>
+      <View style={[styles.row, styles.theirs]}>
+        <View style={[styles.bubble, { backgroundColor: theme.botBubble }]}>
+          <Markdown style={markdownStyles(theme, false)}>{text}</Markdown>
+        </View>
       </View>
     );
   }
@@ -205,7 +207,7 @@ const styles = StyleSheet.create({
   row: { paddingHorizontal: 12, paddingVertical: 3, flexDirection: "row" },
   mine: { justifyContent: "flex-end" },
   theirs: { justifyContent: "flex-start" },
-  bubble: { maxWidth: "82%", borderRadius: 20, paddingHorizontal: 14, paddingTop: 9, paddingBottom: 3 },
+  bubble: { maxWidth: "86%", borderRadius: 20, paddingHorizontal: 14, paddingTop: 8, paddingBottom: 2 },
   reply: { paddingHorizontal: 16, paddingVertical: 6 },
   work: { flexDirection: "row", alignItems: "center", gap: 6, paddingHorizontal: 16, paddingVertical: 3 },
   working: { flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: 16, paddingVertical: 8 },

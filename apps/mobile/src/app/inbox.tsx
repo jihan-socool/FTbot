@@ -3,12 +3,11 @@
 import { useRouter } from "expo-router";
 import { useState } from "react";
 import { FlatList, Pressable, RefreshControl, StyleSheet, Text, View } from "react-native";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
 
-import { openAsks, type Ask, type WireBot } from "../../lib/model.ts";
-import { useFtbot } from "../../state/ftbot.tsx";
-import { BotAvatar, CardView, ConnectionBanner } from "../../ui/components.tsx";
-import { type, useTheme } from "../../ui/theme.ts";
+import { openAsks, type Ask, type WireBot } from "../lib/model.ts";
+import { useFtbot } from "../state/ftbot.tsx";
+import { BotAvatar, CardView, ConnectionBanner } from "../ui/components.tsx";
+import { type, useTheme } from "../ui/theme.ts";
 
 const ago = (at: number | undefined) => {
   if (!at) return "";
@@ -23,7 +22,6 @@ type Row = { kind: "ask"; ask: Ask } | { kind: "bot"; bot: WireBot };
 
 export default function InboxScreen() {
   const theme = useTheme();
-  const insets = useSafeAreaInsets();
   const router = useRouter();
   const { status, model, refresh, retry, answer } = useFtbot();
   const [refreshing, setRefreshing] = useState(false);
@@ -32,10 +30,7 @@ export default function InboxScreen() {
   const openChat = (bot: WireBot) => router.push({ pathname: "/chat/[botId]", params: { botId: bot.id } });
 
   return (
-    <View style={{ flex: 1, backgroundColor: theme.background, paddingTop: insets.top }}>
-      <View style={styles.header}>
-        <Text style={[type.title, { color: theme.text, fontSize: 32, lineHeight: 38 }]}>Needs you</Text>
-      </View>
+    <View style={{ flex: 1, backgroundColor: theme.background }}>
       <ConnectionBanner status={status} onRetry={retry} />
       <FlatList
         data={rows}

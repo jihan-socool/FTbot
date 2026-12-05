@@ -99,14 +99,12 @@ export default function ChatScreen() {
           headerShadowVisible: false,
           headerTitle: () =>
             bot ? (
-              <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
-                <BotAvatar bot={bot} size={30} working={working} />
-                <View>
-                  <Text style={[type.headline, { color: theme.text }]} numberOfLines={1}>{bot.name}</Text>
-                  {status_ && status_.tone !== "idle" ? (
-                    <Text style={[type.caption, { color: status_.tone === "needs" ? theme.needs : theme.muted }]}>{status_.label}</Text>
-                  ) : null}
-                </View>
+              <View style={[styles.titlePill, { backgroundColor: theme.surface }]}>
+                <BotAvatar bot={bot} size={24} working={working} />
+                <Text style={[styles.titleName, { color: theme.text }]} numberOfLines={1}>{bot.name}</Text>
+                {status_ && status_.tone !== "idle" ? (
+                  <View style={[styles.titleDot, { backgroundColor: status_.tone === "needs" ? theme.needs : theme.working }]} />
+                ) : null}
               </View>
             ) : null,
         }}
@@ -165,6 +163,9 @@ export default function ChatScreen() {
 }
 
 const styles = StyleSheet.create({
+  titlePill: { flexDirection: "row", alignItems: "center", gap: 7, paddingLeft: 6, paddingRight: 12, height: 36, borderRadius: 18, maxWidth: 240 },
+  titleName: { fontSize: 16, fontWeight: "600", flexShrink: 1 },
+  titleDot: { width: 7, height: 7, borderRadius: 4 },
   center: { flex: 1, alignItems: "center", justifyContent: "center", padding: 24, textAlign: "center" },
   empty: { textAlign: "center", padding: 32, transform: [{ scaleY: -1 }] },
   error: { paddingHorizontal: 16, paddingVertical: 6 },
