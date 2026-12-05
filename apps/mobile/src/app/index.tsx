@@ -90,7 +90,7 @@ export default function BotsScreen() {
             <SymbolView name={needsYou ? "bell.badge" : "bell"} size={18} tintColor={theme.text} />
           </HeaderButton>
           {needsYou ? (
-            <View style={[styles.badge, { backgroundColor: theme.danger, borderColor: theme.background }]}>
+            <View pointerEvents="none" style={[styles.badge, { backgroundColor: theme.danger, borderColor: theme.background }]}>
               <Text style={styles.badgeText}>{needsYou}</Text>
             </View>
           ) : null}
