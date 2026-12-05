@@ -67,7 +67,7 @@ function manualTimers() {
 describe("relay tokens", () => {
   it("refuses a grant with any field off", () => {
     expect(validRelayGrant(grant())).toEqual(grant());
-    for (const bad of [{ token: "no-dot" }, { hostId: "short" }, { nodes: ["relay.example.com"] }, { nodes: [] }, { refreshAfter: 11 * 60 * 60_000 }]) {
+    for (const bad of [{ token: "no-dot" }, { hostId: "short" }, { nodes: ["relay.example.com:443"] }, { nodes: ["192.0.2.1"] }, { nodes: [] }, { refreshAfter: 11 * 60 * 60_000 }]) {
       expect(validRelayGrant(grant(bad))).toBeNull();
     }
   });

@@ -616,6 +616,8 @@ export interface CompanionAccountState {
   tunnelRetired?: boolean;
   /** What failed, as one fixed word for the connection diagnosis. Absent on older builds. */
   problem?: "unconfigured" | "unreachable" | "sign_in" | "busy" | "limit" | "update" | "address" | "failed";
+  /** The person's own relay hostnames (`ftbot relay use`): phones go through it with no account. */
+  ownRelay?: string[];
 }
 
 export type AndroidUsbDevice = {

@@ -1,0 +1,87 @@
+// Everything waiting on the person in one place: approvals and questions from every bot, answered right here, and
+// bots that say they need you, a tap away from their chat.
+import { useRouter } from "expo-router";
+import { SymbolView } from "expo-symbols";
+import { useState } from "react";
+import { FlatList, Pressable, RefreshControl, StyleSheet, Text, View } from "react-native";
+
+import { openAsks, type Ask, type WireBot } from "../lib/model.ts";
+import { useFtbot } from "../state/ftbot.tsx";
+import { BotAvatar, CardView, ConnectionBanner } from "../ui/components.tsx";
+import { useTheme } from "../ui/theme.ts";
+
+const ago = (at: number | undefined) => {
+  if (!at) return "";
+  const minutes = Math.round((Date.now() - at) / 60_000);
+  if (minutes < 1) return "now";
+  if (minutes < 60) return `${minutes} min ago`;
+  const hours = Math.round(minutes / 60);
+  return hours < 24 ? `${hours} h ago` : `${Math.round(hours / 24)} d ago`;
+};
+
+type Row = { kind: "ask"; ask: Ask } | { kind: "bot"; bot: WireBot };
+
+export default function InboxScreen() {
+  const theme = useTheme();
+  const router = useRouter();
+  const { status, model, refresh, retry, answer } = useFtbot();
+  const [refreshing, setRefreshing] = useState(false);
+  const { asks, waiting } = openAsks(model);
+  const rows: Row[] = [...asks.map((ask) => ({ kind: "ask" as const, ask })), ...waiting.map((bot) => ({ kind: "bot" as const, bot }))];
+  const openChat = (bot: WireBot) => router.push({ pathname: "/chat/[botId]", params: { botId: bot.id } });
+
+  return (
+    <View style={{ flex: 1, backgroundColor: theme.background }}>
+      <ConnectionBanner status={status} onRetry={retry} />
+      <FlatList
+        data={rows}
+        keyExtractor={(row) => (row.kind === "ask" ? `ask:${row.ask.message.id}` : `bot:${row.bot.id}`)}
+        contentContainerStyle={{ paddingHorizontal: 16, paddingTop: 8, paddingBottom: 40, gap: 18 }}
+        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={async () => { setRefreshing(true); await refresh(); setRefreshing(false); }} />}
+        ListEmptyComponent={
+          <View style={styles.emptyBox}>
+            <SymbolView name="checkmark.circle" size={40} tintColor={theme.faint} />
+            <Text style={[styles.emptyTitle, { color: theme.text }]}>All caught up</Text>
+            <Text style={[styles.secondary, { color: theme.muted, textAlign: "center" }]}>Approvals and questions from your bots show up here.</Text>
+          </View>
+        }
+        renderItem={({ item: row }) => row.kind === "ask" ? (
+          <View style={{ gap: 6 }}>
+            <Pressable onPress={() => openChat(row.ask.bot)} style={({ pressed }) => [styles.from, pressed && { opacity: 0.55 }]} accessibilityRole="link">
+              <BotAvatar bot={row.ask.bot} size={28} />
+              <Text style={[styles.name, { color: theme.text }]} numberOfLines={1}>{row.ask.bot.name}</Text>
+              <Text style={[styles.time, { color: theme.faint }]}>{ago(row.ask.message.at)}</Text>
+            </Pressable>
+            <CardView
+              card={row.ask.message.card}
+              onAnswer={(choice) => answer(row.ask.bot.id, row.ask.threadId, row.ask.message.id, row.ask.message.card, choice)}
+            />
+          </View>
+        ) : (
+          <Pressable
+            onPress={() => openChat(row.bot)}
+            accessibilityRole="button"
+            style={({ pressed }) => [styles.note, pressed && { opacity: 0.55 }]}
+          >
+            <BotAvatar bot={row.bot} size={48} />
+            <View style={{ flex: 1, gap: 2 }}>
+              <Text style={[styles.name, { color: theme.text }]} numberOfLines={1}>{row.bot.name}</Text>
+              <Text style={[styles.secondary, { color: theme.needs, fontWeight: "600" }]}>Needs you · open the chat</Text>
+            </View>
+            <SymbolView name="chevron.right" size={13} tintColor={theme.faint} />
+          </Pressable>
+        )}
+      />
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  emptyBox: { alignItems: "center", gap: 8, paddingHorizontal: 32, paddingTop: 96 },
+  emptyTitle: { fontSize: 19, lineHeight: 23, fontWeight: "600" },
+  from: { flexDirection: "row", alignItems: "center", gap: 8 },
+  name: { fontSize: 16, lineHeight: 21, fontWeight: "500", flexShrink: 1 },
+  time: { fontSize: 14, lineHeight: 18 },
+  secondary: { fontSize: 15, lineHeight: 19 },
+  note: { flexDirection: "row", alignItems: "center", gap: 12, paddingVertical: 4 },
+});

@@ -1,5 +1,6 @@
 // The account's fields in the secure credential document, and the pure reads and writes of them. Nothing here
 // talks to the control plane or logs.
+import { RELAY_HOST } from "./own-relay.mjs";
 import { normalizeAccountEmail } from "./control-plane-client.mjs";
 import {
   managedCompanionTunnelAccess,
@@ -138,8 +139,9 @@ const PROBLEM_OF = {
 export const accountProblem = (code) => PROBLEM_OF[code] ?? "failed";
 
 /** `problem` is one fixed word for the renderer's diagnosis, never a message or a control-plane code. */
-export function publicState({ available, status, email, endpoint, message, paused, tunnelRetired, problem }) {
+export function publicState({ available, status, email, endpoint, message, paused, tunnelRetired, problem, ownRelay }) {
   const state = { available: Boolean(available), status };
+  if (Array.isArray(ownRelay) && ownRelay.length > 0) state.ownRelay = ownRelay.filter((host) => typeof host === "string" && RELAY_HOST.test(host));
   if (PROBLEMS.has(problem)) state.problem = problem;
   if (paused === true) state.paused = true;
   if (tunnelRetired === true) state.tunnelRetired = true;

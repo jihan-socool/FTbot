@@ -3,12 +3,14 @@ import { COMPANION_INSTALLATION_CREDENTIAL_FIELD, resolveCompanionControlPlaneUR
 import { createCompanionE2E } from "./companion-e2e.mjs";
 export { deviceCounts } from "./companion-e2e.mjs";
 import { createControlPlaneClient } from "./control-plane-client.mjs";
+import { ownRelayGrant } from "./own-relay.mjs";
 
 const signedOut = () => Promise.reject(Object.assign(new Error("signed out"), { code: "signed_out" }));
 
-/** The desktop app's end-to-end connection, wired to its sidecar, its account and the power monitor. Dark in a
- * development build unless OMB_CONTROL_PLANE_URL names a control plane. */
-export function createDesktopCompanionE2E({ isPackaged, appVersion, readCredentials, updateCredentials, powerMonitor, log, onState }) {
+/** The desktop app's end-to-end connection, wired to its sidecar, its account and the power monitor. The relay is the
+ * person's own when `dataDir` holds one (see own-relay.mjs); otherwise it is dark in a development build unless
+ * OMB_CONTROL_PLANE_URL names a control plane. */
+export function createDesktopCompanionE2E({ isPackaged, appVersion, dataDir, readCredentials, updateCredentials, powerMonitor, log, onState }) {
   let client = null;
   try {
     const baseURL = resolveCompanionControlPlaneURL({ isPackaged });
@@ -19,7 +21,9 @@ export function createDesktopCompanionE2E({ isPackaged, appVersion, readCredenti
   const e2e = createCompanionE2E({
     readCredentials,
     updateCredentials,
-    fetchGrant: (devices) => {
+    fetchGrant: async (devices) => {
+      const own = dataDir ? ownRelayGrant(dataDir()) : null;
+      if (own) return own;
       const credential = readCredentials()?.[COMPANION_INSTALLATION_CREDENTIAL_FIELD];
       return client && credential ? client.relayToken(credential, { appVersion, devices }) : signedOut();
     },

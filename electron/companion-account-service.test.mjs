@@ -149,6 +149,22 @@ describe("Companion account service", () => {
     await expect(service.state()).resolves.toMatchObject({ available: false, status: "signed-out", problem: "unconfigured" });
   });
 
+  it("is ready with no account and asks no control plane while the person has a relay of their own", async () => {
+    let hosts = ["relay.example.com"];
+    const client = readyClient();
+    const { service } = serviceFixture({ client, ownRelayHosts: () => hosts });
+    await expect(service.state()).resolves.toEqual({ available: true, status: "ready", ownRelay: ["relay.example.com"] });
+    await expect(service.prepare()).resolves.toEqual({ available: true, status: "ready", ownRelay: ["relay.example.com"] });
+    expect(client.health).not.toHaveBeenCalled();
+    hosts = [];
+    await expect(service.state()).resolves.toEqual({ available: true, status: "signed-out" });
+  });
+
+  it("offers no relay of its own with no control plane once the person's relay is removed", async () => {
+    const { service } = serviceFixture({ client: null, ownRelayHosts: () => [] });
+    await expect(service.state()).resolves.toMatchObject({ available: false, status: "signed-out", problem: "unconfigured" });
+  });
+
   it("hides account onboarding until the configured control plane is healthy", async () => {
     const client = readyClient({
       health: vi.fn(async () => {

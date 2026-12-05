@@ -46,6 +46,7 @@ the whole computer and hand work to the others. You use FTbot from your Mac or y
 | No MausBot Cloud plans, checkout, billing or sponsor offers | Done in FTbot |
 | The app is called FTbot everywhere (links to the original project and its services keep their names) | Done in FTbot |
 | Bots that share one browser profile take turns and keep to their own tabs | Done in FTbot (own tabs need the new browser) |
+| Phones reach the Mac through a relay of your own, with no account (`ftbot relay use`) | Done in FTbot |
 | A different pointer colour and name tag for each bot | Planned |
 | One screen to watch every bot at once | Planned |
 
@@ -72,7 +73,9 @@ not update itself yet: to update, download the newest build and drag it to Appli
 
 ## Use it from your iPhone
 
-See [Install the phone web app](docs/phone-web-app.md).
+Your iPhone reaches the Mac from any network through a relay server of your own: see
+[Phones through a relay of your own](docs/own-relay.md). Until the iPhone app is ready, you can also
+[install the phone web app](docs/phone-web-app.md).
 
 ## Build from source
 

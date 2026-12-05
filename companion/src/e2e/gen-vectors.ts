@@ -525,6 +525,8 @@ function v7() {
     { name: "routes_any_with_relay", value: encodeDescriptor({ v: 1, k, h, r, routes: "any" }) },
     { name: "routes_any_without_relay", value: raw({ v: 1, k, routes: "any" }) },
     { name: "routes_local_with_relay", value: encodeDescriptor({ v: 1, k, h, r, routes: "local" }) },
+    { name: "own_relay_host", value: raw({ v: 1, k, h, r: ["relay.example.com"] }) },
+    { name: "own_relay_hosts", value: raw({ v: 1, k, h, r: ["relay-1.ftbot.example.net", "r2.example.org"] }) },
   ];
   const offCurve = b64u(flip(T.publicKey, 64));
   const invalid = [
@@ -532,10 +534,13 @@ function v7() {
     { name: "bad_point", value: raw({ v: 1, k: offCurve }) },
     { name: "compressed_key", value: raw({ v: 1, k: b64u(T.publicKey.subarray(0, 33)) }) },
     { name: "missing_key", value: raw({ v: 1 }) },
-    { name: "relay_host_suffix", value: raw({ v: 1, k, h, r: ["relay1.openmausbot.com.example.net"] }) },
-    { name: "relay_host_zero", value: raw({ v: 1, k, h, r: ["relay0.openmausbot.com"] }) },
     { name: "relay_host_upper", value: raw({ v: 1, k, h, r: ["Relay1.openmausbot.com"] }) },
-    { name: "relay_host_other_domain", value: raw({ v: 1, k, h, r: ["relay1.openmausbot.org"] }) },
+    { name: "relay_host_port", value: raw({ v: 1, k, h, r: ["relay.example.com:443"] }) },
+    { name: "relay_host_scheme", value: raw({ v: 1, k, h, r: ["wss://relay.example.com"] }) },
+    { name: "relay_host_path", value: raw({ v: 1, k, h, r: ["relay.example.com/v1"] }) },
+    { name: "relay_host_ipv4", value: raw({ v: 1, k, h, r: ["192.0.2.1"] }) },
+    { name: "relay_host_single_label", value: raw({ v: 1, k, h, r: ["localhost"] }) },
+    { name: "relay_host_hyphen_edge", value: raw({ v: 1, k, h, r: ["-relay.example.com"] }) },
     { name: "h_without_r", value: raw({ v: 1, k, h }) },
     { name: "r_without_h", value: raw({ v: 1, k, r }) },
     { name: "no_relays", value: raw({ v: 1, k, h, r: [] }) },

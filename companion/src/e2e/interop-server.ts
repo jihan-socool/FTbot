@@ -7,6 +7,9 @@
 //   /test/relay-transport    the relay prologue (0x01) without a relay
 //   /test/wrong-key          a key swap: any message 1 gets a well-formed message 2 that can't verify (a hard stop)
 //   /test/removed            the relay prologue; right after message 2 the device is removed: GoAway(3), then 4001
+// With --relay ws://127.0.0.1:N --relay-key <b64u 32-byte Ed25519 seed>, it is also a computer on that relay (host id
+// inputs.hostId, key id k1), admitting the vector device and pairing tokens: a phone dials `relayPhone` with the
+// relay hello.
 // Origin paths, over any stream:
 //   GET  /api/health                     {"ok":true}
 //   POST /upload                         {"bytes":N,"sha256":"<hex>"} of the body
@@ -22,13 +25,14 @@ import { createServer, type IncomingMessage, type ServerResponse } from "node:ht
 import { connect, type AddressInfo } from "node:net";
 import type { Duplex } from "node:stream";
 
-import { b64u, credentialHash, keyId, psk } from "./credentials.ts";
+import { admission, admissionHash, b64u, credentialHash, ed25519PrivateKey, fromB64u, keyId, mintRelayToken, psk } from "./credentials.ts";
 import { generateKeyPair, keyPairFromPrivate, MAX_RECORD_BYTES, TAG_BYTES, TRANSPORT_DIRECT, TRANSPORT_RELAY, type TransportByte } from "./noise.ts";
-import { E2ESession } from "./session.ts";
+import { RelayClient } from "./relay-client.ts";
+import { E2ESession, type RecordTransport } from "./session.ts";
 import { acceptWebSocket } from "./ws-server.ts";
 
 const vectors = JSON.parse(readFileSync(new URL("./vectors/v1.json", import.meta.url), "utf8")) as {
-  inputs: { transportPrivate: string; deviceToken: string; pairingToken: string };
+  inputs: { transportPrivate: string; deviceToken: string; pairingToken: string; hostId: string };
 };
 
 const arg = (name: string): string | undefined => {
@@ -160,31 +164,59 @@ server.on("upgrade", (req: IncomingMessage, socket: Duplex, head: Buffer) => {
     }));
     return;
   }
-  let session: E2ESession<string> | null = null;
   acceptWebSocket(req, socket, head, { protocol: "omb-e2e.v1", maxPayload: MAX_RECORD_BYTES }, (connection) => {
-    session = E2ESession.computer({
-      transport: connection,
-      transportByte: route,
-      staticKey: T,
-      candidates: () => candidates,
-      connectOrigin: () =>
-        new Promise((resolve, reject) => {
-          const port = (originServer.address() as AddressInfo).port;
-          const originSocket = connect({ host: "127.0.0.1", port, allowHalfOpen: true }, () => resolve(originSocket));
-          originSocket.once("error", reject);
-        }),
-      opened: (id, payload1) => {
-        console.error(`session ${req.url} ${id} ${payload1.app ?? ""}`);
-        if (path === "/test/removed") session?.remove();
-      },
-      pingIntervalMs,
-    });
+    const session = computerSession(connection, route, path);
     return {
-      message: (data, binary) => session?.receive(data, binary),
-      close: (code) => session?.transportClosed(code),
+      message: (data, binary) => session.receive(data, binary),
+      close: (code) => session.transportClosed(code),
     };
   });
 });
+
+function computerSession(transport: RecordTransport, transportByte: TransportByte, label: string): E2ESession<string> {
+  const session: E2ESession<string> = E2ESession.computer({
+    transport,
+    transportByte,
+    staticKey: T,
+    candidates: () => candidates,
+    connectOrigin: () =>
+      new Promise((resolve, reject) => {
+        const port = (originServer.address() as AddressInfo).port;
+        const originSocket = connect({ host: "127.0.0.1", port, allowHalfOpen: true }, () => resolve(originSocket));
+        originSocket.once("error", reject);
+      }),
+    opened: (id, payload1) => {
+      console.error(`session ${label} ${id} ${payload1.app ?? ""}`);
+      if (label === "/test/removed") session.remove();
+    },
+    pingIntervalMs,
+  });
+  return session;
+}
+
+/** Joins the relay as the computer and resolves once its control socket is up. */
+function joinRelay(url: string, seed: Uint8Array): Promise<void> {
+  const hostId = Buffer.from(vectors.inputs.hostId, "hex");
+  const iat = Math.floor(Date.now() / 1000);
+  const token = mintRelayToken({ v: 1, kid: "k1", hid: b64u(hostId), iid: "interop", iat, exp: iat + 3600 }, ed25519PrivateKey(seed));
+  return new Promise((resolve) => {
+    const client = new RelayClient({
+      nodes: ["relay.example.com"],
+      token,
+      baseUrl: () => url,
+      admissionSet: () => Object.values(tokens).map((token) => admissionHash(admission(credentialHash(token), hostId))),
+      accept: (transport) => {
+        const session = computerSession(transport, TRANSPORT_RELAY, "relay");
+        return { receive: (data, binary) => session.receive(data, binary), transportClosed: (code) => session.transportClosed(code) };
+      },
+      tokenRejected: () => console.error("relay refused the token"),
+      statusChanged: (status) => {
+        if (status === "connected") resolve();
+      },
+    });
+    client.start();
+  });
+}
 
 const listen = (target: ReturnType<typeof createServer>, port: number, host: string) =>
   new Promise<number>((resolve) => target.listen(port, host, () => resolve((target.address() as AddressInfo).port)));
@@ -193,6 +225,10 @@ const host = arg("host") ?? "127.0.0.1";
 await listen(originServer, 0, "127.0.0.1");
 const port = await listen(server, Number(arg("port") ?? 0), host);
 const base = `ws://${host}:${port}`;
+const relayUrl = arg("relay");
+const relaySeed = fromB64u(arg("relay-key") ?? "");
+if (relayUrl && relaySeed?.length !== 32) throw new Error("--relay needs --relay-key, a b64u 32-byte Ed25519 seed");
+if (relayUrl) await joinRelay(relayUrl, relaySeed!);
 console.log(
   JSON.stringify({
     ready: true,
@@ -201,6 +237,7 @@ console.log(
     relayTransport: `${base}/test/relay-transport`,
     wrongKey: `${base}/test/wrong-key`,
     removed: `${base}/test/removed`,
+    ...(relayUrl ? { relayPhone: `${relayUrl}/v1/phone`, hostId: b64u(Buffer.from(vectors.inputs.hostId, "hex")) } : {}),
     k: b64u(T.publicKey),
     deviceToken: tokens.device,
     pairingToken: tokens.pairing,
