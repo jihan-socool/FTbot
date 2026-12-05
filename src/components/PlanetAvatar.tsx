@@ -25,6 +25,7 @@ import {
   planetMood,
   planetParts,
   planetStill,
+  planetTint,
   restingPose,
   type PartAttributes,
   type PlanetFrame,
@@ -38,6 +39,8 @@ const BLINK_BEATS: ReadonlySet<MausMotion> = new Set(["blink", "customize", "suc
 
 export type PlanetAvatarProps = {
   body: PlanetBodyId;
+  /** A bot's custom `#rrggbb` body colour: the surface is turned to its hue. */
+  tint?: string;
   faceColor?: MascotFaceColor | null;
   size?: number;
   state?: MausState;
@@ -51,7 +54,7 @@ export type PlanetAvatarProps = {
 };
 
 function PlanetAvatarComponent(
-  { body: bodyId, faceColor, size = 44, state = "idle", motion = "none", motionKey = 0, gaze, trackPointer = true, animated, label, kind }: PlanetAvatarProps,
+  { body: bodyId, tint, faceColor, size = 44, state = "idle", motion = "none", motionKey = 0, gaze, trackPointer = true, animated, label, kind }: PlanetAvatarProps,
   ref: React.Ref<CursorAvatarHandle>,
 ) {
   const body = PLANET_BODIES[bodyId];
@@ -198,6 +201,7 @@ function PlanetAvatarComponent(
     </g>
   );
   const eyeStroke = stroke * 0.85;
+  const shift = tint ? planetTint(body, tint) : null;
   return (
     <span
       {...avatarMarks(kind, "mascot")}
@@ -219,8 +223,15 @@ function PlanetAvatarComponent(
       >
         <defs>
           <clipPath id={`planet-${uid}`}><path d={still.sphere} /></clipPath>
+          {shift && (
+            <filter id={`planet-tint-${uid}`} colorInterpolationFilters="sRGB">
+              <feColorMatrix type="hueRotate" values={String(shift.hue)} />
+              <feColorMatrix type="saturate" values={String(shift.saturate)} />
+            </filter>
+          )}
         </defs>
         <g {...at("bob")}>
+          <g filter={shift ? `url(#planet-tint-${uid})` : undefined}>
           {still.ringBack && ring(still.ringBack)}
           <g clipPath={`url(#planet-${uid})`}>
             <path d={still.sphere} fill={body.base} />
@@ -231,6 +242,7 @@ function PlanetAvatarComponent(
           </g>
           <path d={still.sphere} fill="none" stroke={INK} strokeWidth={stroke} />
           {still.ringFront && ring(still.ringFront)}
+          </g>
           <g fill="none" stroke={ink} strokeWidth={eyeStroke} strokeLinecap="round" strokeLinejoin="round">
             {[0, 1].map((i) => (
               <g key={i} {...at(`eye${i}`)}>

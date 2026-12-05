@@ -93,3 +93,13 @@ describe("a planet the caller animates", () => {
     flushSync(() => root.unmount());
   });
 });
+
+describe("a planet in a custom colour", () => {
+  it("turns its surface to the bot's colour and leaves the face alone", () => {
+    const html = renderToStaticMarkup(createElement(BotAvatar, { bot: { name: "Rose", color: "green", mascotBody: "cursor", mascotBodyColor: "#d94b52" }, animated: false }));
+    expect(html).toContain('data-planet-body="planet-earth"');
+    expect(html).toMatch(/<feColorMatrix type="hueRotate" values="-?\d+"/);
+    expect(html).not.toMatch(/data-part="eye0"[^>]*filter=/);
+    expect(renderToStaticMarkup(createElement(MausAvatar, { bodyId: "planet-earth", color: "green", animated: false }))).not.toContain("feColorMatrix");
+  });
+});

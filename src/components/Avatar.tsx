@@ -123,6 +123,7 @@ function MausAvatarComponent(props: MausAvatarProps, ref: React.Ref<MausAvatarHa
       <PlanetAvatar
         ref={ref}
         body={bodyId}
+        tint={customFill(props.bodyColor)}
         faceColor={props.faceColor}
         size={size}
         state={state}
