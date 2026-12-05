@@ -18,10 +18,21 @@ export default function ChatScreen() {
   const { botId } = useLocalSearchParams<{ botId: string }>();
   const { model, status, loadThread, send, stop, answer, press, markRead, retry, newChat, switchChat } = useFtbot();
   const bot = model.bots.find((item) => item.id === botId);
+  // A new chat stays on the phone until its first message, as on the desktop: leaving it leaves nothing behind.
+  const [fresh, setFresh] = useState(false);
   const threadId = bot?.threadId;
-  const messages = threadId ? visibleMessages(model, threadId) : undefined;
+  const messages = fresh ? [] : threadId ? visibleMessages(model, threadId) : undefined;
   const [loadError, setLoadError] = useState<string | null>(null);
-  const [draft, setDraft] = useState("");
+  const drafts = useRef<Record<string, string>>({});
+  const draftKey = fresh ? "new" : threadId ?? "";
+  const [draft, setDraftText] = useState("");
+  const setDraft = (text: string) => {
+    drafts.current[draftKey] = text;
+    setDraftText(text);
+  };
+  useEffect(() => {
+    setDraftText(drafts.current[draftKey] ?? "");
+  }, [draftKey]);
   const [sending, setSending] = useState(false);
   const [loadingOlder, setLoadingOlder] = useState(false);
   const loadedFor = useRef<string | null>(null);
@@ -61,7 +72,14 @@ export default function ChatScreen() {
     if (!bot || !text || sending) return;
     setSending(true);
     try {
-      await send(bot, text);
+      if (fresh) {
+        const created = await newChat(bot);
+        drafts.current.new = "";
+        setFresh(false);
+        await send(bot, text, created);
+      } else {
+        await send(bot, text);
+      }
       setDraft("");
     } catch (error) {
       setLoadError(error instanceof Error ? error.message : String(error));
@@ -80,19 +98,22 @@ export default function ChatScreen() {
   };
 
   const status_ = bot ? botStatus(bot) : null;
-  const working = !!bot && threadWorking(bot, bot.threadId);
+  const working = !!bot && !fresh && threadWorking(bot, bot.threadId);
   const canSend = !!draft.trim() && open && !sending;
   const failed = (error: unknown) => Alert.alert("Not done", error instanceof Error ? error.message : String(error));
-  const startChat = () => { if (bot) newChat(bot).catch(failed); };
+  const startChat = () => setFresh(true);
   const pickChat = () => {
     if (!bot) return;
     const recent = (task: NonNullable<typeof bot.tasks>[number]) => task.updatedAt ?? task.createdAt ?? 0;
-    const others = (bot.tasks ?? []).filter((task) => task.threadId !== bot.threadId).sort((a, b) => recent(b) - recent(a)).slice(0, 8);
+    const others = (bot.tasks ?? []).filter((task) => fresh || task.threadId !== bot.threadId).sort((a, b) => recent(b) - recent(a));
     const options = [...others.map((task) => task.title || "Untitled chat"), "New chat", "Cancel"];
     ActionSheetIOS.showActionSheetWithOptions(
-      { title: "Conversations", message: bot.tasks?.find((task) => task.threadId === bot.threadId)?.title || undefined, options, cancelButtonIndex: options.length - 1 },
+      { title: "Conversations", message: fresh ? "New chat" : bot.tasks?.find((task) => task.threadId === bot.threadId)?.title || undefined, options, cancelButtonIndex: options.length - 1 },
       (index) => {
-        if (index < others.length) switchChat(bot, others[index]!.threadId).catch(failed);
+        if (index < others.length) {
+          setFresh(false);
+          if (others[index]!.threadId !== bot.threadId) switchChat(bot, others[index]!.threadId).catch(failed);
+        }
         else if (index === others.length) startChat();
       },
     );

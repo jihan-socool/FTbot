@@ -24,14 +24,14 @@ interface FtbotContext {
   retry(): void;
   refresh(): Promise<void>;
   loadThread(threadId: string, older?: boolean): Promise<void>;
-  send(bot: WireBot, text: string): Promise<void>;
+  send(bot: WireBot, text: string, threadId?: string): Promise<void>;
   /** Stops the turn in `threadId`, by default the bot's busy conversation. */
   stop(bot: WireBot, threadId?: string): Promise<void>;
   answer(botId: string, threadId: string, messageId: string, card: OptionCardData, answer: string): Promise<void>;
   markRead(bot: WireBot): void;
   markAllRead(bot: WireBot): void;
-  /** Opens a new conversation with the bot and selects it, as the desktop's New chat does. */
-  newChat(bot: WireBot): Promise<void>;
+  /** Opens a new conversation with the bot and selects it; the chat calls it on the first send, as the desktop does. */
+  newChat(bot: WireBot): Promise<string>;
   /** Selects one of the bot's conversations (on the computer too, as on the desktop). */
   switchChat(bot: WireBot, threadId: string): Promise<void>;
   /** Presses a button of a bot's widget, as the desktop sends it: the server turns it into the person's answer. */
@@ -201,11 +201,11 @@ export function FtbotProvider({ children }: { children: ReactNode }) {
       const page = await fetchPage(client(), threadId, before);
       dispatch({ type: "thread", threadId, messages: page.messages, more: page.hasMore === true, older, leaf: page.activeLeafId });
     },
-    async send(bot, text) {
+    async send(bot, text, threadId = bot.threadId) {
       const sendId = `ios-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
       const reply = await client().api<{ message?: WireMessage; threadId?: string }>(
-        "POST", `/api/bots/${encodeURIComponent(bot.id)}/messages`, { text, threadId: bot.threadId, sendId });
-      if (reply?.message) dispatch({ type: "sent", threadId: reply.threadId ?? bot.threadId, message: reply.message });
+        "POST", `/api/bots/${encodeURIComponent(bot.id)}/messages`, { text, threadId, sendId });
+      if (reply?.message) dispatch({ type: "sent", threadId: reply.threadId ?? threadId, message: reply.message });
     },
     async stop(bot, threadId = busyThread(bot)) {
       const turnId = liveTurnId(model, bot, threadId);
@@ -229,8 +229,12 @@ export function FtbotProvider({ children }: { children: ReactNode }) {
       if (reply?.message) dispatch({ type: "sent", threadId: reply.threadId ?? threadId, message: reply.message });
     },
     async newChat(bot) {
-      const reply = await client().api<{ bot?: WireBot }>("POST", `/api/bots/${encodeURIComponent(bot.id)}/tasks`, {});
+      const reply = await client().api<{ bot?: WireBot; task?: { threadId?: string } }>("POST", `/api/bots/${encodeURIComponent(bot.id)}/tasks`, {});
       if (reply?.bot) dispatch({ type: "frame", frame: { kind: "bot", bot: reply.bot } });
+      const threadId = reply?.task?.threadId ?? reply?.bot?.threadId;
+      if (!threadId) throw new Error("The computer did not open a new chat.");
+      dispatch({ type: "thread", threadId, messages: [], more: false, leaf: null });
+      return threadId;
     },
     async switchChat(bot, threadId) {
       const reply = await client().api<{ bot?: WireBot }>("POST", `/api/bots/${encodeURIComponent(bot.id)}/tasks/${encodeURIComponent(threadId)}?messages=0`, {});
