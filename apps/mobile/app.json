@@ -36,7 +36,8 @@
         {
           "faceIDPermission": "FTbot can ask for Face ID before it shows your bots and chats."
         }
-      ]
+      ],
+      "./plugins/build-expo-modules-from-source.js"
     ],
     "experiments": {
       "typedRoutes": false
