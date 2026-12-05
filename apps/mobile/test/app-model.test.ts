@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { applyFrame, botStatus, cardAnswerRequests, cardOpen, emptyModel, homeSections, lastLine, messageText, openAsks, reduce, workLine, type OptionCardData, type WireBot, type WireMessage } from "../src/lib/model.ts";
+import { applyFrame, botStatus, cardAnswerRequests, cardOpen, emptyModel, homeSections, lastLine, messageText, openAsks, reduce, visibleMessages, workLine, type OptionCardData, type WireBot, type WireMessage } from "../src/lib/model.ts";
 import { connectionLine } from "../src/ui/connection-line.ts";
 
 const bot = (fields: Partial<WireBot> = {}): WireBot => ({ id: "b1", threadId: "t1", name: "Scout", title: "", description: "", notifications: true, color: "blue", avatarUrl: null, unread: false, ...fields }) as WireBot;
@@ -39,6 +39,26 @@ describe("the model", () => {
     expect(model.bots.map((item) => item.id)).toEqual(["b", "a"]);
     model = applyFrame(model, { kind: "bot.deleted", botId: "b" });
     expect(model.bots.map((item) => item.id)).toEqual(["a"]);
+  });
+});
+
+describe("edited conversations", () => {
+  const node = (id: string, parentId: string | null, role: "bot" | "user" = "bot") => ({ ...text(id, id, role), parentId });
+
+  it("shows only the path to the active leaf, and follows the computer's branch switch", () => {
+    const messages = [node("q1", null, "user"), node("a1", "q1"), node("q2", null, "user"), node("a2", "q2")];
+    let model = reduce(emptyModel(), { type: "thread", threadId: "t1", messages, more: false, leaf: "a2" });
+    expect(visibleMessages(model, "t1")!.map((message) => message.id)).toEqual(["q2", "a2"]);
+    model = applyFrame(model, { kind: "thread", threadId: "t1", activeLeafId: "a1" });
+    expect(visibleMessages(model, "t1")!.map((message) => message.id)).toEqual(["q1", "a1"]);
+  });
+
+  it("moves the leaf to a new reply on it, but not to a late insert on another branch", () => {
+    let model = reduce(emptyModel(), { type: "thread", threadId: "t1", messages: [node("q1", null, "user"), node("a1", "q1"), node("q2", null, "user")], more: false, leaf: "q2" });
+    model = applyFrame(model, { kind: "message", threadId: "t1", message: node("a2", "q2") });
+    model = applyFrame(model, { kind: "message", threadId: "t1", message: node("late", "a1") });
+    expect(visibleMessages(model, "t1")!.map((message) => message.id)).toEqual(["q2", "a2"]);
+    expect(lastLine(model, bot())?.text).toBe("a2");
   });
 });
 

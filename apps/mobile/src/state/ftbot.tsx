@@ -38,6 +38,10 @@ export function useFtbot(): FtbotContext {
   return value;
 }
 
+const fetchPage = (client: FtbotClient, threadId: string, before: string) =>
+  client.api<{ messages: WireMessage[]; hasMore?: boolean; activeLeafId?: string | null }>(
+    "GET", `/api/threads/${encodeURIComponent(threadId)}/messages?limit=${PAGE}${before}`);
+
 const describe = (error: unknown) => (error instanceof Error ? error.message : String(error));
 
 export function FtbotProvider({ children }: { children: ReactNode }) {
@@ -52,7 +56,7 @@ export function FtbotProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const loadAll = useCallback(async (client: FtbotClient) => {
-    const fleet = await client.api<{ bots: Array<WireBot & { messages?: WireMessage[]; hasMore?: boolean }> }>("GET", `/api/bots?messages=${FLEET_MESSAGES}`);
+    const fleet = await client.api<{ bots: Array<WireBot & { messages?: WireMessage[]; hasMore?: boolean; activeLeafId?: string | null }> }>("GET", `/api/bots?messages=${FLEET_MESSAGES}`);
     dispatch({ type: "fleet", bots: fleet.bots });
     dispatch({ type: "reloaded" });
   }, []);
@@ -110,6 +114,23 @@ export function FtbotProvider({ children }: { children: ReactNode }) {
     });
   }, [status]);
 
+  // The computer moved a bot to a conversation this phone has not loaded (a new chat, a task opened on the desktop):
+  // load it, so its preview, its cards and its live messages show.
+  const loading = useRef(new Set<string>());
+  useEffect(() => {
+    const client = clientRef.current;
+    if (!client) return;
+    for (const bot of model.bots) {
+      const threadId = bot.threadId;
+      if (!threadId || model.threads[threadId] || loading.current.has(threadId)) continue;
+      loading.current.add(threadId);
+      fetchPage(client, threadId, "")
+        .then((page) => dispatch({ type: "thread", threadId, messages: page.messages, more: page.hasMore === true, leaf: page.activeLeafId }))
+        .catch(() => {})
+        .finally(() => loading.current.delete(threadId));
+    }
+  }, [model.bots, model.threads]);
+
   // A missed frame: read everything again.
   useEffect(() => {
     const client = clientRef.current;
@@ -151,9 +172,8 @@ export function FtbotProvider({ children }: { children: ReactNode }) {
     async loadThread(threadId, older = false) {
       const list = model.threads[threadId];
       const before = older && list?.length ? `&before=${encodeURIComponent(list[0]!.id)}` : "";
-      const page = await client().api<{ messages: WireMessage[]; hasMore?: boolean }>(
-        "GET", `/api/threads/${encodeURIComponent(threadId)}/messages?limit=${PAGE}${before}`);
-      dispatch({ type: "thread", threadId, messages: page.messages, more: page.hasMore === true, older });
+      const page = await fetchPage(client(), threadId, before);
+      dispatch({ type: "thread", threadId, messages: page.messages, more: page.hasMore === true, older, leaf: page.activeLeafId });
     },
     async send(bot, text) {
       const sendId = `ios-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
