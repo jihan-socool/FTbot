@@ -9528,6 +9528,8 @@
   "activity.tool.team.listModels": "Listar modelos",
   "activity.tool.team.listTeamSetup": "Listar configuração da equipe",
   "activity.tool.team.listThreads": "Listar conversas",
+  "activity.tool.team.teamActivity": "Atividade da equipe",
+  "activity.tool.team.reportToMainBot": "Relatar ao bot principal",
   "activity.tool.team.listTriggerEvents": "Listar eventos de gatilho",
   "activity.tool.team.listTriggers": "Listar gatilhos",
   "activity.tool.team.manageRoom": "Gerenciar grupo",

@@ -9291,6 +9291,8 @@
   "activity.tool.team.listTeamLibrary": "列出团队库",
   "activity.tool.team.listTeamSetup": "列出团队设置",
   "activity.tool.team.listThreads": "列出对话",
+  "activity.tool.team.teamActivity": "团队工作",
+  "activity.tool.team.reportToMainBot": "向主 bot 报告",
   "activity.tool.team.listTriggerEvents": "列出触发器事件",
   "activity.tool.team.listTriggers": "列出触发器",
   "activity.tool.team.manageRoom": "管理房间",

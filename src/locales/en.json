@@ -9608,6 +9608,8 @@
   "activity.tool.team.listModels": "List models",
   "activity.tool.team.listTeamSetup": "List team setup",
   "activity.tool.team.listThreads": "List threads",
+  "activity.tool.team.teamActivity": "Team activity",
+  "activity.tool.team.reportToMainBot": "Report to main bot",
   "activity.tool.team.listTriggerEvents": "List trigger events",
   "activity.tool.team.listTriggers": "List triggers",
   "activity.tool.team.manageRoom": "Manage room",

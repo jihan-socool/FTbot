@@ -40,6 +40,7 @@ the whole computer and hand work to the others. You use FTbot from your Mac or y
 | --- | --- |
 | Several bots, each with its own browser and visible pointer | Works (from OpenMausBot) |
 | Main bot delegates work to other bots | Works (from OpenMausBot) |
+| Main bot reads what each teammate did (conversations, routine runs, denied approvals) for daily or weekly reviews | Done in FTbot |
 | Only the main bot may control the Mac; other bots hand those steps to it | Done in FTbot |
 | Main bot asks you before using the Mac for work another bot handed it | Done in FTbot |
 | New bots start in their own browser instead of on the Mac | Done in FTbot |

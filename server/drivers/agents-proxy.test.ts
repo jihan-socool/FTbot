@@ -651,7 +651,7 @@ describe("agents-proxy MCP surface", () => {
       "usage_limits",
       "list_rooms",
       "select_computer",
-      "list_threads",
+      "list_threads", "team_activity", "report_to_main_bot",
       "close_thread",
       "rename_thread",
       "run_workflow",
@@ -782,7 +782,7 @@ describe("agents-proxy MCP surface", () => {
     const readNames = [
       "tool_result_read",
       "list_shared_computers",
-      "assignment_status", "list_bots", "usage_limits", "list_rooms", "list_threads",
+      "assignment_status", "list_bots", "usage_limits", "list_rooms", "list_threads", "team_activity",
       "list_models", "list_team_setup",
       "what_changed", "session_search", "trigger_info", "list_waits", "skills_list",
     ];
@@ -2336,7 +2336,7 @@ describe("standing external runtime", () => {
   it("sees the same one tool surface as every turn: the switches it sets change nothing", async () => {
     const list = await externalRpc("tools/list");
     // the main child is a Chief's turn that may pick its computer; this one is neither, so only those differ
-    const chiefOnly = ["create_bot", "list_team_setup", "list_team_library", "propose_team_setup", "propose_bot_deletion", "manage_room", "retry_thread"];
+    const chiefOnly = ["create_bot", "list_team_setup", "list_team_library", "propose_team_setup", "propose_bot_deletion", "manage_room", "retry_thread", "team_activity"];
     const everyTurn = (await rpc("tools/list")).result.tools.filter((tool: any) => !chiefOnly.includes(tool.name) && tool.name !== "select_computer");
     const names = list.result.tools.map((tool: any) => tool.name);
     expect(names).toEqual(everyTurn.map((tool: any) => tool.name));
