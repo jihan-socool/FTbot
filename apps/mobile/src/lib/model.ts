@@ -226,7 +226,7 @@ export function homeSections(model: Model): { main: WireBot | null; team: WireBo
 
 /** Lines that show what the bot did rather than what it said: tool steps and turn digests. */
 export function workLine(message: WireMessage): string | null {
-  if (message.kind === "activity") return message.text?.trim() || null;
+  if (message.kind === "activity") return message.tool?.spoken?.trim() || message.tool?.name?.trim() || message.text?.trim() || null;
   if (message.kind === "digest") {
     const text = message.text?.replace(/^\[digest\]\s*·?\s*/, "").trim();
     return text || null;

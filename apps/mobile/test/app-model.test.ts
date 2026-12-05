@@ -141,5 +141,6 @@ describe("home", () => {
     });
     expect(lastLine(model, bot())).toEqual({ text: "hello there", at: undefined, mine: true });
     expect(workLine(model.threads.t1![2]!)).toBe("tools: Bash ×1");
+    expect(workLine({ id: "m4", role: "bot", kind: "activity", tool: { name: "Bash" } } as WireMessage)).toBe("Bash");
   });
 });
