@@ -533,6 +533,24 @@ function TeamFilesCard({ bot, patch }: { bot: Bot; patch: (patch: { teamFilesEdi
   );
 }
 
+/** Only an owner or admin may change it, and My Cloud has no computer of its own to control. */
+export function ThisComputerSetting({ bot, patch, className }: { bot: Bot; patch: (patch: { controlsThisComputer: boolean }) => void; className: string }) {
+  const cloudHome = useStoreSelector((s) => s.config?.cloudHome === true);
+  const ownerOrAdmin = useOwnerOrAdmin();
+  const { draft } = useBotEditor();
+  if (draft || cloudHome || ownerOrAdmin !== true) return null;
+  const on = bot.controlsThisComputer ?? Boolean(bot.defaultBot);
+  return (
+    <div className={cn("flex items-center justify-between gap-4", className)}>
+      <div>
+        <div className="text-[14px] font-medium text-ink">{t("botAccess.thisComputer.title")}</div>
+        <div className="mt-0.5 text-[13px] text-ink-secondary">{on ? t("botAccess.thisComputer.on") : t("botAccess.thisComputer.off")}</div>
+      </div>
+      <Switch checked={on} aria-label={t("botAccess.thisComputer.title")} onClick={() => patch({ controlsThisComputer: !on })} />
+    </div>
+  );
+}
+
 function RecordStepsRow({ on, browserOn, myChrome, onChange }: { on: boolean; browserOn: boolean; myChrome: boolean; onChange: (on: boolean) => void }) {
   return (
     <div className="mt-3 flex items-center justify-between gap-4 border-t border-hairline/40 pt-3">
@@ -687,6 +705,7 @@ export function AccessSection({
           </button>
         </>}
         <CloudPreference bot={bot} patch={patch} />
+        <ThisComputerSetting bot={bot} patch={patch} className="mt-3 border-t border-hairline/40 pt-3" />
       </div>}
 
       {shows("folder") && <WorkingFolder bot={bot} />}

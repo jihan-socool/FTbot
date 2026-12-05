@@ -5634,8 +5634,8 @@ async function computerCallGate(internalCapability: InternalCapability, signal?:
   let personHeld = false; const owner = { threadId, generation }, person = { held: () => sharedVm.snapshot(botId, threadId).held, lastTake: () => sharedVm.lastTake(botId, threadId) }, tookFrom = sharedVm.takeSequence();
   for (;;) {
     const snapshot = sharedVm.snapshot(botId, threadId);
-    const helpOpen = snapshot.helpReason !== null;
-    const slot = autoVmClaims.get(threadId);
+    const helpOpen = snapshot.helpReason !== null, hostRefusal = turnComputerResources.get(threadId)?.resource === "computer:host" ? hostComputerRefusal(store.bot(botId), store.bots) : null;
+    if (hostRefusal) return { held: true, helpOpen, blockedReason: hostRefusal }; const slot = autoVmClaims.get(threadId);
     const lazyClaim = slot && slot.owner.generation === generation ? slot : undefined;
     let held: ControlState;
     if (snapshot.held && snapshot.heldSinceMs !== null && Date.now() - snapshot.heldSinceMs >= COMPUTER_WAIT_MAX_MS) {
