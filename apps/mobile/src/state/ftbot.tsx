@@ -30,6 +30,8 @@ interface FtbotContext {
   answer(botId: string, threadId: string, messageId: string, card: OptionCardData, answer: string): Promise<void>;
   markRead(bot: WireBot): void;
   markAllRead(bot: WireBot): void;
+  /** Makes a bot from the computer's New bot defaults; a paired phone may set only its name. */
+  createBot(name?: string): Promise<string>;
   /** Opens a new conversation with the bot and selects it; the chat calls it on the first send, as the desktop does. */
   newChat(bot: WireBot): Promise<string>;
   /** Selects one of the bot's conversations (on the computer too, as on the desktop). */
@@ -227,6 +229,13 @@ export function FtbotProvider({ children }: { children: ReactNode }) {
         "POST", `/api/bots/${encodeURIComponent(bot.id)}/messages`,
         { threadId, sendId, widgetAction: { messageId: message.id, ref, ...(message.widget?.rev !== undefined ? { rev: message.widget.rev } : {}) } });
       if (reply?.message) dispatch({ type: "sent", threadId: reply.threadId ?? threadId, message: reply.message });
+    },
+    async createBot(name) {
+      const reply = await client().api<{ bot?: { id?: string } }>("POST", "/api/bots", name ? { name } : {});
+      const id = reply?.bot?.id;
+      if (!id) throw new Error("The computer did not make the bot.");
+      await loadAll(client());
+      return id;
     },
     async newChat(bot) {
       const reply = await client().api<{ bot?: WireBot; task?: { threadId?: string } }>("POST", `/api/bots/${encodeURIComponent(bot.id)}/tasks`, {});

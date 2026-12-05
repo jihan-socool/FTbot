@@ -12,6 +12,8 @@ import { logSocketFrames, nativeLog } from "../../modules/ftbot-socket/index.ts"
 import { FtbotProvider, useFtbot } from "../state/ftbot.tsx";
 import { type, useTheme } from "../ui/theme.ts";
 
+export const unstable_settings = { initialRouteName: "index" };
+
 // A Release build's console goes nowhere; send it, and anything uncaught, to the system log.
 for (const level of ["log", "warn", "error"] as const) {
   const original = console[level].bind(console);
