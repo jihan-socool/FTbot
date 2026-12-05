@@ -79,3 +79,17 @@ describe("a planet body", () => {
     expect(host.childElementCount).toBe(0);
   });
 });
+
+describe("a planet the caller animates", () => {
+  it("turns while its bot works even with a pinned face", async () => {
+    const host = document.createElement("div");
+    document.body.append(host);
+    const root = createRoot(host);
+    flushSync(() => root.render(createElement(MausAvatar, { bodyId: "planet-earth", color: "green", state: "happy", animated: true, size: 96 })));
+    const land = () => host.querySelector("[data-part='f0']")!.getAttribute("cx");
+    const before = land();
+    await new Promise((resolve) => setTimeout(resolve, 400));
+    expect(land()).not.toBe(before);
+    flushSync(() => root.unmount());
+  });
+});

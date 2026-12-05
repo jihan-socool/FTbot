@@ -62,8 +62,8 @@ function PlanetAvatarComponent(
   const svg = useRef<SVGSVGElement>(null);
   const frame = useRef<PlanetFrame>({ pose: { ...restingPose(body, state) }, spin: 0, look: { x: 0, y: 0 }, blinking: false, time: 0, bob: 0 });
   const cue = useRef({ blinkUntil: 0, spinUntil: 0, pointer: null as null | { x: number; y: number }, hovered: false });
-  const props = useRef({ state, gaze, live });
-  props.current = { state, gaze, live };
+  const props = useRef({ state, gaze, live, busy: animated === true });
+  props.current = { state, gaze, live, busy: animated === true };
   const ticket = useRef<MascotTicket | null>(null);
   const [initial] = useState(() => planetParts(body, frame.current));
 
@@ -128,7 +128,7 @@ function PlanetAvatarComponent(
         thinkAt = now + THINK_FACE_MS + Math.random() * 450;
       }
       const target = mood.kind === "thinking" ? THINKING_POSES[thinking ? thinkIndex : 0]! : mood.pose;
-      const turning = props.current.live && (mood.kind === "thinking" || mood.turns);
+      const turning = props.current.live && (mood.kind === "thinking" || mood.turns || props.current.busy);
       const engaged = props.current.live || c.hovered;
       if (!engaged) blinkAt = now + 300 + Math.random() * 400;
       else if (now > blinkAt && !thinking) {
