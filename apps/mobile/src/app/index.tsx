@@ -1,7 +1,7 @@
 import { useRouter } from "expo-router";
 import { SymbolView } from "expo-symbols";
 import { useState, type ReactNode } from "react";
-import { ActionSheetIOS, Alert, FlatList, Pressable, RefreshControl, StyleSheet, Text, View } from "react-native";
+import { ActionSheetIOS, Alert, FlatList, KeyboardAvoidingView, Pressable, RefreshControl, StyleSheet, Text, TextInput, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { botStatus, botWorking, homeSections, lastLine, openAsks, type Model, type WireBot } from "../lib/model.ts";
@@ -67,8 +67,13 @@ export default function BotsScreen() {
   const router = useRouter();
   const { pairing, status, model, error, refresh, retry, markAllRead, stop, createBot } = useFtbot();
   const [refreshing, setRefreshing] = useState(false);
+  const [query, setQuery] = useState("");
   const { main, team } = homeSections(model);
-  const bots = main ? [main, ...team] : team;
+  const everyBot = main ? [main, ...team] : team;
+  const needle = query.trim().toLowerCase();
+  const bots = needle
+    ? everyBot.filter((bot) => [bot.name, bot.description, lastLine(model, bot)?.text].some((text) => text?.toLowerCase().includes(needle)))
+    : everyBot;
   const { asks, waiting } = openAsks(model);
   const needsYou = asks.length + waiting.length;
   const connected = status?.kind === "open";
@@ -102,7 +107,7 @@ export default function BotsScreen() {
   };
 
   return (
-    <View style={{ flex: 1, backgroundColor: theme.background }}>
+    <KeyboardAvoidingView style={{ flex: 1, backgroundColor: theme.background }} behavior="padding">
       <View style={[styles.header, { paddingTop: Math.max(insets.top, 20) + 8 }]}>
         <View style={[styles.headerCircle, { backgroundColor: theme.surface }]}>
           <HeaderButton label="Settings" onPress={() => router.push("/settings")}>
@@ -138,12 +143,36 @@ export default function BotsScreen() {
       <FlatList
         data={bots}
         keyExtractor={(bot) => bot.id}
-        contentContainerStyle={{ paddingBottom: insets.bottom + 32 }}
+        keyboardDismissMode="interactive"
+        keyboardShouldPersistTaps="handled"
+        contentContainerStyle={{ paddingBottom: 16 }}
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={async () => { setRefreshing(true); await refresh(); setRefreshing(false); }} />}
-        ListEmptyComponent={connected ? <Text style={[styles.preview, styles.empty, { color: theme.muted }]}>No bots yet. Make one in FTbot on the computer.</Text> : undefined}
+        ListEmptyComponent={
+          needle ? (
+            <Text style={[styles.preview, styles.empty, { color: theme.muted }]}>No bots match “{query.trim()}”.</Text>
+          ) : connected ? (
+            <Text style={[styles.preview, styles.empty, { color: theme.muted }]}>No bots yet. Tap + to make one.</Text>
+          ) : undefined
+        }
         renderItem={({ item: bot }) => <BotRow bot={bot} model={model} main={bot === main} onPress={() => open(bot)} onLongPress={() => actions(bot)} />}
       />
-    </View>
+      <View style={[styles.searchBar, { paddingBottom: Math.max(insets.bottom, 8) }]}>
+        <View style={[styles.search, { backgroundColor: theme.surface, borderColor: theme.border }]}>
+          <SymbolView name="magnifyingglass" size={16} tintColor={theme.muted} />
+          <TextInput
+            value={query}
+            onChangeText={setQuery}
+            placeholder="Search bots"
+            placeholderTextColor={theme.muted}
+            returnKeyType="search"
+            autoCorrect={false}
+            clearButtonMode="while-editing"
+            accessibilityLabel="Search bots"
+            style={[styles.searchInput, { color: theme.text }]}
+          />
+        </View>
+      </View>
+    </KeyboardAvoidingView>
   );
 }
 
@@ -165,4 +194,7 @@ const styles = StyleSheet.create({
   unread: { width: 8, height: 8, borderRadius: 4 },
   empty: { textAlign: "center", padding: 32 },
   error: { paddingHorizontal: 20, paddingBottom: 8 },
+  searchBar: { paddingHorizontal: 16, paddingTop: 6 },
+  search: { flexDirection: "row", alignItems: "center", gap: 8, height: 44, borderRadius: 22, borderWidth: StyleSheet.hairlineWidth, paddingHorizontal: 14 },
+  searchInput: { flex: 1, fontSize: 17, height: 44 },
 });
