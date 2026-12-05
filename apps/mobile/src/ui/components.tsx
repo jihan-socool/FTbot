@@ -143,6 +143,12 @@ function markdownStyles(theme: Theme, mine: boolean) {
   };
 }
 
+const BUTTON_LINE = /^\[[^\]]+\](?:[ ·]+\[[^\]]+\])*$/;
+
+/** A widget's text without the lines that only list its buttons: the buttons are drawn under it. */
+export const widgetBody = (root: Parameters<typeof widgetToText>[0]): string =>
+  widgetToText(root).split("\n").filter((line) => !BUTTON_LINE.test(line.trim())).join("\n");
+
 /** A bot's widget: its readable text and its buttons. Buttons that need fields filled in are answered on the computer. */
 function WidgetView({ message, onPress }: { message: WireMessage; onPress?(ref: string): Promise<void> }) {
   const theme = useTheme();
@@ -166,7 +172,7 @@ function WidgetView({ message, onPress }: { message: WireMessage; onPress?(ref: 
   return (
     <View style={[styles.row, styles.theirs]}>
       <View style={[styles.card, { backgroundColor: theme.botBubble, maxWidth: "86%" }]}>
-        <Markdown style={markdownStyles(theme, false)}>{widgetToText(widget.root)}</Markdown>
+        <Markdown style={markdownStyles(theme, false)}>{widgetBody(widget.root)}</Markdown>
         {widget.settled ? (
           <Text style={[type.footnote, { color: theme.muted }]}>Answered: {widget.settled.label}</Text>
         ) : !onPress ? null : (

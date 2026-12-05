@@ -147,12 +147,19 @@ export default function ChatScreen() {
           onScroll={(event) => setScrolledUp(event.nativeEvent.contentOffset.y > 400)}
           scrollEventThrottle={100}
           keyExtractor={(message: WireMessage) => message.id}
-          contentContainerStyle={{ paddingVertical: 10 }}
+          contentContainerStyle={{ paddingVertical: 10, flexGrow: 1 }}
           onEndReached={() => void olderPage()}
           onEndReachedThreshold={0.4}
           ListHeaderComponent={working ? <WorkingRow bot={bot} step={threadId ? currentStep(model, threadId) : null} /> : undefined}
           ListFooterComponent={loadingOlder ? <ActivityIndicator style={{ margin: 12 }} /> : undefined}
-          ListEmptyComponent={<Text style={[type.body, styles.empty, { color: theme.muted }]}>Say hello to {bot.name}.</Text>}
+          ListEmptyComponent={
+            <View style={styles.hello}>
+              <BotAvatar bot={bot} size={88} />
+              <Text style={[styles.helloName, { color: theme.text }]}>{bot.name}</Text>
+              {bot.title || bot.description ? <Text style={[styles.helloText, { color: theme.muted }]} numberOfLines={3}>{bot.title || bot.description}</Text> : null}
+              <Text style={[styles.helloText, { color: theme.faint }]}>Say hello to start this chat.</Text>
+            </View>
+          }
           renderItem={({ item }) => (
             <MessageBubble
               message={item}
@@ -204,6 +211,9 @@ const styles = StyleSheet.create({
   titlePill: { flexDirection: "row", alignItems: "center", gap: 7, paddingLeft: 6, paddingRight: 12, height: 36, borderRadius: 18, maxWidth: 240 },
   titleName: { fontSize: 16, fontWeight: "600", flexShrink: 1 },
   titleDot: { width: 7, height: 7, borderRadius: 4 },
+  hello: { flexGrow: 1, alignItems: "center", justifyContent: "center", gap: 6, paddingHorizontal: 32, paddingVertical: 48 },
+  helloName: { fontSize: 22, lineHeight: 26, fontWeight: "600", marginTop: 8 },
+  helloText: { fontSize: 15, lineHeight: 19, textAlign: "center" },
   headerIcon: { width: 36, height: 36, alignItems: "center", justifyContent: "center" },
   toBottom: { alignSelf: "center", width: 40, height: 40, borderRadius: 20, borderWidth: StyleSheet.hairlineWidth, alignItems: "center", justifyContent: "center", marginTop: -46, marginBottom: 6, zIndex: 1 },
   center: { flex: 1, alignItems: "center", justifyContent: "center", padding: 24, textAlign: "center" },
