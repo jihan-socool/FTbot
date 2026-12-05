@@ -48,23 +48,35 @@ function LockGate({ children }: { children: ReactNode }) {
   const theme = useTheme();
   const [locked, setLocked] = useState<boolean | null>(null);
   const background = useRef(false);
+  const enabled = useRef(false);
+  const authenticating = useRef(false);
 
   const unlock = useCallback(async () => {
-    const result = await LocalAuthentication.authenticateAsync({ promptMessage: "Unlock FTbot", cancelLabel: "Cancel" });
-    if (result.success) setLocked(false);
+    authenticating.current = true;
+    try {
+      const result = await LocalAuthentication.authenticateAsync({ promptMessage: "Unlock FTbot", cancelLabel: "Cancel" });
+      if (result.success) setLocked(false);
+    } finally {
+      authenticating.current = false;
+    }
   }, []);
 
   useEffect(() => {
-    loadLockEnabled().then((enabled) => {
-      setLocked(enabled);
-      if (enabled) void unlock();
+    loadLockEnabled().then((on) => {
+      enabled.current = on;
+      setLocked(on);
+      if (on) void unlock();
     }, () => setLocked(false));
     const sub = AppState.addEventListener("change", (state) => {
-      if (state === "background") background.current = true;
+      if (state !== "active" && !authenticating.current) {
+        background.current = true;
+        if (enabled.current) setLocked(true);
+      }
       if (state === "active" && background.current) {
         background.current = false;
-        void loadLockEnabled().then((enabled) => {
-          if (!enabled) return;
+        void loadLockEnabled().then((on) => {
+          enabled.current = on;
+          if (!on) return setLocked(false);
           setLocked(true);
           void unlock();
         });
