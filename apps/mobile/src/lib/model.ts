@@ -1,0 +1,333 @@
+// The app's view of one computer and how its event frames change it. Plain functions, so they are tested in Node.
+import type { OptionCardData, ServerFrame, WireBot, WireMessage } from "../../../../packages/phone-protocol/src/wire.ts";
+
+export type { OptionCardData, ServerFrame, WireBot, WireMessage };
+
+export interface Model {
+  bots: WireBot[];
+  /** Loaded threads, oldest message first. */
+  threads: Record<string, WireMessage[]>;
+  /** Threads with older messages still on the computer. */
+  more: Record<string, boolean>;
+  /** Each loaded thread's active leaf: after an edit or a branch switch, the thread shows only the path to it. */
+  leaves: Record<string, string | null>;
+  /** The event stream asked for a full reload (a frame was missed). */
+  stale: boolean;
+}
+
+export const emptyModel = (): Model => ({ bots: [], threads: {}, more: {}, leaves: {}, stale: false });
+
+export type Action =
+  | { type: "bots"; bots: WireBot[] }
+  /** GET /api/bots?messages=N: every bot with the newest messages of its current thread. */
+  | { type: "fleet"; bots: Array<WireBot & { messages?: WireMessage[]; hasMore?: boolean; activeLeafId?: string | null }> }
+  | { type: "thread"; threadId: string; messages: WireMessage[]; more: boolean; older?: boolean; leaf?: string | null }
+  | { type: "sent"; threadId: string; message: WireMessage }
+  | { type: "cardAnswered"; threadId: string; messageId: string; answer: string }
+  | { type: "frame"; frame: ServerFrame }
+  | { type: "reloaded" }
+  | { type: "reset" };
+
+function upsertMessage(list: WireMessage[] | undefined, message: WireMessage, patch: boolean): WireMessage[] | undefined {
+  if (!list) return undefined;
+  const index = list.findIndex((item) => item.id === message.id);
+  if (index < 0) return patch ? list : [...list, message];
+  const next = list.slice();
+  next[index] = patch ? { ...list[index]!, ...message } : message;
+  return next;
+}
+
+function mergeBot(bots: WireBot[], bot: WireBot, tasksPartial: boolean): WireBot[] {
+  const index = bots.findIndex((item) => item.id === bot.id);
+  if (index < 0) return [...bots, bot];
+  const before = bots[index]!;
+  let tasks = bot.tasks;
+  if (tasksPartial && bot.tasks && before.tasks) {
+    const changed = new Map(bot.tasks.map((task) => [task.threadId, task]));
+    tasks = [...bot.tasks.filter((task) => !before.tasks!.some((old) => old.threadId === task.threadId)), ...before.tasks.map((task) => changed.get(task.threadId) ?? task)];
+  }
+  const next = bots.slice();
+  next[index] = { ...before, ...bot, ...(tasks ? { tasks } : {}) };
+  return next;
+}
+
+/** A new message on the active leaf moves the leaf to it; one parented elsewhere is a late insert on another branch. */
+function adoptLeaf(leaves: Model["leaves"], threadId: string, message: WireMessage): Model["leaves"] {
+  if (!(threadId in leaves) || message.parentId === undefined) return leaves;
+  return (message.parentId ?? null) === leaves[threadId] ? { ...leaves, [threadId]: message.id } : leaves;
+}
+
+export function reduce(model: Model, action: Action): Model {
+  switch (action.type) {
+    case "bots":
+      return { ...model, bots: action.bots };
+    case "thread": {
+      const existing = model.threads[action.threadId] ?? [];
+      const messages = action.older
+        ? [...action.messages.filter((message) => !existing.some((item) => item.id === message.id)), ...existing]
+        : action.messages;
+      const leaves = action.leaf !== undefined && !action.older ? { ...model.leaves, [action.threadId]: action.leaf } : model.leaves;
+      return { ...model, threads: { ...model.threads, [action.threadId]: messages }, more: { ...model.more, [action.threadId]: action.more }, leaves };
+    }
+    case "fleet": {
+      const threads = { ...model.threads };
+      const more = { ...model.more };
+      const leaves = { ...model.leaves };
+      const bots = action.bots.map(({ messages, hasMore, activeLeafId, ...bot }) => {
+        if (activeLeafId !== undefined) leaves[bot.threadId] = activeLeafId;
+        if (messages) {
+          const loaded = threads[bot.threadId];
+          // Keep older pages the phone already read; the fleet carries only the newest.
+          const fresh = new Set(messages.map((message) => message.id));
+          const older = loaded ? loaded.filter((message) => !fresh.has(message.id)) : [];
+          threads[bot.threadId] = [...older, ...messages];
+          if (!loaded) more[bot.threadId] = hasMore === true;
+        }
+        return bot as WireBot;
+      });
+      return { ...model, bots, threads, more, leaves };
+    }
+    case "sent": {
+      const list = upsertMessage(model.threads[action.threadId], action.message, false);
+      return list ? { ...model, threads: { ...model.threads, [action.threadId]: list }, leaves: adoptLeaf(model.leaves, action.threadId, action.message) } : model;
+    }
+    case "cardAnswered": {
+      const list = model.threads[action.threadId];
+      if (!list) return model;
+      return {
+        ...model,
+        threads: {
+          ...model.threads,
+          [action.threadId]: list.map((message) => message.id === action.messageId && message.card
+            ? { ...message, card: { ...message.card, answered: action.answer } }
+            : message),
+        },
+      };
+    }
+    case "reloaded":
+      return { ...model, stale: false };
+    case "reset":
+      return emptyModel();
+    case "frame":
+      return applyFrame(model, action.frame);
+  }
+}
+
+export function applyFrame(model: Model, frame: ServerFrame): Model {
+  switch (frame.kind) {
+    case "hello":
+      return frame.resumed ? model : { ...model, stale: true };
+    case "bot":
+      return { ...model, bots: mergeBot(model.bots, frame.bot, frame.tasksPartial === true) };
+    case "bot.deleted":
+      return { ...model, bots: model.bots.filter((bot) => bot.id !== frame.botId) };
+    case "bots.order": {
+      const rank = new Map(frame.botIds.map((id, index) => [id, index]));
+      return { ...model, bots: model.bots.slice().sort((a, b) => (rank.get(a.id) ?? 1e9) - (rank.get(b.id) ?? 1e9)) };
+    }
+    case "message":
+    case "message.patch": {
+      const list = upsertMessage(model.threads[frame.threadId], frame.message, frame.kind === "message.patch");
+      if (!list) return model;
+      const fresh = frame.kind === "message" && !model.threads[frame.threadId]!.some((message) => message.id === frame.message.id);
+      return { ...model, threads: { ...model.threads, [frame.threadId]: list }, leaves: fresh ? adoptLeaf(model.leaves, frame.threadId, frame.message) : model.leaves };
+    }
+    case "thread":
+      return { ...model, leaves: { ...model.leaves, [frame.threadId]: frame.activeLeafId } };
+    default:
+      return model;
+  }
+}
+
+const branches = new WeakMap<WireMessage[], { leaf: string; path: WireMessage[] }>();
+
+/** The messages a thread shows: the path to its active leaf, as the desktop draws it (src/state/snapshot-navigation.ts). */
+export function visibleMessages(model: Model, threadId: string): WireMessage[] | undefined {
+  const messages = model.threads[threadId];
+  const leaf = model.leaves[threadId];
+  if (!messages || !leaf) return messages;
+  const cached = branches.get(messages);
+  if (cached?.leaf === leaf) return cached.path;
+  const byId = new Map(messages.map((message) => [message.id, message]));
+  if (!byId.has(leaf)) return messages;
+  const path: WireMessage[] = [];
+  const seen = new Set<string>();
+  for (let message = byId.get(leaf); message && !seen.has(message.id); message = message.parentId ? byId.get(message.parentId) : undefined) {
+    seen.add(message.id);
+    path.push(message);
+  }
+  path.reverse();
+  branches.set(messages, { leaf, path });
+  return path;
+}
+
+/** Whether a card still takes an answer from this phone. */
+export function cardOpen(card: OptionCardData | undefined): card is OptionCardData {
+  return !!card && !card.answered && !card.dismissed && !card.expired && !card.stopped && !card.autoApplied && card.options.length > 0;
+}
+
+/** Cards whose answer carries more than a choice (a reviewed skill, a routine, an MCP change, a structured question
+ * set): the phone shows them and sends people to the computer. */
+export function cardNeedsComputer(card: OptionCardData): boolean {
+  return !!(card.skillRequest || card.routineRequest || card.mcpRequest || card.questionRequest || card.teamSetupRequest
+    || card.webhookRequest || card.appTriggerRequest || card.profileRequest || card.modelRequest);
+}
+
+export type CardRequest = { method: "POST" | "PATCH"; path: string; json: unknown };
+
+/** The requests that answer a card as the desktop app does (src/state/store.tsx, src/lib/card-answer.ts): a live
+ * provider ask goes to its thread's respond route; any other card is marked answered and the answer is sent as a
+ * message. */
+export function cardAnswerRequests(botId: string, threadId: string, messageId: string, card: OptionCardData, answer: string): CardRequest[] {
+  const enc = encodeURIComponent;
+  if (card.requestId) {
+    const response = card.tool ? { behavior: answer === "Deny" ? "deny" : "allow" } : { behavior: "answer", message: answer };
+    return [{ method: "POST", path: `/api/threads/${enc(threadId)}/respond`, json: { requestId: card.requestId, ...response } }];
+  }
+  return [
+    { method: "PATCH", path: `/api/bots/${enc(botId)}/cards/${enc(messageId)}`, json: { answered: answer, dismissed: true, threadId } },
+    { method: "POST", path: `/api/bots/${enc(botId)}/messages`, json: { text: answer, threadId } },
+  ];
+}
+
+/** What a bot is doing, for its row. */
+export function botStatus(bot: WireBot): { label: string; tone: "working" | "needs" | "idle" | "off" } {
+  switch (bot.activity) {
+    case "waiting-on-you":
+      return { label: "Needs you", tone: "needs" };
+    case "working":
+      return { label: "Working", tone: "working" };
+    case "dead":
+    case "no-signal":
+      return { label: "Not running", tone: "off" };
+    default:
+      return bot.busy ? { label: "Working", tone: "working" } : { label: "Idle", tone: "idle" };
+  }
+}
+
+/** The text a message shows in a list or a bubble; null for rows the phone does not draw yet. */
+export function messageText(message: WireMessage): string | null {
+  if (message.kind === "text" || message.kind === "options") return message.text ?? message.card?.title ?? "";
+  if (message.kind === "digest" || message.kind === "compaction" || message.kind === "activity") return null;
+  return message.text ?? null;
+}
+
+export interface Ask {
+  bot: WireBot;
+  threadId: string;
+  message: WireMessage & { card: OptionCardData };
+}
+
+/** Everything waiting on the person that the phone has loaded: each bot's open cards in its current thread, newest
+ * first, then bots that say they need you without a loaded card (their chat shows why). */
+export function openAsks(model: Model): { asks: Ask[]; waiting: WireBot[] } {
+  const asks: Ask[] = [];
+  for (const bot of model.bots) {
+    for (const message of visibleMessages(model, bot.threadId) ?? []) {
+      if (cardOpen(message.card)) asks.push({ bot, threadId: bot.threadId, message: message as Ask["message"] });
+    }
+  }
+  asks.sort((a, b) => (b.message.at ?? 0) - (a.message.at ?? 0));
+  const waiting = model.bots.filter((bot) => bot.activity === "waiting-on-you" && !asks.some((ask) => ask.bot.id === bot.id));
+  return { asks, waiting };
+}
+
+const taskBusy = (task: NonNullable<WireBot["tasks"]>[number]) => task.busy === true || task.activity === "working";
+
+/** Whether a turn runs in this conversation of the bot; without task details, whether the bot works at all. */
+export function threadWorking(bot: WireBot, threadId: string): boolean {
+  const task = bot.tasks?.find((item) => item.threadId === threadId);
+  return task ? taskBusy(task) : botWorking(bot);
+}
+
+/** The conversation a bot's running turn is in: its current one when that is busy, else a busy task opened elsewhere. */
+export function busyThread(bot: WireBot): string {
+  const tasks = bot.tasks ?? [];
+  if (tasks.some((task) => task.threadId === bot.threadId && taskBusy(task))) return bot.threadId;
+  return tasks.find(taskBusy)?.threadId ?? bot.threadId;
+}
+
+/** The turn running in a thread, once it has written a message, so a Stop sent late cannot end the turn after it.
+ * Before its first message (or with no start time) there is none to name, and the Stop reaches whatever runs. */
+export function liveTurnId(model: Model, bot: WireBot, threadId: string): string | undefined {
+  const startedAt = bot.tasks?.find((task) => task.threadId === threadId)?.turnStartedAt;
+  if (!startedAt) return undefined;
+  const messages = model.threads[threadId] ?? [];
+  for (let i = messages.length - 1; i >= 0; i--) {
+    const message = messages[i]!;
+    if ((message.at ?? 0) < startedAt) return undefined;
+    if (message.turnId) return message.turnId;
+  }
+  return undefined;
+}
+
+/** The conversations with unread messages; a bot's unread mark can come from any of them. */
+export function unreadThreads(bot: WireBot): string[] {
+  const unread = bot.tasks?.filter((task) => task.unread).map((task) => task.threadId) ?? [];
+  return unread.length ? unread : bot.unread ? [bot.threadId] : [];
+}
+
+/** Whether the bot has a turn running. */
+export const botWorking = (bot: WireBot): boolean => botStatus(bot).tone === "working";
+
+/** The newest line of the bot's current thread that a person would read, for its home row. */
+export function lastLine(model: Model, bot: WireBot): { text: string; at?: number; mine: boolean } | null {
+  const messages = visibleMessages(model, bot.threadId) ?? [];
+  for (let i = messages.length - 1; i >= 0; i--) {
+    const message = messages[i]!;
+    const text = messageText(message)?.replace(/\s+/g, " ").trim();
+    if (text) return { text, at: message.at, mine: message.role === "user" };
+  }
+  return null;
+}
+
+/** Home's order: the person's main bot pinned on top, then the bots that need them, then working, unread, the rest. */
+export function homeSections(model: Model): { main: WireBot | null; team: WireBot[] } {
+  const main = model.bots.find((bot) => bot.defaultBot) ?? model.bots.find((bot) => bot.chiefOfStaff) ?? null;
+  const rank = (bot: WireBot) => {
+    const tone = botStatus(bot).tone;
+    return tone === "needs" ? 0 : tone === "working" ? 1 : bot.unread ? 2 : 3;
+  };
+  const team = model.bots
+    .filter((bot) => bot !== main && !bot.hidden)
+    .map((bot, index) => ({ bot, index }))
+    .sort((a, b) => rank(a.bot) - rank(b.bot) || a.index - b.index)
+    .map(({ bot }) => bot);
+  return { main, team };
+}
+
+const STATUS_PREFIX = /^(recovery|notice|stopped):\s*/;
+
+/** Rows the desktop hides unless tool calls are shown (src/components/chat-bubble.ts quietRow): turn digests, and
+ * plain tool steps that did not fail. Status rows (stopped, recovery, notice) and failed steps stay. */
+export function quietRow(message: WireMessage): boolean {
+  if (message.kind === "digest") return true;
+  if (message.kind !== "activity" || !message.tool) return false;
+  const extra = message as WireMessage & Partial<Record<"comm" | "threadRef" | "relay" | "checkBack" | "dataResult", unknown>>;
+  if (extra.comm || extra.threadRef || extra.relay || extra.checkBack || extra.dataResult) return false;
+  return !STATUS_PREFIX.test(message.tool.name) && message.tool.ok !== false;
+}
+
+/** What the running turn is doing now: its newest tool step since the person last wrote. */
+export function currentStep(model: Model, threadId: string): string | null {
+  const messages = visibleMessages(model, threadId) ?? [];
+  for (let i = messages.length - 1; i >= 0; i--) {
+    const message = messages[i]!;
+    if (message.role === "user") return null;
+    if (message.kind === "activity" && message.tool && !STATUS_PREFIX.test(message.tool.name)) return workLine(message);
+  }
+  return null;
+}
+
+/** Lines that show what the bot did rather than what it said: tool steps and turn digests. */
+export function workLine(message: WireMessage): string | null {
+  if (message.kind === "activity") {
+    const line = message.tool?.spoken?.trim() || message.tool?.name?.trim() || message.text?.trim() || null;
+    return line ? line.replace(STATUS_PREFIX, "") : null;
+  }
+  if (message.kind === "digest") {
+    const text = message.text?.replace(/^\[digest\]\s*·?\s*/, "").trim();
+    return text || null;
+  }
+  return null;
+}

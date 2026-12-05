@@ -1,0 +1,131 @@
+// One FTbot computer, as the app talks to it: an encrypted session kept open by the core's Connection, JSON requests
+// over it, the event stream that resumes after a drop, and pairing. The socket is passed in, so tests can use Node's.
+import { fromB64u, b64u } from "../core/bytes.ts";
+import { Connection, type ConnectionStatus } from "../core/connection.ts";
+import { dialRoute, type PairedComputer } from "../core/dial-route.ts";
+import type { SocketFactory } from "../core/dial.ts";
+import { followEvents, type FollowedEvents } from "../core/follow.ts";
+import { openEvents, request, type HttpRequest } from "../core/http.ts";
+import { parsePairingLink, phoneRoutes } from "../core/pairing.ts";
+import type { Pairing } from "./pairing-store.ts";
+
+/** Names this app to the computer, at most 40 characters (noise.ts MAX_APP_CHARS). */
+export const APP_ID = "ios/ftbot-0.1.0";
+
+export class ApiError extends Error {
+  readonly status: number;
+  constructor(status: number, message: string) {
+    super(message);
+    this.status = status;
+  }
+}
+
+function errorText(status: number, body: string): string {
+  try {
+    const parsed = JSON.parse(body) as { error?: unknown; message?: unknown };
+    const text = typeof parsed.error === "string" ? parsed.error : typeof parsed.message === "string" ? parsed.message : null;
+    if (text) return text;
+  } catch {}
+  return body.trim().slice(0, 200) || `The computer answered ${status}.`;
+}
+
+export class FtbotClient {
+  readonly pairing: Pairing;
+  readonly connection: Connection;
+
+  constructor(pairing: Pairing, socket: SocketFactory, onStatus?: (status: ConnectionStatus) => void) {
+    this.pairing = pairing;
+    const computer: PairedComputer = {
+      transportKey: fromB64u(pairing.transportKey)!,
+      hostId: pairing.hostId ? fromB64u(pairing.hostId) : null,
+      token: pairing.token,
+    };
+    this.connection = new Connection({
+      routes: pairing.routes,
+      dial: (route) => dialRoute(route, computer, socket, APP_ID),
+      ...(onStatus ? { onStatus } : {}),
+    });
+  }
+
+  start(): void {
+    this.connection.start();
+  }
+
+  stop(): void {
+    this.connection.stop();
+  }
+
+  async api<T>(method: HttpRequest["method"], path: string, json?: unknown): Promise<T> {
+    const session = await this.connection.session();
+    const response = await request(session, { method, path, token: this.pairing.token, ...(json === undefined ? {} : { json }) });
+    const text = response.text();
+    if (response.status >= 400) throw new ApiError(response.status, errorText(response.status, text));
+    return (text ? JSON.parse(text) : undefined) as T;
+  }
+
+  /** The computer's events, `?screens=off` since the phone draws no live screens yet. */
+  events(lastEventId: string | null = null): FollowedEvents {
+    return followEvents({
+      lastEventId,
+      open: async (last) => openEvents(await this.connection.session(), "/api/events?screens=off", { token: this.pairing.token, lastEventId: last }),
+    });
+  }
+}
+
+export type PairOutcome =
+  | { outcome: "ok"; pairing: Pairing }
+  | { outcome: "update" | "no_e2e" | "reject" | "failed"; message: string };
+
+interface PairReply {
+  token: string;
+  serverName?: string;
+}
+
+/** Pairs with the link from the computer's QR code: dials with its one-time pairing token, asks for a device token, and
+ * keeps the key the QR pinned. */
+export async function pairWithLink(link: string, deviceName: string, socket: SocketFactory): Promise<PairOutcome> {
+  const parsed = parsePairingLink(link.trim());
+  if (parsed.outcome === "update") return { outcome: "update", message: "This computer runs a newer FTbot. Update the app on this iPhone." };
+  if (parsed.outcome === "no_e2e") return { outcome: "no_e2e", message: "This computer has no encrypted connection yet. Update FTbot on the computer." };
+  if (parsed.outcome === "reject") return { outcome: "reject", message: "That is not an FTbot pairing code." };
+  const invite = parsed.invite;
+  const routes = phoneRoutes(invite);
+  if (!routes.length) return { outcome: "reject", message: "The pairing code names no way to reach the computer." };
+  const hostId = invite.descriptor.h ?? null;
+  const pending: Pairing = {
+    name: invite.name ?? "FTbot",
+    transportKey: b64u(invite.transportKey),
+    hostId,
+    token: invite.token,
+    routes,
+    pairedAt: Date.now(),
+  };
+  const client = new FtbotClient(pending, socket, (status) => {
+    console.log(`pairing: ${status.kind}${"route" in status ? ` ${status.route}` : ""}${status.kind === "stopped" ? ` (${status.reason})` : ""}`);
+  });
+  client.start();
+  try {
+    const reply = await withTimeout(
+      client.api<PairReply>("POST", "/api/pair", { credential: invite.token, deviceName, pairRequestId: b64u(crypto.getRandomValues(new Uint8Array(12))) }),
+      45_000,
+    );
+    if (!reply?.token) return { outcome: "failed", message: "The computer did not give this iPhone a token." };
+    return { outcome: "ok", pairing: { ...pending, name: reply.serverName || pending.name, token: reply.token } };
+  } catch (error) {
+    console.log(`pairing failed: ${error instanceof Error ? `${error.name}: ${error.message}` : String(error)}`);
+    if (error instanceof ApiError) return { outcome: "failed", message: error.message };
+    const reason = error instanceof Error ? error.message : String(error);
+    if (/refused|4001/.test(reason)) return { outcome: "failed", message: "The computer refused this code. It may have expired: show a new one and scan again." };
+    if (/untrusted/.test(reason)) return { outcome: "failed", message: "The computer's key does not match the QR code." };
+    return { outcome: "failed", message: `Could not reach the computer (${reason}). Check that it is on and, for Wi-Fi, that this iPhone is on the same network.` };
+  } finally {
+    client.stop();
+  }
+}
+
+function withTimeout<T>(promise: Promise<T>, ms: number): Promise<T> {
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error("timed out")), ms);
+    promise.then((value) => { clearTimeout(timer); resolve(value); }, (error: unknown) => { clearTimeout(timer); reject(error); });
+  });
+}
