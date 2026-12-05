@@ -165,7 +165,7 @@ function WidgetView({ message, onPress }: { message: WireMessage; onPress?(ref: 
   return (
     <View style={[styles.row, styles.theirs]}>
       <View style={[styles.card, { backgroundColor: theme.botBubble, maxWidth: "86%" }]}>
-        <Markdown style={markdownStyles(theme, false)}>{message.text || widgetToText(widget.root)}</Markdown>
+        <Markdown style={markdownStyles(theme, false)}>{widgetToText(widget.root)}</Markdown>
         {widget.settled ? (
           <Text style={[type.footnote, { color: theme.muted }]}>Answered: {widget.settled.label}</Text>
         ) : needsFields || !onPress ? (
