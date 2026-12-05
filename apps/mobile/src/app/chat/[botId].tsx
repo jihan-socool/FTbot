@@ -74,13 +74,16 @@ export default function ChatScreen() {
     try {
       if (fresh) {
         const created = await newChat(bot);
+        drafts.current[created] = text;
         drafts.current.new = "";
         setFresh(false);
         await send(bot, text, created);
+        drafts.current[created] = "";
+        setDraftText("");
       } else {
         await send(bot, text);
+        setDraft("");
       }
-      setDraft("");
     } catch (error) {
       setLoadError(error instanceof Error ? error.message : String(error));
     } finally {
