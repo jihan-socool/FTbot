@@ -85,7 +85,7 @@ export default function ChatScreen() {
   const stopTurn = async () => {
     if (!bot) return;
     try {
-      await stop(bot);
+      await stop(bot, bot.threadId);
     } catch (error) {
       setLoadError(error instanceof Error ? error.message : String(error));
     }
