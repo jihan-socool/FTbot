@@ -232,15 +232,26 @@ export function openAsks(model: Model): { asks: Ask[]; waiting: WireBot[] } {
   return { asks, waiting };
 }
 
-/** The conversation a bot's running turn is in: a task opened elsewhere can be the busy one. */
+const taskBusy = (task: NonNullable<WireBot["tasks"]>[number]) => task.busy === true || task.activity === "working";
+
+/** The conversation a bot's running turn is in: its current one when that is busy, else a busy task opened elsewhere. */
 export function busyThread(bot: WireBot): string {
-  return bot.tasks?.find((task) => task.busy || task.activity === "working")?.threadId ?? bot.threadId;
+  const tasks = bot.tasks ?? [];
+  if (tasks.some((task) => task.threadId === bot.threadId && taskBusy(task))) return bot.threadId;
+  return tasks.find(taskBusy)?.threadId ?? bot.threadId;
 }
 
-/** The turn the phone saw running in a thread, so a Stop sent late cannot end the turn after it. */
-export function liveTurnId(model: Model, threadId: string): string | undefined {
+/** The turn running in a thread, once it has written a message, so a Stop sent late cannot end the turn after it.
+ * Before its first message (or with no start time) there is none to name, and the Stop reaches whatever runs. */
+export function liveTurnId(model: Model, bot: WireBot, threadId: string): string | undefined {
+  const startedAt = bot.tasks?.find((task) => task.threadId === threadId)?.turnStartedAt;
+  if (!startedAt) return undefined;
   const messages = model.threads[threadId] ?? [];
-  for (let i = messages.length - 1; i >= 0; i--) if (messages[i]!.turnId) return messages[i]!.turnId;
+  for (let i = messages.length - 1; i >= 0; i--) {
+    const message = messages[i]!;
+    if ((message.at ?? 0) < startedAt) return undefined;
+    if (message.turnId) return message.turnId;
+  }
   return undefined;
 }
 

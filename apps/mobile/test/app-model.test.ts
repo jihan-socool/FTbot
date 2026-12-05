@@ -44,13 +44,16 @@ describe("the model", () => {
 
 describe("a bot with several conversations", () => {
   it("stops the busy conversation's live turn and reads every unread one", () => {
-    const tasks = [{ threadId: "t1", title: "Now" }, { threadId: "t2", title: "Background", busy: true, unread: true }] as WireBot["tasks"];
+    const tasks = [{ threadId: "t1", title: "Now" }, { threadId: "t2", title: "Background", busy: true, unread: true, turnStartedAt: 100 }] as WireBot["tasks"];
     const scout = bot({ busy: true, unread: true, tasks });
     expect(busyThread(scout)).toBe("t2");
+    expect(busyThread(bot({ tasks: [...tasks!, { threadId: "t1", title: "Now", busy: true }] as WireBot["tasks"] }))).toBe("t1");
     expect(unreadThreads(scout)).toEqual(["t2"]);
     expect(unreadThreads(bot({ unread: true }))).toEqual(["t1"]);
-    const model = reduce(emptyModel(), { type: "thread", threadId: "t2", messages: [{ ...text("a", "a"), turnId: "turn-1" }, text("b", "b")], more: false });
-    expect(liveTurnId(model, "t2")).toBe("turn-1");
+    let model = reduce(emptyModel(), { type: "thread", threadId: "t2", messages: [{ ...text("a", "a"), at: 50, turnId: "old" }], more: false });
+    expect(liveTurnId(model, scout, "t2")).toBeUndefined();
+    model = reduce(model, { type: "sent", threadId: "t2", message: { ...text("b", "b"), at: 120, turnId: "turn-2" } });
+    expect(liveTurnId(model, scout, "t2")).toBe("turn-2");
   });
 });
 

@@ -25,7 +25,8 @@ interface FtbotContext {
   refresh(): Promise<void>;
   loadThread(threadId: string, older?: boolean): Promise<void>;
   send(bot: WireBot, text: string): Promise<void>;
-  stop(bot: WireBot): Promise<void>;
+  /** Stops the turn in `threadId`, by default the bot's busy conversation. */
+  stop(bot: WireBot, threadId?: string): Promise<void>;
   answer(botId: string, threadId: string, messageId: string, card: OptionCardData, answer: string): Promise<void>;
   markRead(bot: WireBot): void;
   markAllRead(bot: WireBot): void;
@@ -200,9 +201,8 @@ export function FtbotProvider({ children }: { children: ReactNode }) {
         "POST", `/api/bots/${encodeURIComponent(bot.id)}/messages`, { text, threadId: bot.threadId, sendId });
       if (reply?.message) dispatch({ type: "sent", threadId: reply.threadId ?? bot.threadId, message: reply.message });
     },
-    async stop(bot) {
-      const threadId = busyThread(bot);
-      const turnId = liveTurnId(model, threadId);
+    async stop(bot, threadId = busyThread(bot)) {
+      const turnId = liveTurnId(model, bot, threadId);
       await client().api("POST", `/api/bots/${encodeURIComponent(bot.id)}/interrupt`, { threadId, ...(turnId ? { turnId } : {}) });
     },
     async answer(botId, threadId, messageId, card, answer) {
