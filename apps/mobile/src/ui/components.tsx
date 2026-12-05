@@ -150,7 +150,7 @@ export function MessageBubble({ message, onAnswer }: { message: WireMessage; onA
       </View>
     );
   }
-  const work = workLine(message);
+  const work = message.attachments?.length ? null : workLine(message);
   if (work) {
     return (
       <View style={styles.work}>
