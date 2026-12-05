@@ -150,19 +150,21 @@ export function MessageBubble({ message, onAnswer }: { message: WireMessage; onA
       </View>
     );
   }
-  const work = message.attachments?.length ? null : workLine(message);
+  const work = workLine(message);
+  const files = message.attachments?.length ?? 0;
   if (work) {
     return (
       <View style={styles.work}>
         <SymbolView name="hammer" size={12} tintColor={theme.muted} />
-        <Text numberOfLines={2} style={[type.footnote, { color: theme.muted, flex: 1 }]}>{work}</Text>
+        <Text numberOfLines={2} style={[type.footnote, { color: theme.muted, flex: 1 }]}>
+          {files ? `${work} · ${files === 1 ? "1 attachment" : `${files} attachments`}` : work}
+        </Text>
       </View>
     );
   }
   const text = messageText(message);
   const mine = message.role === "user";
   if (text === null || !text.trim()) {
-    const files = message.attachments?.length ?? 0;
     if (!files) return null;
     return (
       <View style={[styles.row, mine ? styles.mine : styles.theirs]}>
