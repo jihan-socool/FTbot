@@ -234,6 +234,12 @@ export function openAsks(model: Model): { asks: Ask[]; waiting: WireBot[] } {
 
 const taskBusy = (task: NonNullable<WireBot["tasks"]>[number]) => task.busy === true || task.activity === "working";
 
+/** Whether a turn runs in this conversation of the bot; without task details, whether the bot works at all. */
+export function threadWorking(bot: WireBot, threadId: string): boolean {
+  const task = bot.tasks?.find((item) => item.threadId === threadId);
+  return task ? taskBusy(task) : botWorking(bot);
+}
+
 /** The conversation a bot's running turn is in: its current one when that is busy, else a busy task opened elsewhere. */
 export function busyThread(bot: WireBot): string {
   const tasks = bot.tasks ?? [];

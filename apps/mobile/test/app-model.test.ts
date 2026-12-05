@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { applyFrame, botStatus, cardAnswerRequests, cardOpen, busyThread, emptyModel, homeSections, liveTurnId, unreadThreads, lastLine, messageText, openAsks, reduce, visibleMessages, workLine, type OptionCardData, type WireBot, type WireMessage } from "../src/lib/model.ts";
+import { applyFrame, botStatus, cardAnswerRequests, cardOpen, busyThread, threadWorking, emptyModel, homeSections, liveTurnId, unreadThreads, lastLine, messageText, openAsks, reduce, visibleMessages, workLine, type OptionCardData, type WireBot, type WireMessage } from "../src/lib/model.ts";
 import { connectionLine } from "../src/ui/connection-line.ts";
 
 const bot = (fields: Partial<WireBot> = {}): WireBot => ({ id: "b1", threadId: "t1", name: "Scout", title: "", description: "", notifications: true, color: "blue", avatarUrl: null, unread: false, ...fields }) as WireBot;
@@ -49,6 +49,7 @@ describe("a bot with several conversations", () => {
     expect(busyThread(scout)).toBe("t2");
     expect(busyThread(bot({ tasks: [...tasks!, { threadId: "t1", title: "Now", busy: true }] as WireBot["tasks"] }))).toBe("t1");
     expect(unreadThreads(scout)).toEqual(["t2"]);
+    expect([threadWorking(scout, "t1"), threadWorking(scout, "t2"), threadWorking(bot({ busy: true }), "t1")]).toEqual([false, true, true]);
     expect(unreadThreads(bot({ unread: true }))).toEqual(["t1"]);
     let model = reduce(emptyModel(), { type: "thread", threadId: "t2", messages: [{ ...text("a", "a"), at: 50, turnId: "old" }], more: false });
     expect(liveTurnId(model, scout, "t2")).toBeUndefined();

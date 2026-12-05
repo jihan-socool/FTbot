@@ -7,7 +7,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { SymbolView } from "expo-symbols";
 
-import { botStatus, botWorking, visibleMessages, type WireMessage } from "../../lib/model.ts";
+import { botStatus, threadWorking, visibleMessages, type WireMessage } from "../../lib/model.ts";
 import { useFtbot } from "../../state/ftbot.tsx";
 import { BotAvatar, ConnectionBanner, MessageBubble, WorkingRow } from "../../ui/components.tsx";
 import { type, useTheme } from "../../ui/theme.ts";
@@ -80,7 +80,7 @@ export default function ChatScreen() {
   };
 
   const status_ = bot ? botStatus(bot) : null;
-  const working = !!bot && botWorking(bot);
+  const working = !!bot && threadWorking(bot, bot.threadId);
   const canSend = !!draft.trim() && open && !sending;
   const stopTurn = async () => {
     if (!bot) return;
