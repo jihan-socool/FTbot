@@ -72,7 +72,7 @@ export default function BotsScreen() {
   const everyBot = main ? [main, ...team] : team;
   const needle = query.trim().toLowerCase();
   const bots = needle
-    ? everyBot.filter((bot) => [bot.name, bot.description, lastLine(model, bot)?.text].some((text) => text?.toLowerCase().includes(needle)))
+    ? everyBot.filter((bot) => [bot.name, bot.title, bot.description, lastLine(model, bot)?.text].some((text) => text?.toLowerCase().includes(needle)))
     : everyBot;
   const { asks, waiting } = openAsks(model);
   const needsYou = asks.length + waiting.length;
