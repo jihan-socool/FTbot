@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { Connection, ConnectionStopped, FAST_RETRY_MS, OFFLINE_FIRST_MS, OFFLINE_MAX_MS, retryDelay, type ConnectionStatus } from "../src/core/connection.ts";
+import { Connection, ConnectionStopped, FAST_RETRY_MS, OFFLINE_FIRST_MS, OFFLINE_MAX_MS, STABLE_SESSION_MS, retryDelay, type ConnectionStatus } from "../src/core/connection.ts";
 import { NoiseError } from "../src/core/noise.ts";
 import { SessionClosed, type PhoneSession } from "../src/core/session.ts";
 
@@ -78,6 +78,7 @@ describe("Connection", () => {
     });
     await flush();
     expect(connection.status).toMatchObject({ kind: "open", route: "ws://b/v1/e2e" });
+    await vi.advanceTimersByTimeAsync(STABLE_SESSION_MS);
     sessions[0]!.drop();
     await flush();
     expect(tried).toEqual(["ws://a/v1/e2e", "ws://b/v1/e2e", "ws://b/v1/e2e"]);
@@ -136,6 +137,40 @@ describe("Connection", () => {
     const after = connection.status;
     expect(after).toMatchObject({ kind: "waiting", attempt: before.attempt });
     expect(after.kind === "waiting" && after.retryAt - Date.now()).toBe(OFFLINE_FIRST_MS - 5_000);
+  });
+
+  it("keeps backing off when the computer accepts and drops the phone at once", async () => {
+    let dials = 0;
+    const connection = connect(async () => {
+      dials += 1;
+      const fake = fakeSession();
+      queueMicrotask(() => fake.drop(1011));
+      return fake.session;
+    }, ["ws://a/v1/e2e"]);
+    await vi.advanceTimersByTimeAsync(60_000);
+    // 0, 1, 2, 4, 8 s, then 15 s and 30 s while the computer looks offline: not a busy loop.
+    expect(dials).toBeLessThanOrEqual(8);
+    expect(statuses.at(-1)).toMatchObject({ kind: "waiting", offline: true });
+    connection.stop();
+  });
+
+  it("redials at once after a session that stayed open, and starts the backoff again", async () => {
+    const sessions: FakeSession[] = [];
+    const connection = connect(async () => {
+      const fake = fakeSession();
+      sessions.push(fake);
+      return fake.session;
+    }, ["ws://a/v1/e2e"]);
+    await flush();
+    await vi.advanceTimersByTimeAsync(STABLE_SESSION_MS);
+    sessions[0]!.drop(1006);
+    await flush();
+    expect(sessions).toHaveLength(2);
+    sessions[1]!.drop(1006);
+    await flush();
+    expect(sessions).toHaveLength(2);
+    expect(statuses.at(-1)).toMatchObject({ kind: "waiting", attempt: 1 });
+    connection.stop();
   });
 
   it("stops for good when the computer removed this phone, and rejects waiters", async () => {

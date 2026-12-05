@@ -4,6 +4,8 @@ import { SessionClosed, type PhoneSession } from "./session.ts";
 export const FAST_RETRY_MS = [0, 1_000, 2_000, 4_000, 8_000] as const;
 export const OFFLINE_FIRST_MS = 15_000;
 export const OFFLINE_MAX_MS = 5 * 60_000;
+/** A session that closes sooner than this did not prove the computer is fine, so the wait keeps growing. */
+export const STABLE_SESSION_MS = 30_000;
 /** On a direct route this close means the computer does not know this phone (wire spec, section 11). */
 export const NOT_PAIRED = 4001;
 
@@ -162,13 +164,14 @@ export class Connection {
       }
       if (cycle !== this.#cycle) return session.shutdown();
       this.#routes = [route, ...this.#routes.filter((other) => other !== route)];
-      this.#attempt = 0;
+      const openedAt = this.#now();
       this.#set({ kind: "open", route, session });
       const code = await session.closed;
       if (cycle !== this.#cycle) return;
       if (session.removed) return this.#finish("removed");
       if (code === NOT_PAIRED) return this.#finish("refused");
-      return this.#schedule(retryDelay(0, this.#random));
+      this.#attempt = this.#now() - openedAt >= STABLE_SESSION_MS ? 0 : this.#attempt + 1;
+      return this.#schedule(retryDelay(this.#attempt, this.#random));
     }
     if (cycle !== this.#cycle) return;
     this.#attempt += 1;

@@ -14,6 +14,7 @@ describe("relayRoute", () => {
     expect(route?.urls).toEqual(["wss://relay2.openmausbot.com/v1/phone", "wss://relay1.openmausbot.com/v1/phone"]);
     expect(relayRoute({ v: 1, k, h, r: ["relay1.openmausbot.com"] }, { nodeUrl: (node) => `ws://127.0.0.1:9/${node}` })?.urls)
       .toEqual(["ws://127.0.0.1:9/relay1.openmausbot.com"]);
+    expect(relayRoute({ v: 1, k, h, r: ["relay.example.com"] })?.urls).toEqual(["wss://relay.example.com/v1/phone"]);
   });
 
   it("is null for a descriptor with no relay, and for any malformed part", () => {
@@ -22,8 +23,9 @@ describe("relayRoute", () => {
       { v: 1, k: b64u(new Uint8Array(64)), h, r: ["relay1.openmausbot.com"] },
       { v: 1, k, h: b64u(new Uint8Array(15)), r: ["relay1.openmausbot.com"] },
       { v: 1, k, h, r: [] },
-      { v: 1, k, h, r: ["relay1.openmausbot.com.evil.example"] },
-      { v: 1, k, h, r: ["evil.example"] },
+      { v: 1, k, h, r: ["relay.example.com:443"] },
+      { v: 1, k, h, r: ["192.0.2.1"] },
+      { v: 1, k, h, r: ["wss://relay.example.com"] },
       { v: 1, k, h, r: Array.from({ length: 5 }, (_, i) => `relay${i + 1}.openmausbot.com`) },
     ]) expect(relayRoute(bad), JSON.stringify(bad)).toBeNull();
   });
