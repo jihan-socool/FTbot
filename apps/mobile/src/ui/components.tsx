@@ -148,8 +148,9 @@ function WidgetView({ message, onPress }: { message: WireMessage; onPress?(ref: 
   const theme = useTheme();
   const [pending, setPending] = useState<string | null>(null);
   const widget = message.widget!;
-  const actions = widgetActions(widget.root).filter((action) => !action.client);
-  const needsFields = actions.some((action) => widgetFields(widgetScope(widget.root, action.ref), widget.root).length > 0);
+  const all = widgetActions(widget.root).filter((action) => !action.client);
+  const actions = all.filter((action) => action.tone === "cancel" || widgetFields(widgetScope(widget.root, action.ref), widget.root).length === 0);
+  const someOnComputer = actions.length < all.length;
   const press = async (ref: string) => {
     if (pending || !onPress) return;
     setPending(ref);
@@ -168,10 +169,9 @@ function WidgetView({ message, onPress }: { message: WireMessage; onPress?(ref: 
         <Markdown style={markdownStyles(theme, false)}>{widgetToText(widget.root)}</Markdown>
         {widget.settled ? (
           <Text style={[type.footnote, { color: theme.muted }]}>Answered: {widget.settled.label}</Text>
-        ) : needsFields || !onPress ? (
-          actions.length ? <Text style={[type.footnote, { color: theme.muted }]}>Answer this one on the computer.</Text> : null
-        ) : (
+        ) : !onPress ? null : (
           <View style={{ gap: 8, marginTop: 4 }}>
+            {someOnComputer ? <Text style={[type.footnote, { color: theme.muted }]}>Some answers need a form: give those on the computer.</Text> : null}
             {actions.map((action, index) => {
               const primary = index === 0 && action.tone !== "cancel";
               return (
