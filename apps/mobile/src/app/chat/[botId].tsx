@@ -7,7 +7,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { SymbolView } from "expo-symbols";
 
-import { botStatus, botWorking, type WireMessage } from "../../lib/model.ts";
+import { botStatus, botWorking, visibleMessages, type WireMessage } from "../../lib/model.ts";
 import { useFtbot } from "../../state/ftbot.tsx";
 import { BotAvatar, ConnectionBanner, MessageBubble, WorkingRow } from "../../ui/components.tsx";
 import { type, useTheme } from "../../ui/theme.ts";
@@ -19,7 +19,7 @@ export default function ChatScreen() {
   const { model, status, loadThread, send, stop, answer, markRead, retry } = useFtbot();
   const bot = model.bots.find((item) => item.id === botId);
   const threadId = bot?.threadId;
-  const messages = threadId ? model.threads[threadId] : undefined;
+  const messages = threadId ? visibleMessages(model, threadId) : undefined;
   const [loadError, setLoadError] = useState<string | null>(null);
   const [draft, setDraft] = useState("");
   const [sending, setSending] = useState(false);
@@ -27,6 +27,8 @@ export default function ChatScreen() {
   const loadedFor = useRef<string | null>(null);
   const headerHeight = useHeaderHeight();
   const [keyboardUp, setKeyboardUp] = useState(false);
+  const list = useRef<FlatList<WireMessage>>(null);
+  const [scrolledUp, setScrolledUp] = useState(false);
 
   useEffect(() => {
     const show = Keyboard.addListener("keyboardWillShow", () => setKeyboardUp(true));
@@ -117,8 +119,11 @@ export default function ChatScreen() {
         <View style={styles.center}>{open ? <ActivityIndicator /> : null}</View>
       ) : (
         <FlatList
+          ref={list}
           inverted
           data={rows}
+          onScroll={(event) => setScrolledUp(event.nativeEvent.contentOffset.y > 400)}
+          scrollEventThrottle={100}
           keyExtractor={(message: WireMessage) => message.id}
           contentContainerStyle={{ paddingVertical: 10 }}
           onEndReached={() => void olderPage()}
@@ -134,6 +139,16 @@ export default function ChatScreen() {
           )}
         />
       )}
+      {scrolledUp ? (
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Scroll to the newest message"
+          onPress={() => list.current?.scrollToOffset({ offset: 0, animated: true })}
+          style={[styles.toBottom, { backgroundColor: theme.surfaceRaised, borderColor: theme.border }]}
+        >
+          <SymbolView name="arrow.down" size={16} weight="semibold" tintColor={theme.text} />
+        </Pressable>
+      ) : null}
       <View style={[styles.composer, { backgroundColor: theme.background, paddingBottom: keyboardUp ? 8 : Math.max(insets.bottom, 8) }]}>
         <View style={[styles.field, { backgroundColor: theme.surface, borderColor: theme.border }]}>
           <TextInput
@@ -166,6 +181,7 @@ const styles = StyleSheet.create({
   titlePill: { flexDirection: "row", alignItems: "center", gap: 7, paddingLeft: 6, paddingRight: 12, height: 36, borderRadius: 18, maxWidth: 240 },
   titleName: { fontSize: 16, fontWeight: "600", flexShrink: 1 },
   titleDot: { width: 7, height: 7, borderRadius: 4 },
+  toBottom: { alignSelf: "center", width: 40, height: 40, borderRadius: 20, borderWidth: StyleSheet.hairlineWidth, alignItems: "center", justifyContent: "center", marginTop: -46, marginBottom: 6, zIndex: 1 },
   center: { flex: 1, alignItems: "center", justifyContent: "center", padding: 24, textAlign: "center" },
   empty: { textAlign: "center", padding: 32, transform: [{ scaleY: -1 }] },
   error: { paddingHorizontal: 16, paddingVertical: 6 },

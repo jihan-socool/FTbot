@@ -1,7 +1,7 @@
 import { useRouter } from "expo-router";
 import { SymbolView } from "expo-symbols";
 import { useState, type ReactNode } from "react";
-import { FlatList, Pressable, RefreshControl, StyleSheet, Text, View } from "react-native";
+import { ActionSheetIOS, FlatList, Pressable, RefreshControl, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { botStatus, botWorking, homeSections, lastLine, openAsks, type Model, type WireBot } from "../lib/model.ts";
@@ -27,7 +27,7 @@ function HeaderButton({ label, onPress, children }: { label: string; onPress(): 
   );
 }
 
-function BotRow({ bot, model, main, onPress }: { bot: WireBot; model: Model; main: boolean; onPress(): void }) {
+function BotRow({ bot, model, main, onPress, onLongPress }: { bot: WireBot; model: Model; main: boolean; onPress(): void; onLongPress(): void }) {
   const theme = useTheme();
   const status = botStatus(bot);
   const line = lastLine(model, bot);
@@ -37,6 +37,7 @@ function BotRow({ bot, model, main, onPress }: { bot: WireBot; model: Model; mai
       accessibilityRole="button"
       accessibilityLabel={`${bot.name}${main ? ", main bot" : ""}${bot.unread ? ", unread" : ""}`}
       onPress={onPress}
+      onLongPress={onLongPress}
       style={({ pressed }) => [styles.row, pressed && { opacity: 0.55 }]}
     >
       <BotAvatar bot={bot} size={ROW_AVATAR_SIZE} working={botWorking(bot)} />
@@ -64,7 +65,7 @@ export default function BotsScreen() {
   const theme = useTheme();
   const insets = useSafeAreaInsets();
   const router = useRouter();
-  const { pairing, status, model, error, refresh, retry } = useFtbot();
+  const { pairing, status, model, error, refresh, retry, markRead, stop } = useFtbot();
   const [refreshing, setRefreshing] = useState(false);
   const { main, team } = homeSections(model);
   const bots = main ? [main, ...team] : team;
@@ -72,6 +73,20 @@ export default function BotsScreen() {
   const needsYou = asks.length + waiting.length;
   const connected = status?.kind === "open";
   const open = (bot: WireBot) => router.push({ pathname: "/chat/[botId]", params: { botId: bot.id } });
+  const actions = (bot: WireBot) => {
+    const choices: Array<{ label: string; run(): void; destructive?: boolean }> = [{ label: "Open chat", run: () => open(bot) }];
+    if (bot.unread) choices.push({ label: "Mark as read", run: () => markRead(bot) });
+    if (botWorking(bot)) choices.push({ label: "Stop current task", destructive: true, run: () => void stop(bot).catch(() => {}) });
+    ActionSheetIOS.showActionSheetWithOptions(
+      {
+        title: bot.name,
+        options: [...choices.map((choice) => choice.label), "Cancel"],
+        cancelButtonIndex: choices.length,
+        destructiveButtonIndex: choices.findIndex((choice) => choice.destructive),
+      },
+      (index) => choices[index]?.run(),
+    );
+  };
 
   return (
     <View style={{ flex: 1, backgroundColor: theme.background }}>
@@ -104,7 +119,7 @@ export default function BotsScreen() {
         contentContainerStyle={{ paddingBottom: insets.bottom + 32 }}
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={async () => { setRefreshing(true); await refresh(); setRefreshing(false); }} />}
         ListEmptyComponent={connected ? <Text style={[styles.preview, styles.empty, { color: theme.muted }]}>No bots yet. Make one in FTbot on the computer.</Text> : undefined}
-        renderItem={({ item: bot }) => <BotRow bot={bot} model={model} main={bot === main} onPress={() => open(bot)} />}
+        renderItem={({ item: bot }) => <BotRow bot={bot} model={model} main={bot === main} onPress={() => open(bot)} onLongPress={() => actions(bot)} />}
       />
     </View>
   );
