@@ -25,6 +25,8 @@ export default function ChatScreen() {
   const [loadError, setLoadError] = useState<string | null>(null);
   const drafts = useRef<Record<string, string>>({});
   const draftKey = fresh ? "new" : threadId ?? "";
+  const shownKey = useRef(draftKey);
+  shownKey.current = draftKey;
   const [draft, setDraftText] = useState("");
   const setDraft = (text: string) => {
     drafts.current[draftKey] = text;
@@ -70,19 +72,25 @@ export default function ChatScreen() {
   const submit = async () => {
     const text = draft.trim();
     if (!bot || !text || sending) return;
+    const typed = draft;
+    const clearSent = (key: string) => {
+      if ((drafts.current[key] ?? "") !== typed) return;
+      drafts.current[key] = "";
+      if (shownKey.current === key) setDraftText("");
+    };
     setSending(true);
     try {
       if (fresh) {
         const created = await newChat(bot);
-        drafts.current[created] = text;
+        drafts.current[created] = drafts.current.new ?? typed;
         drafts.current.new = "";
         setFresh(false);
         await send(bot, text, created);
-        drafts.current[created] = "";
-        setDraftText("");
+        clearSent(created);
       } else {
+        const key = draftKey;
         await send(bot, text);
-        setDraft("");
+        clearSent(key);
       }
     } catch (error) {
       setLoadError(error instanceof Error ? error.message : String(error));
