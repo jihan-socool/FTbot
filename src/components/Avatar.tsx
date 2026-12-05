@@ -15,12 +15,14 @@ import { ACTIVE_STATES } from "./mascot-motion";
 import { MOTION_BEAT_MS } from "./mascot-beat";
 import { avatarCropRadius, botAvatarProfile, clampAvatarFocus, clampAvatarZoom, mascotBodyColorSchema, mascotFaceInk, mascotMaterialSchema, type BotAvatarCrop, type MascotFaceColor, type MascotMaterial } from "../../shared/bot-avatar";
 import { MASCOT_BODIES, botMascotBody } from "../../shared/mascot-bodies";
-import { isCarvedBody, type BotBodyId } from "../../shared/bot-body";
+import { isCarvedBody, shownBody, type BotBodyId } from "../../shared/bot-body";
+import { isPlanetBody } from "../../shared/planet-bodies";
 import { engineBody } from "../../shared/object-bodies";
 import { useFestivalDress, wornBody } from "@/lib/festival-dress";
 import { t } from "@/lib/i18n";
 import { CarvedAvatar, vivid } from "./CarvedAvatar";
 import { ObjectAvatar } from "./ObjectAvatar";
+import { PlanetAvatar } from "./PlanetAvatar";
 import { steelBodyImage } from "@/lib/steel-body";
 
 export const EYE_SCALE = 1.12;
@@ -116,6 +118,25 @@ export type MausAvatarProps = {
 
 function MausAvatarComponent(props: MausAvatarProps, ref: React.Ref<MausAvatarHandle>) {
   const { bodyId, color, size, state, motion, motionKey, gaze, trackPointer, animated, label, kind } = props;
+  if (isPlanetBody(bodyId)) {
+    return (
+      <PlanetAvatar
+        ref={ref}
+        body={bodyId}
+        tint={customFill(props.bodyColor)}
+        faceColor={props.faceColor}
+        size={size}
+        state={state}
+        motion={motion}
+        motionKey={motionKey}
+        gaze={gaze}
+        trackPointer={trackPointer}
+        animated={animated}
+        label={label}
+        kind={kind}
+      />
+    );
+  }
   if (isCarvedBody(bodyId)) {
     return (
       <CarvedAvatar
@@ -256,6 +277,7 @@ export type BotAvatarProps = Omit<MausAvatarProps, "color" | "gradient"> & {
     mascotFaceColor?: MascotFaceColor | null;
     mascotBodyColor?: string | null;
     mascotMaterial?: MascotMaterial | null;
+    defaultBot?: unknown;
   };
 };
 
@@ -290,7 +312,7 @@ export function BotAvatar({ bot, size = 44, label, readable = false, ...mascotPr
   if (outcome !== "flatImage") {
     return (
       <MausAvatar
-        bodyId={wornBody(bot.mascotBody, bot.color, festival)}
+        bodyId={shownBody(wornBody(bot.mascotBody, bot.color, festival), bot.color, Boolean(bot.defaultBot))}
         {...mascotProps}
         color={bot.color}
         faceColor={bot.mascotFaceColor}

@@ -43,7 +43,7 @@ function avatarOf(row: PlaceBotRow) {
   const face = (MASCOT_FACE_COLORS as readonly string[]).includes(row.mascotFaceColor ?? "") ? row.mascotFaceColor as MascotFaceColor : null;
   const tint = mascotBodyColorSchema.safeParse(row.mascotBodyColor).data ?? null;
   const material = mascotMaterialSchema.safeParse(row.mascotMaterial).data ?? null;
-  return { name: row.name, color, mascotBody: body, mascotFaceColor: face, mascotBodyColor: tint, mascotMaterial: material };
+  return { name: row.name, color, mascotBody: body, mascotFaceColor: face, mascotBodyColor: tint, mascotMaterial: material, defaultBot: row.main };
 }
 
 function OtherPlaceBotRow({ row, dim, iconOnly, simple }: { row: PlaceBotRow; dim: boolean; iconOnly: boolean; simple: boolean }) {
