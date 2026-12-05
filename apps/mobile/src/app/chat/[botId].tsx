@@ -148,15 +148,16 @@ export default function ChatScreen() {
             accessibilityLabel="Message"
             style={[type.body, styles.input, { color: theme.text }]}
           />
-          {working && !draft.trim() ? (
+          {working ? (
             <Pressable accessibilityRole="button" accessibilityLabel="Stop" disabled={!open} onPress={() => void stopTurn()} style={[styles.send, { backgroundColor: theme.text }]}>
               <SymbolView name="stop.fill" size={14} tintColor={theme.background} />
             </Pressable>
-          ) : (
+          ) : null}
+          {!working || draft.trim() ? (
             <Pressable accessibilityRole="button" accessibilityLabel="Send" disabled={!canSend} onPress={() => void submit()} style={[styles.send, { backgroundColor: canSend ? theme.accent : theme.surfaceRaised }]}>
               {sending ? <ActivityIndicator color={theme.accentText} /> : <SymbolView name="arrow.up" size={16} weight="bold" tintColor={canSend ? theme.accentText : theme.muted} />}
             </Pressable>
-          )}
+          ) : null}
         </View>
       </View>
     </KeyboardAvoidingView>
@@ -168,7 +169,7 @@ const styles = StyleSheet.create({
   empty: { textAlign: "center", padding: 32, transform: [{ scaleY: -1 }] },
   error: { paddingHorizontal: 16, paddingVertical: 6 },
   composer: { paddingHorizontal: 10, paddingTop: 6 },
-  field: { flexDirection: "row", alignItems: "flex-end", borderRadius: 22, borderWidth: StyleSheet.hairlineWidth, paddingLeft: 14, paddingRight: 5, paddingVertical: 5 },
+  field: { flexDirection: "row", alignItems: "flex-end", gap: 6, borderRadius: 22, borderWidth: StyleSheet.hairlineWidth, paddingLeft: 14, paddingRight: 5, paddingVertical: 5 },
   input: { flex: 1, minHeight: 34, maxHeight: 140, paddingTop: 6, paddingBottom: 6 },
   send: { width: 34, height: 34, borderRadius: 17, alignItems: "center", justifyContent: "center" },
 });
