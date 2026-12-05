@@ -19,7 +19,7 @@ import { argumentNames, outOfBounds } from "./agents-schema.ts";
 import { dropBlankArguments } from "./agents-blank-arguments.ts";
 import { callResearchTool, RESEARCH_TOOL_NAMES } from "./agents-research-tools.ts";
 import { callHelperTool, HELPER_TOOL_NAMES } from "./agents-helper-tools.ts";
-import { callTeamActivityTool, TEAM_ACTIVITY_TOOL } from "./agents-team-activity-tool.ts";
+import { callReportToMainBotTool, callTeamActivityTool, REPORT_TO_MAIN_BOT_TOOL, TEAM_ACTIVITY_TOOL } from "./agents-team-activity-tool.ts";
 import { callWhatChangedTool, WHAT_CHANGED_TOOL } from "./agents-what-changed-tool.ts";
 import { callUsageLimitsTool, USAGE_LIMITS_TOOL } from "./agents-usage-tool.ts";
 import { callThreadPostTool, THREAD_POST_TOOL } from "./agents-thread-post-tool.ts"; import { callListThreadsTool, closedThreadText, LIST_THREADS_TOOL } from "./agents-list-threads-tool.ts"; import { callRenameThreadTool, RENAME_THREAD_TOOL } from "./agents-thread-title-tool.ts"; import { callWorkflowTool, WORKFLOW_TOOL_NAMES } from "./agents-workflow-tool.ts";
@@ -432,6 +432,7 @@ export async function callTool(called: string, input: Json, context: ToolCallCon
   }
   if (name === LIST_THREADS_TOOL) return callListThreadsTool(args, context);
   if (name === TEAM_ACTIVITY_TOOL) return callTeamActivityTool(args, context);
+  if (name === REPORT_TO_MAIN_BOT_TOOL) return callReportToMainBotTool(args, context);
   if (name === "close_thread") {
     const threadId = String(args.thread_id ?? "").trim();
     if (!threadId) return { text: "close_thread needs the thread_id from list_threads or start_thread.", isError: true };

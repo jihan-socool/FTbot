@@ -108,6 +108,7 @@ const TEAM_ACTION_KEYS: Record<string, string> = {
   list_team_setup: "activity.tool.team.listTeamSetup",
   list_threads: "activity.tool.team.listThreads",
   team_activity: "activity.tool.team.teamActivity",
+  report_to_main_bot: "activity.tool.team.reportToMainBot",
   list_trigger_events: "activity.tool.team.listTriggerEvents",
   list_triggers: "activity.tool.team.listTriggers",
   manage_room: "activity.tool.team.manageRoom",

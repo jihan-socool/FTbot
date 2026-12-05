@@ -6,6 +6,7 @@ import { json, readBody } from "../harness/http.ts";
 import type { RequestAuth } from "../request-auth.ts";
 import type { BotRecord } from "../store.ts";
 import type { LibraryTeamRoles } from "../team-library.ts";
+import type { TeamReport } from "../team-reports.ts";
 import { createInternalChiefTeamRoutes, type TeamActivitySources } from "./internal-chief-team.ts";
 import { dispatchRoutes } from "./table.ts";
 
@@ -22,7 +23,7 @@ const bot = (id: string, extra: Partial<BotRecord> = {}): BotRecord => ({
 const TEAMS: LibraryTeamRoles[] = [{ name: "Inbox Follow-up", summary: "Recover quiet sales threads.", roles: [{ name: "Scout", title: "Researcher" }] }];
 
 async function serve(caller: BotRecord, library: () => Promise<LibraryTeamRoles[]>, team: { teams?: string[]; bots?: BotRecord[]; activity?: TeamActivitySources } = {}) {
-  const state = { caller: caller as BotRecord | null, active: true };
+  const state = { caller: caller as BotRecord | null, active: true, body: undefined as unknown, reports: [] as TeamReport[] };
   const routes = [createInternalChiefTeamRoutes({
     bot: () => state.caller,
     requireActive: () => { if (!state.active) throw Object.assign(new Error("the internal turn capability has expired"), { status: 401 }); },
@@ -32,6 +33,7 @@ async function serve(caller: BotRecord, library: () => Promise<LibraryTeamRoles[
       models: { default: "sonnet", options: [] }, capabilities: { effortLevels: ["low", "high"] } }],
     library,
     ...(team.activity ? { activity: team.activity } : {}),
+    reports: { threadId: () => `${state.caller?.id}-work`, readBody: async () => state.body, append: (report) => state.reports.push(report), now: () => 5 },
   })];
   const server = createServer(async (req, res) => {
     const url = new URL(req.url ?? "/", "http://localhost");
@@ -49,7 +51,12 @@ async function serve(caller: BotRecord, library: () => Promise<LibraryTeamRoles[
     const response = await fetch(`${base}${path}`);
     return { status: response.status, body: await response.json() as Record<string, unknown> };
   };
-  return { state, get };
+  const post = async (path: string, body: unknown) => {
+    state.body = body;
+    const response = await fetch(`${base}${path}`, { method: "POST" });
+    return { status: response.status, body: await response.json() as Record<string, unknown> };
+  };
+  return { state, get, post };
 }
 
 describe("what a Chief of Staff reads about its team", () => {
@@ -129,6 +136,10 @@ describe("what a Chief of Staff reads about its team", () => {
         { botId: "main", routineName: "Brief", status: "failed", scheduledFor: now - hour } as never,
         { botId: "scout", routineName: "Private", status: "failed", scheduledFor: now - hour, threadId: "scout-secret", error: "secret" } as never,
       ],
+      reports: () => [
+        { at: now - hour, botId: "scout", threadId: "scout-work", summary: "Three buyers asked for EU shipping", details: "See #Comments", urgent: false },
+        { at: now - hour, botId: "scout", threadId: "scout-secret", summary: "private", urgent: true },
+      ],
       decisions: () => [
         { at: new Date(now - hour).toISOString(), threadId: "scout-work", botId: "scout", tool: "send_dm", summary: "Message a buyer", decision: "user-denied", source: "user" } as never,
         { at: new Date(now - hour).toISOString(), threadId: "scout-secret", botId: "scout", tool: "send_dm", summary: "Private", decision: "user-denied", source: "user" } as never,
@@ -145,11 +156,34 @@ describe("what a Chief of Staff reads about its team", () => {
       failedRuns: [{ routine: "Read comments", at: now - hour, status: "failed", error: "TikTok did not load" }, { routine: "Read comments", at: now - 4 * hour, status: "missed", error: "" }],
       decisions: { "user-denied": 1 },
       denied: [{ at: now - hour, tool: "send_dm", summary: "Message a buyer" }],
+      reports: [{ at: now - hour, urgent: false, summary: "Three buyers asked for EU shipping", details: "See #Comments" }], moreReports: 0,
     }]);
     expect((await get("/api/internal/team-activity?hours=0")).status).toBe(400);
     expect((await get("/api/internal/team-activity?bot=nobody")).status).toBe(404);
     const helper = await serve(scout, async () => TEAMS, { bots: [main, scout], activity });
     expect((await helper.get("/api/internal/team-activity")).status).toBe(403);
+  });
+
+  it("files a teammate's report for the main bot, and refuses the main bot itself, a bad report or no main bot", async () => {
+    const main = bot("main", { defaultBot: {} });
+    const scout = bot("scout", { name: "Scout" });
+    const team = { bots: [main, scout], activity: { tasks: () => [], messages: () => [], shown: () => true, runs: () => [], decisions: () => [], reports: () => [] } };
+    const { state, post } = await serve(scout, async () => TEAMS, team);
+    expect(await post("/api/internal/team-reports", { summary: " TikTok logged out ", urgent: true })).toEqual({ status: 201, body: { main: { id: "main", name: "main" }, urgent: true } });
+    expect(state.reports).toEqual([{ at: 5, botId: "scout", threadId: "scout-work", summary: "TikTok logged out", urgent: true }]);
+    expect((await post("/api/internal/team-reports", { summary: "" })).status).toBe(400);
+    expect((await post("/api/internal/team-reports", { summary: "x", urgent: "yes" })).status).toBe(400);
+    expect((await post("/api/internal/team-reports", { summary: "x".repeat(301) })).status).toBe(400);
+    const self = await serve(main, async () => TEAMS, team);
+    expect((await self.post("/api/internal/team-reports", { summary: "x" })).status).toBe(400);
+    const alone = await serve(scout, async () => TEAMS, { ...team, bots: [scout] });
+    expect((await alone.post("/api/internal/team-reports", { summary: "x" })).status).toBe(409);
+    const outside = await serve(bot("away", { section: "Private" }), async () => TEAMS, { ...team, bots: [main, bot("away", { section: "Private" })] });
+    expect((await outside.post("/api/internal/team-reports", { summary: "x" })).status).toBe(409);
+    const otherMain = bot("their-main", { defaultBot: {}, chiefOfStaff: true, section: "Private" });
+    const picked = await serve(scout, async () => TEAMS, { ...team, bots: [otherMain, main, scout] });
+    expect((await picked.post("/api/internal/team-reports", { summary: "x" })).body.main).toEqual({ id: "main", name: "main" });
+    expect(state.reports).toHaveLength(1);
   });
 
   it("leaves every other route to the next handler", async () => {
