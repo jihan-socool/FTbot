@@ -47,6 +47,7 @@ function PairingGate() {
 function LockGate({ children }: { children: ReactNode }) {
   const theme = useTheme();
   const [locked, setLocked] = useState<boolean | null>(null);
+  const [shielded, setShielded] = useState(false);
   const background = useRef(false);
   const enabled = useRef(false);
   const authenticating = useRef(false);
@@ -68,10 +69,12 @@ function LockGate({ children }: { children: ReactNode }) {
       if (on) void unlock();
     }, () => setLocked(false));
     const sub = AppState.addEventListener("change", (state) => {
-      if (state !== "active" && !authenticating.current) {
+      if (state === "inactive" && !authenticating.current && enabled.current) setShielded(true);
+      if (state === "background") {
         background.current = true;
         if (enabled.current) setLocked(true);
       }
+      if (state === "active") setShielded(false);
       if (state === "active" && background.current) {
         background.current = false;
         void loadLockEnabled().then((on) => {
@@ -88,7 +91,7 @@ function LockGate({ children }: { children: ReactNode }) {
   return (
     <View style={{ flex: 1 }}>
       {children}
-      {locked !== false ? (
+      {locked !== false || shielded ? (
         <View style={{ position: "absolute", inset: 0, backgroundColor: theme.background, alignItems: "center", justifyContent: "center", gap: 16 }}>
           {locked ? (
             <>
