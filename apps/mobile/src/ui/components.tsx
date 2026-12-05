@@ -143,11 +143,21 @@ function markdownStyles(theme: Theme, mine: boolean) {
   };
 }
 
-const BUTTON_LINE = /^\[[^\]]+\](?:[ ·]+\[[^\]]+\])*$/;
+type WidgetTree = Parameters<typeof widgetToText>[0];
 
-/** A widget's text without the lines that only list its buttons: the buttons are drawn under it. */
-export const widgetBody = (root: Parameters<typeof widgetToText>[0]): string =>
-  widgetToText(root).split("\n").filter((line) => !BUTTON_LINE.test(line.trim())).join("\n");
+const withoutButtons = <T extends { children?: unknown }>(node: T): T =>
+  Array.isArray(node.children)
+    ? {
+        ...node,
+        children: node.children
+          .filter((child: { type?: unknown }) => child?.type !== "Button")
+          .map((child: { children?: unknown }) => withoutButtons(child)),
+      }
+    : node;
+
+/** A widget's text without its buttons: the buttons are drawn under it. */
+export const widgetBody = (root: WidgetTree): string =>
+  widgetToText(withoutButtons(root)).replace(/\n{3,}/g, "\n\n").trim();
 
 /** A bot's widget: its readable text and its buttons. Buttons that need fields filled in are answered on the computer. */
 function WidgetView({ message, onPress }: { message: WireMessage; onPress?(ref: string): Promise<void> }) {
