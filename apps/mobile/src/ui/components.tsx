@@ -157,7 +157,7 @@ export function MessageBubble({ message, onAnswer }: { message: WireMessage; onA
       <View style={styles.work}>
         <SymbolView name="hammer" size={12} tintColor={theme.muted} />
         <Text numberOfLines={2} style={[type.footnote, { color: theme.muted, flex: 1 }]}>
-          {files ? `${work} · ${files === 1 ? "1 attachment" : `${files} attachments`}` : work}
+          {files ? `${files === 1 ? "1 attachment" : `${files} attachments`} · ${work}` : work}
         </Text>
       </View>
     );
