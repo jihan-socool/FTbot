@@ -8,7 +8,7 @@ import { describe, expect, it } from "vitest";
 import { MAUS_STATES } from "@/lib/mascot";
 import { PLANET_BODIES, PLANET_BODY_IDS } from "../../shared/planet-bodies";
 import { BotAvatar, MausAvatar } from "./Avatar";
-import { THINKING_POSES, planetMood, planetParts, restingPose, type PlanetFrame } from "./planet-face";
+import { THINKING_POSES, planetMood, planetParts, planetTint, restingPose, type PlanetFrame } from "./planet-face";
 
 const frame = (overrides: Partial<PlanetFrame> = {}): PlanetFrame => ({
   pose: restingPose(PLANET_BODIES["planet-earth"], "idle"),
@@ -95,6 +95,14 @@ describe("a planet the caller animates", () => {
 });
 
 describe("a planet in a custom colour", () => {
+  it("tells black, grey and white apart by brightness", () => {
+    const earth = PLANET_BODIES["planet-earth"];
+    const [black, grey, white] = ["#000000", "#808080", "#ffffff"].map((hex) => planetTint(earth, hex).brightness);
+    expect(black).toBeLessThan(grey!);
+    expect(grey).toBeLessThan(white!);
+    expect(planetTint(earth, "#808080").saturate).toBe(0);
+  });
+
   it("turns its surface to the bot's colour and leaves the face alone", () => {
     const html = renderToStaticMarkup(createElement(BotAvatar, { bot: { name: "Rose", color: "green", mascotBody: "cursor", mascotBodyColor: "#d94b52" }, animated: false }));
     expect(html).toContain('data-planet-body="planet-earth"');

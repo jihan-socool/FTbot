@@ -227,6 +227,11 @@ function PlanetAvatarComponent(
             <filter id={`planet-tint-${uid}`} colorInterpolationFilters="sRGB">
               <feColorMatrix type="hueRotate" values={String(shift.hue)} />
               <feColorMatrix type="saturate" values={String(shift.saturate)} />
+              <feComponentTransfer>
+                <feFuncR type="linear" slope={shift.brightness} />
+                <feFuncG type="linear" slope={shift.brightness} />
+                <feFuncB type="linear" slope={shift.brightness} />
+              </feComponentTransfer>
             </filter>
           )}
         </defs>

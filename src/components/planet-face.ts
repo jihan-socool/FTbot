@@ -337,18 +337,23 @@ export function easePose(current: PlanetPose, target: PlanetPose, k: number): nu
   return gap;
 }
 
-function hueAndSaturation(hex: string): { hue: number; saturation: number } {
+function hueAndSaturation(hex: string): { hue: number; saturation: number; lightness: number } {
   const n = Number.parseInt(hex.slice(1), 16);
   const r = ((n >> 16) & 255) / 255, g = ((n >> 8) & 255) / 255, b = (n & 255) / 255;
   const max = Math.max(r, g, b), min = Math.min(r, g, b), d = max - min, l = (max + min) / 2;
-  if (!d) return { hue: 0, saturation: 0 };
+  if (!d) return { hue: 0, saturation: 0, lightness: l };
   const hue = (max === r ? (g - b) / d + (g < b ? 6 : 0) : max === g ? (b - r) / d + 2 : (r - g) / d + 4) * 60;
-  return { hue, saturation: d / (1 - Math.abs(2 * l - 1)) };
+  return { hue, saturation: d / (1 - Math.abs(2 * l - 1)), lightness: l };
 }
 
-/** The hue turn (degrees) and saturation factor that bring a planet's own colour to a bot's custom `#rrggbb`. */
-export function planetTint(body: PlanetBody, tint: string): { hue: number; saturate: number } {
+/** The hue turn (degrees), saturation factor and brightness factor that bring a planet's own colour to a bot's custom `#rrggbb`. */
+export function planetTint(body: PlanetBody, tint: string): { hue: number; saturate: number; brightness: number } {
   const from = hueAndSaturation(body.base);
   const to = hueAndSaturation(tint);
-  return { hue: Math.round(to.hue - from.hue), saturate: Math.round(Math.min(2, to.saturation / Math.max(0.01, from.saturation)) * 100) / 100 };
+  const round = (n: number) => Math.round(n * 100) / 100;
+  return {
+    hue: Math.round(to.hue - from.hue),
+    saturate: round(Math.min(2, to.saturation / Math.max(0.01, from.saturation))),
+    brightness: round(Math.max(0.2, Math.min(2, to.lightness / Math.max(0.01, from.lightness)))),
+  };
 }
