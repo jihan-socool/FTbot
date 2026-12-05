@@ -1,13 +1,14 @@
 // Everything waiting on the person in one place: approvals and questions from every bot, answered right here, and
 // bots that say they need you, a tap away from their chat.
 import { useRouter } from "expo-router";
+import { SymbolView } from "expo-symbols";
 import { useState } from "react";
 import { FlatList, Pressable, RefreshControl, StyleSheet, Text, View } from "react-native";
 
 import { openAsks, type Ask, type WireBot } from "../lib/model.ts";
 import { useFtbot } from "../state/ftbot.tsx";
 import { BotAvatar, CardView, ConnectionBanner } from "../ui/components.tsx";
-import { type, useTheme } from "../ui/theme.ts";
+import { useTheme } from "../ui/theme.ts";
 
 const ago = (at: number | undefined) => {
   if (!at) return "";
@@ -35,14 +36,21 @@ export default function InboxScreen() {
       <FlatList
         data={rows}
         keyExtractor={(row) => (row.kind === "ask" ? `ask:${row.ask.message.id}` : `bot:${row.bot.id}`)}
-        contentContainerStyle={{ padding: 12, gap: 14 }}
+        contentContainerStyle={{ paddingHorizontal: 16, paddingTop: 8, paddingBottom: 40, gap: 18 }}
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={async () => { setRefreshing(true); await refresh(); setRefreshing(false); }} />}
-        ListEmptyComponent={<Text style={[type.body, styles.empty, { color: theme.muted }]}>Nothing is waiting on you.</Text>}
+        ListEmptyComponent={
+          <View style={styles.emptyBox}>
+            <SymbolView name="checkmark.circle" size={40} tintColor={theme.faint} />
+            <Text style={[styles.emptyTitle, { color: theme.text }]}>All caught up</Text>
+            <Text style={[styles.secondary, { color: theme.muted, textAlign: "center" }]}>Approvals and questions from your bots show up here.</Text>
+          </View>
+        }
         renderItem={({ item: row }) => row.kind === "ask" ? (
           <View style={{ gap: 6 }}>
-            <Pressable onPress={() => openChat(row.ask.bot)} style={styles.from} accessibilityRole="link">
-              <BotAvatar bot={row.ask.bot} size={20} />
-              <Text style={[type.footnote, { color: theme.muted }]}>{row.ask.bot.name} · {ago(row.ask.message.at)}</Text>
+            <Pressable onPress={() => openChat(row.ask.bot)} style={({ pressed }) => [styles.from, pressed && { opacity: 0.55 }]} accessibilityRole="link">
+              <BotAvatar bot={row.ask.bot} size={28} />
+              <Text style={[styles.name, { color: theme.text }]} numberOfLines={1}>{row.ask.bot.name}</Text>
+              <Text style={[styles.time, { color: theme.faint }]}>{ago(row.ask.message.at)}</Text>
             </Pressable>
             <CardView
               card={row.ask.message.card}
@@ -53,13 +61,14 @@ export default function InboxScreen() {
           <Pressable
             onPress={() => openChat(row.bot)}
             accessibilityRole="button"
-            style={[styles.note, { backgroundColor: theme.surface, borderColor: theme.needs }]}
+            style={({ pressed }) => [styles.note, pressed && { opacity: 0.55 }]}
           >
-            <BotAvatar bot={row.bot} size={32} />
-            <View style={{ flex: 1 }}>
-              <Text style={[type.headline, { color: theme.text }]}>{row.bot.name} needs you</Text>
-              <Text style={[type.footnote, { color: theme.muted }]}>Open the chat to see what it is waiting for.</Text>
+            <BotAvatar bot={row.bot} size={48} />
+            <View style={{ flex: 1, gap: 2 }}>
+              <Text style={[styles.name, { color: theme.text }]} numberOfLines={1}>{row.bot.name}</Text>
+              <Text style={[styles.secondary, { color: theme.needs, fontWeight: "600" }]}>Needs you · open the chat</Text>
             </View>
+            <SymbolView name="chevron.right" size={13} tintColor={theme.faint} />
           </Pressable>
         )}
       />
@@ -68,8 +77,11 @@ export default function InboxScreen() {
 }
 
 const styles = StyleSheet.create({
-  header: { paddingHorizontal: 16, paddingTop: 8, paddingBottom: 8 },
-  empty: { textAlign: "center", padding: 32 },
-  from: { flexDirection: "row", alignItems: "center", gap: 6 },
-  note: { flexDirection: "row", alignItems: "center", gap: 12, borderWidth: 1.5, borderRadius: 14, padding: 14 },
+  emptyBox: { alignItems: "center", gap: 8, paddingHorizontal: 32, paddingTop: 96 },
+  emptyTitle: { fontSize: 19, lineHeight: 23, fontWeight: "600" },
+  from: { flexDirection: "row", alignItems: "center", gap: 8 },
+  name: { fontSize: 16, lineHeight: 21, fontWeight: "500", flexShrink: 1 },
+  time: { fontSize: 14, lineHeight: 18 },
+  secondary: { fontSize: 15, lineHeight: 19 },
+  note: { flexDirection: "row", alignItems: "center", gap: 12, paddingVertical: 4 },
 });

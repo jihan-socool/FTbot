@@ -118,7 +118,7 @@ export default function PairScreen() {
 
       {pairing ? (
         <Pressable onPress={() => router.back()} style={styles.button} accessibilityRole="button">
-          <Text style={[type.body, { color: theme.accent }]}>Keep the current pairing</Text>
+          <Text style={[type.body, { color: theme.working }]}>Keep the current pairing</Text>
         </Pressable>
       ) : null}
     </ScrollView>
@@ -126,9 +126,9 @@ export default function PairScreen() {
 }
 
 const styles = StyleSheet.create({
-  camera: { aspectRatio: 1, borderRadius: 20, overflow: "hidden" },
+  camera: { aspectRatio: 1, borderRadius: 24, overflow: "hidden" },
   cameraOff: { flex: 1, alignItems: "center", justifyContent: "center", gap: 14, padding: 24 },
   busy: { backgroundColor: "rgba(0,0,0,0.55)", alignItems: "center", justifyContent: "center", gap: 10 },
-  field: { borderWidth: 1, borderRadius: 12, minHeight: 44, paddingHorizontal: 12, paddingVertical: 10 },
-  button: { minHeight: 44, borderRadius: 12, alignItems: "center", justifyContent: "center", paddingHorizontal: 18 },
+  field: { borderWidth: StyleSheet.hairlineWidth, borderRadius: 22, minHeight: 44, paddingHorizontal: 16, paddingVertical: 10 },
+  button: { minHeight: 48, borderRadius: 24, alignItems: "center", justifyContent: "center", paddingHorizontal: 20 },
 });

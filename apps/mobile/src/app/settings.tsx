@@ -64,7 +64,7 @@ export default function SettingsScreen() {
 
       <Section title="Pairing">
         <Pressable style={styles.row} onPress={() => router.push("/pair")} accessibilityRole="button">
-          <Text style={[type.body, { color: theme.accent }]}>Pair with another computer</Text>
+          <Text style={[type.body, { color: theme.working }]}>Pair with another computer</Text>
         </Pressable>
         <Pressable style={[styles.row, { borderBottomWidth: 0 }]} onPress={confirmUnpair} accessibilityRole="button">
           <Text style={[type.body, { color: theme.danger }]}>Unpair this iPhone</Text>
@@ -78,9 +78,9 @@ function Section({ title, footer, children }: { title: string; footer?: string; 
   const theme = useTheme();
   return (
     <View style={{ gap: 6 }}>
-      <Text style={[type.footnote, styles.sectionTitle, { color: theme.muted }]}>{title.toUpperCase()}</Text>
+      <Text style={[styles.sectionTitle, styles.secondary, { color: theme.muted }]}>{title}</Text>
       <View style={[styles.group, { backgroundColor: theme.surface }]}>{children}</View>
-      {footer ? <Text style={[type.footnote, styles.sectionTitle, { color: theme.muted }]}>{footer}</Text> : null}
+      {footer ? <Text style={[type.footnote, styles.sectionTitle, { color: theme.faint }]}>{footer}</Text> : null}
     </View>
   );
 }
@@ -97,6 +97,7 @@ function Row({ label, value, last }: { label: string; value?: string; last?: boo
 
 const styles = StyleSheet.create({
   sectionTitle: { paddingHorizontal: 32 },
-  group: { marginHorizontal: 16, borderRadius: 12, overflow: "hidden" },
+  secondary: { fontSize: 15, lineHeight: 19 },
+  group: { marginHorizontal: 16, borderRadius: 14, overflow: "hidden" },
   row: { minHeight: 44, paddingHorizontal: 16, paddingVertical: 11, flexDirection: "row", alignItems: "center", gap: 12 },
 });

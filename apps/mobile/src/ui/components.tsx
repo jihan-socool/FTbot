@@ -91,10 +91,11 @@ export function CardView({ card, onAnswer }: { card: OptionCardData; onAnswer(an
   };
   const settled = card.answered ? `Answered: ${card.answeredText ?? card.answered}` : card.expired ? "Expired" : card.stopped ? "Stopped" : card.dismissed ? "Dismissed" : null;
   return (
-    <View style={[styles.card, { backgroundColor: theme.surface, borderColor: open ? theme.needs : theme.border }]}>
-      <Text style={[type.caption, { color: open ? theme.needs : theme.muted, fontWeight: "700", textTransform: "uppercase" }]}>
-        {approval ? "Approval" : "Question"}
-      </Text>
+    <View style={[styles.card, { backgroundColor: theme.surface }]}>
+      <View style={styles.cardLabel}>
+        <SymbolView name={approval ? "checkmark.shield" : "questionmark.bubble"} size={13} tintColor={open ? theme.needs : theme.faint} />
+        <Text style={[type.footnote, { color: open ? theme.needs : theme.faint, fontWeight: "600" }]}>{approval ? "Approval" : "Question"}</Text>
+      </View>
       <Text style={[type.headline, { color: theme.text }]}>{card.title}</Text>
       {card.subtitle ? <Text style={[type.subhead, { color: theme.muted }]}>{card.subtitle}</Text> : null}
       {settled ? <Text style={[type.footnote, { color: theme.muted }]}>{settled}</Text> : null}
@@ -204,8 +205,9 @@ export function WorkingRow({ bot }: { bot: AvatarBot }) {
 const styles = StyleSheet.create({
   banner: { flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: 14, paddingVertical: 10, borderBottomWidth: StyleSheet.hairlineWidth },
   pill: { borderWidth: 1, borderRadius: 999, paddingHorizontal: 8, paddingVertical: 2 },
-  card: { borderWidth: 1.5, borderRadius: 14, padding: 14, gap: 6 },
-  option: { minHeight: 44, borderRadius: 12, alignItems: "center", justifyContent: "center", flexDirection: "row", gap: 8, paddingHorizontal: 14 },
+  card: { borderRadius: 18, paddingHorizontal: 16, paddingVertical: 14, gap: 6 },
+  cardLabel: { flexDirection: "row", alignItems: "center", gap: 5 },
+  option: { minHeight: 44, borderRadius: 22, alignItems: "center", justifyContent: "center", flexDirection: "row", gap: 8, paddingHorizontal: 16 },
   row: { paddingHorizontal: 12, paddingVertical: 3, flexDirection: "row" },
   mine: { justifyContent: "flex-end" },
   theirs: { justifyContent: "flex-start" },
