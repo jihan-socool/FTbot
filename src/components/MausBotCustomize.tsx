@@ -68,12 +68,12 @@ export function MausBotCustomize({ preview, name, nameRef, image, onName, onPatc
             <button
               key={id}
               type="button"
-              aria-pressed={!picture && shownBody(preview.mascotBody, preview.color) === id}
+              aria-pressed={!picture && shownBody(preview.mascotBody, preview.color, Boolean(preview.defaultBot)) === id}
               aria-label={bodyName(id)}
               title={bodyName(id)}
               data-mausbot-welcome-body={id}
-              onClick={() => shape({ mascotBody: pickedBody(id, preview.color) })}
-              className={cn("flex h-11 items-center justify-center rounded-xl", !picture && shownBody(preview.mascotBody, preview.color) === id ? "bg-ink/[0.08] ring-[1.5px] ring-inset ring-ink/25" : "hover:bg-ink/[0.05]")}
+              onClick={() => shape({ mascotBody: pickedBody(id, preview.color, Boolean(preview.defaultBot)) })}
+              className={cn("flex h-11 items-center justify-center rounded-xl", !picture && shownBody(preview.mascotBody, preview.color, Boolean(preview.defaultBot)) === id ? "bg-ink/[0.08] ring-[1.5px] ring-inset ring-ink/25" : "hover:bg-ink/[0.05]")}
             >
               <MausAvatar color={preview.color} bodyId={id} size={30} animated={false} trackPointer={false} />
             </button>

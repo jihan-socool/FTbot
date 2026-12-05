@@ -69,10 +69,11 @@ export function AvatarEditorCard({ bot, activeState, onPatch, onClose }: {
     tabsRef.current?.querySelector<HTMLElement>('[aria-selected="true"]')?.focus();
   }, []);
   const pickMascot = (patch: AvatarPatch) => onPatch(crop === "mascot" ? patch : { ...patch, avatarCrop: "mascot" });
-  const body = shownBody(bot.mascotBody, bot.color);
+  const main = Boolean(bot.defaultBot);
+  const body = shownBody(bot.mascotBody, bot.color, main);
   const state = useStoreSelector((s) => ({ config: s.config }), sameFields), bots = useBotsApartFromTurns(), dispatch = useStoreDispatch();
   const team = useTeamPeople();
-  const othersToMatch = bots.filter((other) => other.id !== bot.id && shownBody(other.mascotBody, other.color) !== body
+  const othersToMatch = bots.filter((other) => other.id !== bot.id && shownBody(other.mascotBody, other.color, Boolean(other.defaultBot)) !== body
     && (team ? mayRename(other, team) : !state.config?.team));
   const festival = useFestivalDress();
   const costume = wornBody(bot.mascotBody, bot.color, festival);
@@ -86,7 +87,7 @@ export function AvatarEditorCard({ bot, activeState, onPatch, onClose }: {
       aria-pressed={!showsImage && body === id}
       aria-label={t("mascot.useBody", { name })}
       title={name}
-      onClick={() => pickMascot({ mascotBody: pickedBody(id, bot.color) })}
+      onClick={() => pickMascot({ mascotBody: pickedBody(id, bot.color, main) })}
       className={cn(
         "flex h-[58px] items-center justify-center rounded-xl disabled:opacity-50",
         !showsImage && body === id ? "bg-ink/[0.08] ring-[1.5px] ring-inset ring-ink/25" : "hover:bg-ink/[0.05]",
@@ -151,7 +152,7 @@ export function AvatarEditorCard({ bot, activeState, onPatch, onClose }: {
                 data-avatar-body-everywhere
                 disabled={busy}
                 onClick={() => {
-                  for (const other of othersToMatch) dispatch({ type: "updateBot", botId: other.id, patch: { mascotBody: pickedBody(body, other.color) } });
+                  for (const other of othersToMatch) dispatch({ type: "updateBot", botId: other.id, patch: { mascotBody: pickedBody(body, other.color, Boolean(other.defaultBot)) } });
                 }}
                 className="mx-auto mt-2 flex rounded-full px-2.5 py-1 text-[12px] text-ink-secondary hover:bg-ink/[0.04] hover:text-ink disabled:opacity-50"
               >

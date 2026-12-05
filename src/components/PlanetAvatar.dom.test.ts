@@ -64,6 +64,11 @@ describe("a planet body", () => {
     expect(html).toContain('data-planet-body="planet-jupiter"');
   });
 
+  it("dresses the main bot in Earth whatever its colour", () => {
+    const html = renderToStaticMarkup(createElement(BotAvatar, { bot: { name: "Main", color: "red", mascotBody: "cursor", defaultBot: { person: "" } }, animated: false }));
+    expect(html).toContain('data-planet-body="planet-earth"');
+  });
+
   it("keeps a bot's own chosen body", () => {
     const html = renderToStaticMarkup(createElement(BotAvatar, { bot: { name: "Pump", color: "orange", mascotBody: "pumpkin" }, animated: false }));
     expect(html).toContain('data-carved-body="pumpkin"');

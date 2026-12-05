@@ -28,6 +28,8 @@ describe("bot bodies", () => {
     expect(shownBody("cursor", "red")).toBe("planet-mars");
     expect(shownBody("cursor", "chrome")).toBe("planet-moon");
     expect(shownBody("hexagon", "red")).toBe("hexagon");
+    expect(shownBody("cursor", "red", true)).toBe("planet-earth");
+    expect(shownBody("planet-mars", "red", true)).toBe("planet-mars");
     expect(shownBody("planet-neptune", "red")).toBe("planet-neptune");
     for (const color of MAUS_COLOR_NAMES) expect(isPlanetBody(planetForColor(color))).toBe(true);
   });
@@ -36,6 +38,8 @@ describe("bot bodies", () => {
     expect(pickedBody("planet-earth", "green")).toBe("cursor");
     expect(pickedBody("planet-earth", "red")).toBe("planet-earth");
     expect(pickedBody("hexagon", "green")).toBe("hexagon");
+    expect(pickedBody("planet-earth", "red", true)).toBe("cursor");
+    expect(pickedBody("planet-mars", "red", true)).toBe("planet-mars");
   });
 
   it("offers the planets first in the pickers, and never the cursor they stand in for", () => {

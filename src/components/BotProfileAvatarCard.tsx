@@ -139,7 +139,7 @@ export function BotProfileAvatarCard({
                   title={expressionName(expression)}
                   aria-label={t("mascot.useExpression", { expression: expressionName(expression) })}
                 >
-                  <MausAvatar color={bot.color} faceColor={bot.mascotFaceColor} material={bot.mascotMaterial} bodyColor={bot.mascotBodyColor} bodyId={shownBody(bot.mascotBody, bot.color)} state={expression} size={42} animated={false} />
+                  <MausAvatar color={bot.color} faceColor={bot.mascotFaceColor} material={bot.mascotMaterial} bodyColor={bot.mascotBodyColor} bodyId={shownBody(bot.mascotBody, bot.color, Boolean(bot.defaultBot))} state={expression} size={42} animated={false} />
                 </button>
               ))}
             </div>
@@ -221,14 +221,14 @@ function BodyButton({ id, name, bot, busy, onPatch }: {
   busy: boolean;
   onPatch: (patch: AvatarPatch) => void;
 }) {
-  const selected = shownBody(bot.mascotBody, bot.color) === id;
+  const selected = shownBody(bot.mascotBody, bot.color, Boolean(bot.defaultBot)) === id;
   return (
     <button
       type="button"
       disabled={busy}
       aria-pressed={selected}
       aria-label={t("mascot.useBody", { name })}
-      onClick={() => onPatch({ mascotBody: pickedBody(id, bot.color) })}
+      onClick={() => onPatch({ mascotBody: pickedBody(id, bot.color, Boolean(bot.defaultBot)) })}
       className={cn(
         "flex items-center justify-center rounded-lg py-1.5 disabled:opacity-50",
         selected ? "bg-control text-ink" : "text-ink-secondary hover:bg-control/60",

@@ -277,6 +277,8 @@ export type BotAvatarProps = Omit<MausAvatarProps, "color" | "gradient"> & {
     mascotFaceColor?: MascotFaceColor | null;
     mascotBodyColor?: string | null;
     mascotMaterial?: MascotMaterial | null;
+    /** Set on the person's default bot, the main bot, which wears Earth by default. */
+    defaultBot?: unknown;
   };
 };
 
@@ -311,7 +313,7 @@ export function BotAvatar({ bot, size = 44, label, readable = false, ...mascotPr
   if (outcome !== "flatImage") {
     return (
       <MausAvatar
-        bodyId={shownBody(wornBody(bot.mascotBody, bot.color, festival), bot.color)}
+        bodyId={shownBody(wornBody(bot.mascotBody, bot.color, festival), bot.color, Boolean(bot.defaultBot))}
         {...mascotProps}
         color={bot.color}
         faceColor={bot.mascotFaceColor}

@@ -25,14 +25,19 @@ export function botBodyId(value: unknown): BotBodyId {
   return botBodySchema.safeParse(value).data ?? DEFAULT_MASCOT_BODY;
 }
 
-/** The body a bot is drawn in: its colour's planet while it keeps the default cursor. */
-export function shownBody(body: BotBodyId | null | undefined, color: MausColor): BotBodyId {
-  return !body || body === DEFAULT_MASCOT_BODY ? planetForColor(color) : body;
+/** The planet a bot on the default cursor wears: Earth for the main bot (the person's default bot), else its colour's. */
+export function defaultPlanet(color: MausColor, main = false): BotBodyId {
+  return main ? "planet-earth" : planetForColor(color);
 }
 
-/** What to store when a picker chooses `body`: the default again for the planet its colour already gives it, so it keeps following the colour. */
-export function pickedBody(body: BotBodyId, color: MausColor): BotBodyId {
-  return body === planetForColor(color) ? DEFAULT_MASCOT_BODY : body;
+/** The body a bot is drawn in: its default planet while it keeps the default cursor. */
+export function shownBody(body: BotBodyId | null | undefined, color: MausColor, main = false): BotBodyId {
+  return !body || body === DEFAULT_MASCOT_BODY ? defaultPlanet(color, main) : body;
+}
+
+/** What to store when a picker chooses `body`: the default again for the planet the bot already gets by default. */
+export function pickedBody(body: BotBodyId, color: MausColor, main = false): BotBodyId {
+  return body === defaultPlanet(color, main) ? DEFAULT_MASCOT_BODY : body;
 }
 
 export function isCarvedBody(value: unknown): value is CarvedBodyId {
