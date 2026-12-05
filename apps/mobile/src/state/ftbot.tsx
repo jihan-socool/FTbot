@@ -30,6 +30,8 @@ interface FtbotContext {
   answer(botId: string, threadId: string, messageId: string, card: OptionCardData, answer: string): Promise<void>;
   markRead(bot: WireBot): void;
   markAllRead(bot: WireBot): void;
+  /** Presses a button of a bot's widget, as the desktop sends it: the server turns it into the person's answer. */
+  press(bot: WireBot, threadId: string, message: WireMessage, ref: string): Promise<void>;
 }
 
 const Context = createContext<FtbotContext | null>(null);
@@ -214,6 +216,13 @@ export function FtbotProvider({ children }: { children: ReactNode }) {
     markRead(bot) {
       if (!bot.unread) return;
       clientRef.current?.api("POST", `/api/bots/${encodeURIComponent(bot.id)}/read`, { threadId: bot.threadId }).catch(() => {});
+    },
+    async press(bot, threadId, message, ref) {
+      const sendId = `ios-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
+      const reply = await client().api<{ message?: WireMessage; threadId?: string }>(
+        "POST", `/api/bots/${encodeURIComponent(bot.id)}/messages`,
+        { threadId, sendId, widgetAction: { messageId: message.id, ref, ...(message.widget?.rev !== undefined ? { rev: message.widget.rev } : {}) } });
+      if (reply?.message) dispatch({ type: "sent", threadId: reply.threadId ?? threadId, message: reply.message });
     },
     markAllRead(bot) {
       for (const threadId of unreadThreads(bot)) {

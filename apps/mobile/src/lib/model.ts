@@ -296,9 +296,35 @@ export function homeSections(model: Model): { main: WireBot | null; team: WireBo
   return { main, team };
 }
 
+const STATUS_PREFIX = /^(recovery|notice|stopped):\s*/;
+
+/** Rows the desktop hides unless tool calls are shown (src/components/chat-bubble.ts quietRow): turn digests, and
+ * plain tool steps that did not fail. Status rows (stopped, recovery, notice) and failed steps stay. */
+export function quietRow(message: WireMessage): boolean {
+  if (message.kind === "digest") return true;
+  if (message.kind !== "activity" || !message.tool) return false;
+  const extra = message as WireMessage & Partial<Record<"comm" | "threadRef" | "relay" | "checkBack" | "dataResult", unknown>>;
+  if (extra.comm || extra.threadRef || extra.relay || extra.checkBack || extra.dataResult) return false;
+  return !STATUS_PREFIX.test(message.tool.name) && message.tool.ok !== false;
+}
+
+/** What the running turn is doing now: its newest tool step since the person last wrote. */
+export function currentStep(model: Model, threadId: string): string | null {
+  const messages = visibleMessages(model, threadId) ?? [];
+  for (let i = messages.length - 1; i >= 0; i--) {
+    const message = messages[i]!;
+    if (message.role === "user") return null;
+    if (message.kind === "activity" && message.tool && !STATUS_PREFIX.test(message.tool.name)) return workLine(message);
+  }
+  return null;
+}
+
 /** Lines that show what the bot did rather than what it said: tool steps and turn digests. */
 export function workLine(message: WireMessage): string | null {
-  if (message.kind === "activity") return message.tool?.spoken?.trim() || message.tool?.name?.trim() || message.text?.trim() || null;
+  if (message.kind === "activity") {
+    const line = message.tool?.spoken?.trim() || message.tool?.name?.trim() || message.text?.trim() || null;
+    return line ? line.replace(STATUS_PREFIX, "") : null;
+  }
   if (message.kind === "digest") {
     const text = message.text?.replace(/^\[digest\]\s*·?\s*/, "").trim();
     return text || null;

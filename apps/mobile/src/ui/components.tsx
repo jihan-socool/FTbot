@@ -9,6 +9,7 @@ import type { ConnectionStatus } from "../core/connection.ts";
 import { connectionLine } from "./connection-line.ts";
 import { botStatus, cardNeedsComputer, cardOpen, messageText, workLine, type OptionCardData, type WireBot, type WireMessage } from "../lib/model.ts";
 import { isPlanetBody, planetForColor, type PlanetBodyId } from "../../../../packages/phone-protocol/src/planet-bodies.ts";
+import { widgetActions, widgetFields, widgetScope, widgetToText } from "../../../../packages/phone-protocol/src/widget.ts";
 import { PlanetAvatar } from "./planet-avatar.tsx";
 import { botColor, type, useTheme, type Theme } from "./theme.ts";
 
@@ -142,8 +143,60 @@ function markdownStyles(theme: Theme, mine: boolean) {
   };
 }
 
-export function MessageBubble({ message, onAnswer }: { message: WireMessage; onAnswer?(answer: string): Promise<void> }) {
+/** A bot's widget: its readable text and its buttons. Buttons that need fields filled in are answered on the computer. */
+function WidgetView({ message, onPress }: { message: WireMessage; onPress?(ref: string): Promise<void> }) {
   const theme = useTheme();
+  const [pending, setPending] = useState<string | null>(null);
+  const widget = message.widget!;
+  const actions = widgetActions(widget.root).filter((action) => !action.client);
+  const needsFields = actions.some((action) => widgetFields(widgetScope(widget.root, action.ref), widget.root).length > 0);
+  const press = async (ref: string) => {
+    if (pending || !onPress) return;
+    setPending(ref);
+    void Haptics.selectionAsync();
+    try {
+      await onPress(ref);
+    } catch (error) {
+      Alert.alert("Not sent", error instanceof Error ? error.message : String(error));
+    } finally {
+      setPending(null);
+    }
+  };
+  return (
+    <View style={[styles.row, styles.theirs]}>
+      <View style={[styles.card, { backgroundColor: theme.botBubble, maxWidth: "86%" }]}>
+        <Markdown style={markdownStyles(theme, false)}>{message.text || widgetToText(widget.root)}</Markdown>
+        {widget.settled ? (
+          <Text style={[type.footnote, { color: theme.muted }]}>Answered: {widget.settled.label}</Text>
+        ) : needsFields || !onPress ? (
+          actions.length ? <Text style={[type.footnote, { color: theme.muted }]}>Answer this one on the computer.</Text> : null
+        ) : (
+          <View style={{ gap: 8, marginTop: 4 }}>
+            {actions.map((action, index) => {
+              const primary = index === 0 && action.tone !== "cancel";
+              return (
+                <Pressable
+                  key={action.ref}
+                  accessibilityRole="button"
+                  disabled={!!pending}
+                  onPress={() => void press(action.ref)}
+                  style={({ pressed }) => [styles.option, { backgroundColor: primary ? theme.accent : theme.surfaceRaised, opacity: pressed || (pending && pending !== action.ref) ? 0.6 : 1 }]}
+                >
+                  {pending === action.ref ? <ActivityIndicator color={primary ? theme.accentText : theme.text} /> : null}
+                  <Text style={[type.body, { color: primary ? theme.accentText : theme.text, fontWeight: "600" }]}>{action.label}</Text>
+                </Pressable>
+              );
+            })}
+          </View>
+        )}
+      </View>
+    </View>
+  );
+}
+
+export function MessageBubble({ message, onAnswer, onPress }: { message: WireMessage; onAnswer?(answer: string): Promise<void>; onPress?(ref: string): Promise<void> }) {
+  const theme = useTheme();
+  if (message.kind === "widget" && message.widget?.root) return <WidgetView message={message} onPress={onPress} />;
   if (message.card) {
     return (
       <View style={{ paddingHorizontal: 12, paddingVertical: 6 }}>
@@ -192,12 +245,12 @@ export function MessageBubble({ message, onAnswer }: { message: WireMessage; onA
 }
 
 /** The line under a bot's last message while it has a turn running. */
-export function WorkingRow({ bot }: { bot: AvatarBot }) {
+export function WorkingRow({ bot, step }: { bot: AvatarBot; step?: string | null }) {
   const theme = useTheme();
   return (
     <View style={styles.working} accessibilityLabel={`${bot.name} is working`}>
       <BotAvatar bot={bot} size={26} working />
-      <Text style={[type.footnote, { color: theme.muted }]}>Working…</Text>
+      <Text numberOfLines={1} style={[type.footnote, { color: theme.muted, flex: 1 }]}>{step ? `${step}…` : "Working…"}</Text>
     </View>
   );
 }

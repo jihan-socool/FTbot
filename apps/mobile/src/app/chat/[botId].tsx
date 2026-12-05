@@ -7,7 +7,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { SymbolView } from "expo-symbols";
 
-import { botStatus, threadWorking, visibleMessages, type WireMessage } from "../../lib/model.ts";
+import { botStatus, currentStep, quietRow, threadWorking, visibleMessages, type WireMessage } from "../../lib/model.ts";
 import { useFtbot } from "../../state/ftbot.tsx";
 import { BotAvatar, ConnectionBanner, MessageBubble, WorkingRow } from "../../ui/components.tsx";
 import { type, useTheme } from "../../ui/theme.ts";
@@ -16,7 +16,7 @@ export default function ChatScreen() {
   const theme = useTheme();
   const insets = useSafeAreaInsets();
   const { botId } = useLocalSearchParams<{ botId: string }>();
-  const { model, status, loadThread, send, stop, answer, markRead, retry } = useFtbot();
+  const { model, status, loadThread, send, stop, answer, press, markRead, retry } = useFtbot();
   const bot = model.bots.find((item) => item.id === botId);
   const threadId = bot?.threadId;
   const messages = threadId ? visibleMessages(model, threadId) : undefined;
@@ -54,7 +54,7 @@ export default function ChatScreen() {
   }, [bot?.id, messages?.length]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Newest at the bottom: the list is inverted, so it gets the messages newest first.
-  const rows = useMemo(() => (messages ? messages.slice().reverse() : []), [messages]);
+  const rows = useMemo(() => (messages ? messages.filter((message) => !quietRow(message)).reverse() : []), [messages]);
 
   const submit = async () => {
     const text = draft.trim();
@@ -128,13 +128,14 @@ export default function ChatScreen() {
           contentContainerStyle={{ paddingVertical: 10 }}
           onEndReached={() => void olderPage()}
           onEndReachedThreshold={0.4}
-          ListHeaderComponent={working ? <WorkingRow bot={bot} /> : undefined}
+          ListHeaderComponent={working ? <WorkingRow bot={bot} step={threadId ? currentStep(model, threadId) : null} /> : undefined}
           ListFooterComponent={loadingOlder ? <ActivityIndicator style={{ margin: 12 }} /> : undefined}
           ListEmptyComponent={<Text style={[type.body, styles.empty, { color: theme.muted }]}>Say hello to {bot.name}.</Text>}
           renderItem={({ item }) => (
             <MessageBubble
               message={item}
               onAnswer={item.card && threadId ? (choice) => answer(bot.id, threadId, item.id, item.card!, choice) : undefined}
+              onPress={item.widget && threadId && open ? (ref) => press(bot, threadId, item, ref) : undefined}
             />
           )}
         />

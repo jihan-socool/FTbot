@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { applyFrame, botStatus, cardAnswerRequests, cardOpen, busyThread, threadWorking, emptyModel, homeSections, liveTurnId, unreadThreads, lastLine, messageText, openAsks, reduce, visibleMessages, workLine, type OptionCardData, type WireBot, type WireMessage } from "../src/lib/model.ts";
+import { applyFrame, botStatus, cardAnswerRequests, cardOpen, busyThread, currentStep, quietRow, threadWorking, emptyModel, homeSections, liveTurnId, unreadThreads, lastLine, messageText, openAsks, reduce, visibleMessages, workLine, type OptionCardData, type WireBot, type WireMessage } from "../src/lib/model.ts";
 import { connectionLine } from "../src/ui/connection-line.ts";
 
 const bot = (fields: Partial<WireBot> = {}): WireBot => ({ id: "b1", threadId: "t1", name: "Scout", title: "", description: "", notifications: true, color: "blue", avatarUrl: null, unread: false, ...fields }) as WireBot;
@@ -55,6 +55,25 @@ describe("a bot with several conversations", () => {
     expect(liveTurnId(model, scout, "t2")).toBeUndefined();
     model = reduce(model, { type: "sent", threadId: "t2", message: { ...text("b", "b"), at: 120, turnId: "turn-2" } });
     expect(liveTurnId(model, scout, "t2")).toBe("turn-2");
+  });
+});
+
+describe("tool steps", () => {
+  const step = (id: string, name: string, ok?: boolean) => ({ id, role: "bot", kind: "activity", tool: { name, ...(ok === undefined ? {} : { ok }) } }) as WireMessage;
+
+  it("hides digests and plain steps as the desktop does, and keeps stops and failures", () => {
+    expect(quietRow({ id: "d", role: "bot", kind: "digest", text: "[digest] · no tool calls" } as WireMessage)).toBe(true);
+    expect(quietRow(step("a", "Bash"))).toBe(true);
+    expect(quietRow(step("b", "Bash", false))).toBe(false);
+    expect(quietRow(step("c", "stopped: You stopped this."))).toBe(false);
+    expect(quietRow(text("t", "hello"))).toBe(false);
+  });
+
+  it("names the running turn's newest step until the person writes again", () => {
+    let model = reduce(emptyModel(), { type: "thread", threadId: "t1", messages: [text("q", "go", "user"), step("s1", "Bash"), step("s2", "Read")], more: false });
+    expect(currentStep(model, "t1")).toBe("Read");
+    model = reduce(model, { type: "sent", threadId: "t1", message: text("q2", "again", "user") });
+    expect(currentStep(model, "t1")).toBeNull();
   });
 });
 
