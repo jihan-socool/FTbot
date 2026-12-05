@@ -72,8 +72,7 @@ export function AvatarEditorCard({ bot, activeState, onPatch, onClose }: {
   const body = shownBody(bot.mascotBody, bot.color);
   const state = useStoreSelector((s) => ({ config: s.config }), sameFields), bots = useBotsApartFromTurns(), dispatch = useStoreDispatch();
   const team = useTeamPeople();
-  const choice = pickedBody(body, bot.color);
-  const othersToMatch = bots.filter((other) => other.id !== bot.id && pickedBody(shownBody(other.mascotBody, other.color), other.color) !== choice
+  const othersToMatch = bots.filter((other) => other.id !== bot.id && shownBody(other.mascotBody, other.color) !== body
     && (team ? mayRename(other, team) : !state.config?.team));
   const festival = useFestivalDress();
   const costume = wornBody(bot.mascotBody, bot.color, festival);
@@ -152,7 +151,7 @@ export function AvatarEditorCard({ bot, activeState, onPatch, onClose }: {
                 data-avatar-body-everywhere
                 disabled={busy}
                 onClick={() => {
-                  for (const other of othersToMatch) dispatch({ type: "updateBot", botId: other.id, patch: { mascotBody: choice } });
+                  for (const other of othersToMatch) dispatch({ type: "updateBot", botId: other.id, patch: { mascotBody: pickedBody(body, other.color) } });
                 }}
                 className="mx-auto mt-2 flex rounded-full px-2.5 py-1 text-[12px] text-ink-secondary hover:bg-ink/[0.04] hover:text-ink disabled:opacity-50"
               >
