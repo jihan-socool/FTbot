@@ -115,7 +115,7 @@ export default function RootLayout() {
         <StatusBar style={theme.dark ? "light" : "dark"} />
         <LockGate>
           <PairingGate />
-          <Stack screenOptions={{ contentStyle: { backgroundColor: theme.background }, headerTintColor: theme.text, headerTitleStyle: { color: theme.text } }}>
+          <Stack screenOptions={{ contentStyle: { backgroundColor: theme.background }, headerTintColor: theme.text, headerTitleStyle: { color: theme.text }, headerStyle: { backgroundColor: theme.background } }}>
             <Stack.Screen name="index" options={{ headerShown: false }} />
             <Stack.Screen name="inbox" options={{ title: "Needs you", headerBackTitle: "Bots", headerShadowVisible: false, headerStyle: { backgroundColor: theme.background } }} />
             <Stack.Screen name="settings" options={{ title: "Settings", headerBackTitle: "Bots", headerShadowVisible: false, headerStyle: { backgroundColor: theme.background } }} />
