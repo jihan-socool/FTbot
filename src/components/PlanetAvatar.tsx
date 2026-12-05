@@ -63,7 +63,7 @@ function PlanetAvatarComponent(
   const reduced = usePrefersReducedMotion();
   const live = !reduced && (animated ?? ACTIVE_STATES.has(state));
   const svg = useRef<SVGSVGElement>(null);
-  const frame = useRef<PlanetFrame>({ pose: { ...restingPose(body, state) }, spin: 0, look: { x: 0, y: 0 }, blinking: false, time: 0, bob: 0 });
+  const frame = useRef<PlanetFrame>({ pose: { ...restingPose(body, "idle") }, spin: 0, look: { x: 0, y: 0 }, blinking: false, time: 0, bob: 0 });
   const cue = useRef({ blinkUntil: 0, spinUntil: 0, pointer: null as null | { x: number; y: number }, hovered: false });
   const props = useRef({ state, gaze, live, busy: animated === true });
   props.current = { state, gaze, live, busy: animated === true };
@@ -213,8 +213,8 @@ function PlanetAvatarComponent(
       <svg
         ref={svg}
         viewBox={`0 0 ${VIEW} ${VIEW}`}
-        width={size}
-        height={size}
+        width={`${size}px`}
+        height={`${size}px`}
         role={label ? "img" : undefined}
         aria-label={label ?? undefined}
         aria-hidden={label ? undefined : true}
