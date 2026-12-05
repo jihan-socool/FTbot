@@ -1,0 +1,112 @@
+import "../lib/polyfills.ts";
+
+import * as LocalAuthentication from "expo-local-authentication";
+import { Stack, useRouter, useSegments } from "expo-router";
+import { StatusBar } from "expo-status-bar";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { AppState, Pressable, Text, View } from "react-native";
+import { SafeAreaProvider } from "react-native-safe-area-context";
+
+import { loadLockEnabled } from "../lib/pairing-store.ts";
+import { logSocketFrames, nativeLog } from "../../modules/ftbot-socket/index.ts";
+import { FtbotProvider, useFtbot } from "../state/ftbot.tsx";
+import { type, useTheme } from "../ui/theme.ts";
+
+// A Release build's console goes nowhere; send it, and anything uncaught, to the system log.
+for (const level of ["log", "warn", "error"] as const) {
+  const original = console[level].bind(console);
+  console[level] = (...args: unknown[]) => {
+    original(...args);
+    nativeLog(`${level}: ${args.map((arg) => (arg instanceof Error ? `${arg.name}: ${arg.message}\n${arg.stack ?? ""}` : typeof arg === "string" ? arg : JSON.stringify(arg))).join(" ")}`);
+  };
+}
+const errorUtils = (globalThis as unknown as { ErrorUtils?: { getGlobalHandler(): (error: Error, fatal?: boolean) => void; setGlobalHandler(handler: (error: Error, fatal?: boolean) => void): void } }).ErrorUtils;
+if (errorUtils) {
+  const previous = errorUtils.getGlobalHandler();
+  errorUtils.setGlobalHandler((error, fatal) => {
+    nativeLog(`uncaught${fatal ? " (fatal)" : ""}: ${error?.name}: ${error?.message}\n${error?.stack ?? ""}`);
+    previous(error, fatal);
+  });
+}
+logSocketFrames(__DEV__ || process.env.EXPO_PUBLIC_FTBOT_DEBUG === "1");
+
+/** Sends an unpaired phone to pairing, and a paired one away from it (unless it is pairing again on purpose). */
+function PairingGate() {
+  const { pairing } = useFtbot();
+  const segments = useSegments();
+  const router = useRouter();
+  useEffect(() => {
+    if (pairing === undefined) return;
+    const onPair = segments[0] === "pair";
+    if (!pairing && !onPair) router.replace("/pair");
+  }, [pairing, segments, router]);
+  return null;
+}
+
+/** Face ID before anything shows, when the person turned it on: at launch and after the app was in the background. */
+function LockGate({ children }: { children: ReactNode }) {
+  const theme = useTheme();
+  const [locked, setLocked] = useState<boolean | null>(null);
+  const background = useRef(false);
+
+  const unlock = useCallback(async () => {
+    const result = await LocalAuthentication.authenticateAsync({ promptMessage: "Unlock FTbot", cancelLabel: "Cancel" });
+    if (result.success) setLocked(false);
+  }, []);
+
+  useEffect(() => {
+    loadLockEnabled().then((enabled) => {
+      setLocked(enabled);
+      if (enabled) void unlock();
+    }, () => setLocked(false));
+    const sub = AppState.addEventListener("change", (state) => {
+      if (state === "background") background.current = true;
+      if (state === "active" && background.current) {
+        background.current = false;
+        void loadLockEnabled().then((enabled) => {
+          if (!enabled) return;
+          setLocked(true);
+          void unlock();
+        });
+      }
+    });
+    return () => sub.remove();
+  }, [unlock]);
+
+  return (
+    <View style={{ flex: 1 }}>
+      {children}
+      {locked !== false ? (
+        <View style={{ position: "absolute", inset: 0, backgroundColor: theme.background, alignItems: "center", justifyContent: "center", gap: 16 }}>
+          {locked ? (
+            <>
+              <Text style={[type.title, { color: theme.text }]}>FTbot is locked</Text>
+              <Pressable accessibilityRole="button" onPress={() => void unlock()} style={{ backgroundColor: theme.accent, borderRadius: 12, paddingHorizontal: 22, minHeight: 44, justifyContent: "center" }}>
+                <Text style={[type.headline, { color: theme.accentText }]}>Unlock with Face ID</Text>
+              </Pressable>
+            </>
+          ) : null}
+        </View>
+      ) : null}
+    </View>
+  );
+}
+
+export default function RootLayout() {
+  const theme = useTheme();
+  return (
+    <SafeAreaProvider>
+      <FtbotProvider>
+        <StatusBar style={theme.dark ? "light" : "dark"} />
+        <LockGate>
+          <PairingGate />
+          <Stack screenOptions={{ contentStyle: { backgroundColor: theme.background } }}>
+            <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
+            <Stack.Screen name="chat/[botId]" options={{ title: "", headerBackTitle: "Bots" }} />
+            <Stack.Screen name="pair" options={{ title: "Pair with your computer", presentation: "modal" }} />
+          </Stack>
+        </LockGate>
+      </FtbotProvider>
+    </SafeAreaProvider>
+  );
+}

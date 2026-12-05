@@ -15,5 +15,6 @@
     "skipLibCheck": true,
     "noEmit": true
   },
-  "include": ["src/core", "test"]
+  "include": ["src/core", "test"],
+  "exclude": ["test/app-*.ts"]
 }

@@ -1,0 +1,196 @@
+// The app's view of one computer and how its event frames change it. Plain functions, so they are tested in Node.
+import type { OptionCardData, ServerFrame, WireBot, WireMessage } from "../../../../packages/phone-protocol/src/wire.ts";
+
+export type { OptionCardData, ServerFrame, WireBot, WireMessage };
+
+export interface Model {
+  bots: WireBot[];
+  /** Loaded threads, oldest message first. */
+  threads: Record<string, WireMessage[]>;
+  /** Threads with older messages still on the computer. */
+  more: Record<string, boolean>;
+  /** The event stream asked for a full reload (a frame was missed). */
+  stale: boolean;
+}
+
+export const emptyModel = (): Model => ({ bots: [], threads: {}, more: {}, stale: false });
+
+export type Action =
+  | { type: "bots"; bots: WireBot[] }
+  /** GET /api/bots?messages=N: every bot with the newest messages of its current thread. */
+  | { type: "fleet"; bots: Array<WireBot & { messages?: WireMessage[]; hasMore?: boolean }> }
+  | { type: "thread"; threadId: string; messages: WireMessage[]; more: boolean; older?: boolean }
+  | { type: "sent"; threadId: string; message: WireMessage }
+  | { type: "cardAnswered"; threadId: string; messageId: string; answer: string }
+  | { type: "frame"; frame: ServerFrame }
+  | { type: "reloaded" }
+  | { type: "reset" };
+
+function upsertMessage(list: WireMessage[] | undefined, message: WireMessage, patch: boolean): WireMessage[] | undefined {
+  if (!list) return undefined;
+  const index = list.findIndex((item) => item.id === message.id);
+  if (index < 0) return patch ? list : [...list, message];
+  const next = list.slice();
+  next[index] = patch ? { ...list[index]!, ...message } : message;
+  return next;
+}
+
+function mergeBot(bots: WireBot[], bot: WireBot, tasksPartial: boolean): WireBot[] {
+  const index = bots.findIndex((item) => item.id === bot.id);
+  if (index < 0) return [...bots, bot];
+  const before = bots[index]!;
+  let tasks = bot.tasks;
+  if (tasksPartial && bot.tasks && before.tasks) {
+    const changed = new Map(bot.tasks.map((task) => [task.threadId, task]));
+    tasks = [...bot.tasks.filter((task) => !before.tasks!.some((old) => old.threadId === task.threadId)), ...before.tasks.map((task) => changed.get(task.threadId) ?? task)];
+  }
+  const next = bots.slice();
+  next[index] = { ...before, ...bot, ...(tasks ? { tasks } : {}) };
+  return next;
+}
+
+export function reduce(model: Model, action: Action): Model {
+  switch (action.type) {
+    case "bots":
+      return { ...model, bots: action.bots };
+    case "thread": {
+      const existing = model.threads[action.threadId] ?? [];
+      const messages = action.older
+        ? [...action.messages.filter((message) => !existing.some((item) => item.id === message.id)), ...existing]
+        : action.messages;
+      return { ...model, threads: { ...model.threads, [action.threadId]: messages }, more: { ...model.more, [action.threadId]: action.more } };
+    }
+    case "fleet": {
+      const threads = { ...model.threads };
+      const more = { ...model.more };
+      const bots = action.bots.map(({ messages, hasMore, ...bot }) => {
+        if (messages) {
+          const loaded = threads[bot.threadId];
+          // Keep older pages the phone already read; the fleet carries only the newest.
+          const fresh = new Set(messages.map((message) => message.id));
+          const older = loaded ? loaded.filter((message) => !fresh.has(message.id)) : [];
+          threads[bot.threadId] = [...older, ...messages];
+          if (!loaded) more[bot.threadId] = hasMore === true;
+        }
+        return bot as WireBot;
+      });
+      return { ...model, bots, threads, more };
+    }
+    case "sent": {
+      const list = upsertMessage(model.threads[action.threadId], action.message, false);
+      return list ? { ...model, threads: { ...model.threads, [action.threadId]: list } } : model;
+    }
+    case "cardAnswered": {
+      const list = model.threads[action.threadId];
+      if (!list) return model;
+      return {
+        ...model,
+        threads: {
+          ...model.threads,
+          [action.threadId]: list.map((message) => message.id === action.messageId && message.card
+            ? { ...message, card: { ...message.card, answered: action.answer } }
+            : message),
+        },
+      };
+    }
+    case "reloaded":
+      return { ...model, stale: false };
+    case "reset":
+      return emptyModel();
+    case "frame":
+      return applyFrame(model, action.frame);
+  }
+}
+
+export function applyFrame(model: Model, frame: ServerFrame): Model {
+  switch (frame.kind) {
+    case "hello":
+      return frame.resumed ? model : { ...model, stale: true };
+    case "bot":
+      return { ...model, bots: mergeBot(model.bots, frame.bot, frame.tasksPartial === true) };
+    case "bot.deleted":
+      return { ...model, bots: model.bots.filter((bot) => bot.id !== frame.botId) };
+    case "bots.order": {
+      const rank = new Map(frame.botIds.map((id, index) => [id, index]));
+      return { ...model, bots: model.bots.slice().sort((a, b) => (rank.get(a.id) ?? 1e9) - (rank.get(b.id) ?? 1e9)) };
+    }
+    case "message":
+    case "message.patch": {
+      const list = upsertMessage(model.threads[frame.threadId], frame.message, frame.kind === "message.patch");
+      return list ? { ...model, threads: { ...model.threads, [frame.threadId]: list } } : model;
+    }
+    default:
+      return model;
+  }
+}
+
+/** Whether a card still takes an answer from this phone. */
+export function cardOpen(card: OptionCardData | undefined): card is OptionCardData {
+  return !!card && !card.answered && !card.dismissed && !card.expired && !card.stopped && !card.autoApplied && card.options.length > 0;
+}
+
+/** Cards whose answer carries more than a choice (a reviewed skill, a routine, an MCP change, a structured question
+ * set): the phone shows them and sends people to the computer. */
+export function cardNeedsComputer(card: OptionCardData): boolean {
+  return !!(card.skillRequest || card.routineRequest || card.mcpRequest || card.questionRequest || card.teamSetupRequest
+    || card.webhookRequest || card.appTriggerRequest || card.profileRequest || card.modelRequest);
+}
+
+export type CardRequest = { method: "POST" | "PATCH"; path: string; json: unknown };
+
+/** The requests that answer a card as the desktop app does (src/state/store.tsx, src/lib/card-answer.ts): a live
+ * provider ask goes to its thread's respond route; any other card is marked answered and the answer is sent as a
+ * message. */
+export function cardAnswerRequests(botId: string, threadId: string, messageId: string, card: OptionCardData, answer: string): CardRequest[] {
+  const enc = encodeURIComponent;
+  if (card.requestId) {
+    const response = card.tool ? { behavior: answer === "Deny" ? "deny" : "allow" } : { behavior: "answer", message: answer };
+    return [{ method: "POST", path: `/api/threads/${enc(threadId)}/respond`, json: { requestId: card.requestId, ...response } }];
+  }
+  return [
+    { method: "PATCH", path: `/api/bots/${enc(botId)}/cards/${enc(messageId)}`, json: { answered: answer, dismissed: true, threadId } },
+    { method: "POST", path: `/api/bots/${enc(botId)}/messages`, json: { text: answer, threadId } },
+  ];
+}
+
+/** What a bot is doing, for its row. */
+export function botStatus(bot: WireBot): { label: string; tone: "working" | "needs" | "idle" | "off" } {
+  switch (bot.activity) {
+    case "waiting-on-you":
+      return { label: "Needs you", tone: "needs" };
+    case "working":
+      return { label: "Working", tone: "working" };
+    case "dead":
+    case "no-signal":
+      return { label: "Not running", tone: "off" };
+    default:
+      return bot.busy ? { label: "Working", tone: "working" } : { label: "Idle", tone: "idle" };
+  }
+}
+
+/** The text a message shows in a list or a bubble; null for rows the phone does not draw yet. */
+export function messageText(message: WireMessage): string | null {
+  if (message.kind === "text" || message.kind === "options") return message.text ?? message.card?.title ?? "";
+  if (message.kind === "digest" || message.kind === "compaction" || message.kind === "activity") return null;
+  return message.text ?? null;
+}
+
+export interface Ask {
+  bot: WireBot;
+  threadId: string;
+  message: WireMessage & { card: OptionCardData };
+}
+
+/** Everything waiting on the person that the phone has loaded: each bot's open cards in its current thread, newest
+ * first, then bots that say they need you without a loaded card (their chat shows why). */
+export function openAsks(model: Model): { asks: Ask[]; waiting: WireBot[] } {
+  const asks: Ask[] = [];
+  for (const bot of model.bots) {
+    for (const message of model.threads[bot.threadId] ?? []) {
+      if (cardOpen(message.card)) asks.push({ bot, threadId: bot.threadId, message: message as Ask["message"] });
+    }
+  }
+  asks.sort((a, b) => (b.message.at ?? 0) - (a.message.at ?? 0));
+  const waiting = model.bots.filter((bot) => bot.activity === "waiting-on-you" && !asks.some((ask) => ask.bot.id === bot.id));
+  return { asks, waiting };
+}

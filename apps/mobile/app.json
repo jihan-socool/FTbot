@@ -1,0 +1,45 @@
+{
+  "expo": {
+    "name": "FTbot",
+    "slug": "ftbot",
+    "version": "0.1.0",
+    "scheme": "ftbot",
+    "orientation": "portrait",
+    "userInterfaceStyle": "automatic",
+    "newArchEnabled": true,
+    "ios": {
+      "bundleIdentifier": "com.ftbot.mobile",
+      "supportsTablet": false,
+      "deploymentTarget": "16.4",
+      "infoPlist": {
+        "NSCameraUsageDescription": "FTbot reads the QR code your computer shows, to pair with it.",
+        "NSFaceIDUsageDescription": "FTbot can ask for Face ID before it shows your bots and chats.",
+        "NSLocalNetworkUsageDescription": "FTbot connects to FTbot on your computer over this Wi-Fi network.",
+        "NSAppTransportSecurity": {
+          "NSAllowsLocalNetworking": true
+        },
+        "ITSAppUsesNonExemptEncryption": false
+      }
+    },
+    "plugins": [
+      "expo-router",
+      "expo-secure-store",
+      [
+        "expo-camera",
+        {
+          "cameraPermission": "FTbot reads the QR code your computer shows, to pair with it.",
+          "recordAudioAndroid": false
+        }
+      ],
+      [
+        "expo-local-authentication",
+        {
+          "faceIDPermission": "FTbot can ask for Face ID before it shows your bots and chats."
+        }
+      ]
+    ],
+    "experiments": {
+      "typedRoutes": false
+    }
+  }
+}

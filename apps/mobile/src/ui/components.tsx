@@ -1,0 +1,168 @@
+// Small shared pieces: the connection banner, a bot's avatar and status, an approval or question card, and a message.
+import Markdown from "@ronradtke/react-native-markdown-display";
+import * as Haptics from "expo-haptics";
+import { useEffect, useState } from "react";
+import { ActivityIndicator, Alert, Image, Pressable, StyleSheet, Text, View } from "react-native";
+
+import type { ConnectionStatus } from "../core/connection.ts";
+import { connectionLine } from "./connection-line.ts";
+import { botStatus, cardNeedsComputer, cardOpen, messageText, type OptionCardData, type WireBot, type WireMessage } from "../lib/model.ts";
+import { botColor, type, useTheme, type Theme } from "./theme.ts";
+
+export function ConnectionBanner({ status, onRetry }: { status: ConnectionStatus | null; onRetry(): void }) {
+  const theme = useTheme();
+  const [now, setNow] = useState(Date.now());
+  useEffect(() => {
+    if (status?.kind !== "waiting") return;
+    const timer = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(timer);
+  }, [status]);
+  const line = connectionLine(status, now);
+  if (!line) return null;
+  const color = line.tone === "stop" ? theme.danger : line.tone === "warn" ? theme.needs : theme.muted;
+  return (
+    <View style={[styles.banner, { backgroundColor: theme.surfaceRaised, borderColor: theme.border }]} accessibilityRole="summary">
+      {line.tone === "info" && !line.retry ? <ActivityIndicator size="small" color={theme.muted} /> : null}
+      <Text style={[type.footnote, { color, flex: 1 }]}>{line.text}</Text>
+      {line.retry ? (
+        <Pressable onPress={onRetry} hitSlop={10} accessibilityRole="button">
+          <Text style={[type.footnote, { color: theme.accent, fontWeight: "600" }]}>Try again</Text>
+        </Pressable>
+      ) : null}
+    </View>
+  );
+}
+
+export function BotAvatar({ bot, size = 40, avatarUri }: { bot: Pick<WireBot, "name" | "color">; size?: number; avatarUri?: string | null }) {
+  const initial = (bot.name.trim()[0] ?? "?").toUpperCase();
+  if (avatarUri) return <Image source={{ uri: avatarUri }} style={{ width: size, height: size, borderRadius: size / 2 }} />;
+  return (
+    <View style={{ width: size, height: size, borderRadius: size / 2, backgroundColor: botColor(bot.color), alignItems: "center", justifyContent: "center" }}>
+      <Text style={{ color: "#fff", fontWeight: "700", fontSize: size * 0.42 }}>{initial}</Text>
+    </View>
+  );
+}
+
+export function StatusPill({ bot }: { bot: WireBot }) {
+  const theme = useTheme();
+  const status = botStatus(bot);
+  if (status.tone === "idle") return null;
+  const color = status.tone === "needs" ? theme.needs : status.tone === "working" ? theme.working : theme.muted;
+  return (
+    <View style={[styles.pill, { borderColor: color }]}>
+      <Text style={[type.caption, { color, fontWeight: "600" }]}>{status.label}</Text>
+    </View>
+  );
+}
+
+/** An approval or a question: its options as full-width 44-point buttons, Deny kept apart from the rest. */
+export function CardView({ card, onAnswer }: { card: OptionCardData; onAnswer(answer: string): Promise<void> }) {
+  const theme = useTheme();
+  const [pending, setPending] = useState<string | null>(null);
+  const open = cardOpen(card);
+  const computerOnly = open && cardNeedsComputer(card);
+  const approval = !!card.tool || card.requestType === "permission";
+  const press = async (option: string) => {
+    if (pending) return;
+    setPending(option);
+    void Haptics.selectionAsync();
+    try {
+      await onAnswer(option);
+      void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+    } catch (error) {
+      Alert.alert("Not sent", error instanceof Error ? error.message : String(error));
+    } finally {
+      setPending(null);
+    }
+  };
+  const settled = card.answered ? `Answered: ${card.answeredText ?? card.answered}` : card.expired ? "Expired" : card.stopped ? "Stopped" : card.dismissed ? "Dismissed" : null;
+  return (
+    <View style={[styles.card, { backgroundColor: theme.surface, borderColor: open ? theme.needs : theme.border }]}>
+      <Text style={[type.caption, { color: open ? theme.needs : theme.muted, fontWeight: "700", textTransform: "uppercase" }]}>
+        {approval ? "Approval" : "Question"}
+      </Text>
+      <Text style={[type.headline, { color: theme.text }]}>{card.title}</Text>
+      {card.subtitle ? <Text style={[type.subhead, { color: theme.muted }]}>{card.subtitle}</Text> : null}
+      {settled ? <Text style={[type.footnote, { color: theme.muted }]}>{settled}</Text> : null}
+      {computerOnly ? <Text style={[type.footnote, { color: theme.muted }]}>Answer this one on the computer: it needs more than a choice.</Text> : null}
+      {open && !computerOnly ? (
+        <View style={{ gap: 8, marginTop: 4 }}>
+          {card.options.map((option) => {
+            const deny = option === "Deny";
+            const primary = !deny && option === card.options[0];
+            return (
+              <Pressable
+                key={option}
+                accessibilityRole="button"
+                disabled={!!pending}
+                onPress={() => void press(option)}
+                style={({ pressed }) => [
+                  styles.option,
+                  { backgroundColor: primary ? theme.accent : theme.surfaceRaised, opacity: pressed || (pending && pending !== option) ? 0.6 : 1 },
+                ]}
+              >
+                {pending === option ? <ActivityIndicator color={primary ? theme.accentText : theme.text} /> : null}
+                <Text style={[type.body, { color: primary ? theme.accentText : deny ? theme.danger : theme.text, fontWeight: "600" }]}>{option}</Text>
+              </Pressable>
+            );
+          })}
+        </View>
+      ) : null}
+    </View>
+  );
+}
+
+function markdownStyles(theme: Theme, mine: boolean) {
+  const color = mine ? theme.userText : theme.text;
+  return {
+    body: { ...type.body, color },
+    paragraph: { marginTop: 0, marginBottom: 6 },
+    code_inline: { backgroundColor: theme.surfaceRaised, color: theme.text, borderRadius: 4, paddingHorizontal: 4 },
+    fence: { backgroundColor: theme.surfaceRaised, color: theme.text, borderRadius: 8, padding: 10, borderWidth: 0 },
+    code_block: { backgroundColor: theme.surfaceRaised, color: theme.text, borderRadius: 8, padding: 10 },
+    link: { color: mine ? theme.userText : theme.accent, textDecorationLine: "underline" as const },
+    blockquote: { backgroundColor: "transparent", borderLeftColor: theme.border, borderLeftWidth: 3, paddingLeft: 8 },
+    bullet_list: { marginBottom: 6 },
+    ordered_list: { marginBottom: 6 },
+  };
+}
+
+export function MessageBubble({ message, onAnswer }: { message: WireMessage; onAnswer?(answer: string): Promise<void> }) {
+  const theme = useTheme();
+  if (message.card) {
+    return (
+      <View style={{ paddingHorizontal: 12, paddingVertical: 4 }}>
+        <CardView card={message.card} onAnswer={onAnswer ?? (async () => {})} />
+      </View>
+    );
+  }
+  const text = messageText(message);
+  if (text === null || !text.trim()) {
+    const files = message.attachments?.length ?? 0;
+    if (!files) return null;
+    return (
+      <View style={[styles.row, message.role === "user" ? styles.mine : styles.theirs]}>
+        <Text style={[type.footnote, { color: theme.muted }]}>{files === 1 ? "1 attachment — open it on the computer" : `${files} attachments — open them on the computer`}</Text>
+      </View>
+    );
+  }
+  const mine = message.role === "user";
+  return (
+    <View style={[styles.row, mine ? styles.mine : styles.theirs]}>
+      <View style={[styles.bubble, { backgroundColor: mine ? theme.userBubble : theme.botBubble, borderColor: mine ? "transparent" : theme.border }]}>
+        <Markdown style={markdownStyles(theme, mine)}>{text}</Markdown>
+      </View>
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  banner: { flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: 14, paddingVertical: 10, borderBottomWidth: StyleSheet.hairlineWidth },
+  pill: { borderWidth: 1, borderRadius: 999, paddingHorizontal: 8, paddingVertical: 2 },
+  card: { borderWidth: 1.5, borderRadius: 14, padding: 14, gap: 6 },
+  option: { minHeight: 44, borderRadius: 12, alignItems: "center", justifyContent: "center", flexDirection: "row", gap: 8, paddingHorizontal: 14 },
+  row: { paddingHorizontal: 12, paddingVertical: 3, flexDirection: "row" },
+  mine: { justifyContent: "flex-end" },
+  theirs: { justifyContent: "flex-start" },
+  bubble: { maxWidth: "86%", borderRadius: 18, paddingHorizontal: 14, paddingTop: 9, paddingBottom: 3, borderWidth: StyleSheet.hairlineWidth },
+});

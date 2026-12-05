@@ -1,0 +1,117 @@
+import { describe, expect, it } from "vitest";
+
+import { applyFrame, botStatus, cardAnswerRequests, cardOpen, emptyModel, messageText, openAsks, reduce, type OptionCardData, type WireBot, type WireMessage } from "../src/lib/model.ts";
+import { connectionLine } from "../src/ui/connection-line.ts";
+
+const bot = (fields: Partial<WireBot> = {}): WireBot => ({ id: "b1", threadId: "t1", name: "Scout", title: "", description: "", notifications: true, color: "blue", avatarUrl: null, unread: false, ...fields }) as WireBot;
+const text = (id: string, body: string, role: "bot" | "user" = "bot"): WireMessage => ({ id, role, kind: "text", text: body }) as WireMessage;
+const card = (fields: Partial<OptionCardData> = {}): OptionCardData => ({ title: "Run a command?", subtitle: "ls", options: ["Allow", "Deny"], ...fields }) as OptionCardData;
+
+describe("the model", () => {
+  it("adds a live message only to a thread the phone has loaded, and patches it in place", () => {
+    let model = applyFrame(emptyModel(), { kind: "message", threadId: "t1", message: text("m1", "hi") });
+    expect(model.threads.t1).toBeUndefined();
+    model = reduce(model, { type: "thread", threadId: "t1", messages: [text("m1", "hi")], more: false });
+    model = applyFrame(model, { kind: "message", threadId: "t1", message: text("m2", "there") });
+    model = applyFrame(model, { kind: "message.patch", threadId: "t1", message: text("m2", "there!") });
+    expect(model.threads.t1!.map((message) => message.text)).toEqual(["hi", "there!"]);
+  });
+
+  it("puts an older page before what is loaded, without duplicates", () => {
+    let model = reduce(emptyModel(), { type: "thread", threadId: "t1", messages: [text("m3", "c"), text("m4", "d")], more: true });
+    model = reduce(model, { type: "thread", threadId: "t1", messages: [text("m1", "a"), text("m2", "b"), text("m3", "c")], more: false, older: true });
+    expect(model.threads.t1!.map((message) => message.id)).toEqual(["m1", "m2", "m3", "m4"]);
+    expect(model.more.t1).toBe(false);
+  });
+
+  it("merges a bot frame, keeping unchanged tasks when only some were sent", () => {
+    let model = reduce(emptyModel(), { type: "bots", bots: [bot({ tasks: [{ threadId: "t1", title: "One" }, { threadId: "t2", title: "Two" }] as WireBot["tasks"] })] });
+    model = applyFrame(model, { kind: "bot", bot: bot({ activity: "working", tasks: [{ threadId: "t2", title: "Two, renamed" }] as WireBot["tasks"] }), tasksPartial: true });
+    expect(model.bots[0]!.activity).toBe("working");
+    expect(model.bots[0]!.tasks!.map((task) => task.title)).toEqual(["One", "Two, renamed"]);
+  });
+
+  it("asks for a reload when the stream could not resume, and orders and deletes bots", () => {
+    let model = reduce(emptyModel(), { type: "bots", bots: [bot({ id: "a" }), bot({ id: "b" })] });
+    expect(applyFrame(model, { kind: "hello", cursor: "s:1", resumed: true }).stale).toBe(false);
+    expect(applyFrame(model, { kind: "hello", cursor: "s:1", resumed: false }).stale).toBe(true);
+    model = applyFrame(model, { kind: "bots.order", botIds: ["b", "a"] });
+    expect(model.bots.map((item) => item.id)).toEqual(["b", "a"]);
+    model = applyFrame(model, { kind: "bot.deleted", botId: "b" });
+    expect(model.bots.map((item) => item.id)).toEqual(["a"]);
+  });
+});
+
+describe("the fleet and what needs you", () => {
+  const ask = (id: string, at: number, fields: Partial<OptionCardData> = {}) => ({ id, role: "bot", kind: "options", at, card: card(fields) }) as WireMessage;
+
+  it("seeds each bot's thread from the bot list, keeping older pages already read", () => {
+    let model = reduce(emptyModel(), { type: "thread", threadId: "t1", messages: [text("m1", "old"), text("m2", "b")], more: false });
+    model = reduce(model, { type: "fleet", bots: [{ ...bot(), messages: [text("m2", "b"), text("m3", "new")], hasMore: true }] });
+    expect(model.threads.t1!.map((message) => message.id)).toEqual(["m1", "m2", "m3"]);
+    expect(model.bots[0]).not.toHaveProperty("messages");
+    model = reduce(model, { type: "fleet", bots: [{ ...bot({ id: "b2", threadId: "t2" }), messages: [text("x", "y")], hasMore: true }] });
+    expect(model.more.t2).toBe(true);
+  });
+
+  it("lists open cards newest first, and bots waiting on you without a loaded card", () => {
+    let model = reduce(emptyModel(), {
+      type: "fleet",
+      bots: [
+        { ...bot({ id: "a", threadId: "ta" }), messages: [ask("q1", 10), ask("q2", 30, { answered: "Allow" }), ask("q3", 20)] },
+        { ...bot({ id: "b", threadId: "tb", activity: "waiting-on-you" }), messages: [] },
+        { ...bot({ id: "c", threadId: "tc", activity: "waiting-on-you" }), messages: [ask("q4", 5)] },
+      ],
+    });
+    const { asks, waiting } = openAsks(model);
+    expect(asks.map((item) => item.message.id)).toEqual(["q3", "q1", "q4"]);
+    expect(waiting.map((item) => item.id)).toEqual(["b"]);
+    model = reduce(model, { type: "cardAnswered", threadId: "ta", messageId: "q3", answer: "Deny" });
+    expect(openAsks(model).asks.map((item) => item.message.id)).toEqual(["q1", "q4"]);
+  });
+});
+
+describe("cards", () => {
+  it("is open only while it still takes an answer", () => {
+    expect(cardOpen(card())).toBe(true);
+    for (const settled of [{ answered: "Allow" }, { dismissed: true }, { expired: true }, { stopped: true }, { options: [] }]) {
+      expect(cardOpen(card(settled))).toBe(false);
+    }
+  });
+
+  it("answers a live approval through its thread's respond route, as the desktop does", () => {
+    expect(cardAnswerRequests("b1", "t1", "m1", card({ requestId: "r1", tool: "Bash" }), "Deny")).toEqual([
+      { method: "POST", path: "/api/threads/t1/respond", json: { requestId: "r1", behavior: "deny" } },
+    ]);
+    expect(cardAnswerRequests("b1", "t1", "m1", card({ requestId: "r1", tool: "Bash" }), "Allow")[0]!.json).toEqual({ requestId: "r1", behavior: "allow" });
+    expect(cardAnswerRequests("b1", "t1", "m1", card({ requestId: "r2", options: ["Red", "Blue"] }), "Blue")[0]!.json).toEqual({ requestId: "r2", behavior: "answer", message: "Blue" });
+  });
+
+  it("answers a card without a live request by marking it and sending the answer", () => {
+    expect(cardAnswerRequests("b 1", "t1", "m/1", card({ options: ["Yes", "No"] }), "Yes")).toEqual([
+      { method: "PATCH", path: "/api/bots/b%201/cards/m%2F1", json: { answered: "Yes", dismissed: true, threadId: "t1" } },
+      { method: "POST", path: "/api/bots/b%201/messages", json: { text: "Yes", threadId: "t1" } },
+    ]);
+  });
+});
+
+describe("what rows say", () => {
+  it("names a bot's state", () => {
+    expect(botStatus(bot({ activity: "waiting-on-you" })).tone).toBe("needs");
+    expect(botStatus(bot({ busy: true })).label).toBe("Working");
+    expect(botStatus(bot()).tone).toBe("idle");
+  });
+
+  it("draws text and skips rows the phone does not draw yet", () => {
+    expect(messageText(text("m", "hello"))).toBe("hello");
+    expect(messageText({ id: "d", role: "bot", kind: "digest" } as WireMessage)).toBeNull();
+  });
+
+  it("describes the connection: a countdown while waiting, 'off' once offline, and why it stopped", () => {
+    const now = 1_000_000;
+    expect(connectionLine({ kind: "waiting", retryAt: now + 4_200, attempt: 2, offline: false }, now)!.text).toBe("Reconnecting in 5s…");
+    expect(connectionLine({ kind: "waiting", retryAt: now + 15_000, attempt: 6, offline: true }, now)!.text).toMatch(/^Computer is off/);
+    expect(connectionLine({ kind: "stopped", reason: "removed" }, now)!.tone).toBe("stop");
+    expect(connectionLine({ kind: "connecting", route: "wss://relay.example.com/v1/phone", attempt: 0 }, now)!.text).toMatch(/relay/);
+  });
+});
