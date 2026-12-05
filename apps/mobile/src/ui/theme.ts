@@ -72,11 +72,10 @@ export const type = {
   caption: { fontSize: 12, lineHeight: 16 },
 };
 
-/** Bot colors from the desktop's palette names (MausColor), with a neutral fallback. */
+/** The desktop's bot colors (MAUS_COLORS in src/lib/mascot.ts), by MausColor name. */
 const BOT_COLORS: Record<string, string> = {
-  red: "#ef4444", orange: "#f97316", amber: "#f59e0b", yellow: "#eab308", lime: "#84cc16", green: "#22c55e",
-  emerald: "#10b981", teal: "#14b8a6", cyan: "#06b6d4", sky: "#0ea5e9", blue: "#3b82f6", indigo: "#6366f1",
-  violet: "#8b5cf6", purple: "#a855f7", fuchsia: "#d946ef", pink: "#ec4899", rose: "#f43f5e", gray: "#71717a",
+  green: "#009957", blue: "#377FE6", red: "#D94B52", orange: "#E78531", purple: "#8057C8", cyan: "#0EA5C6",
+  pink: "#D84F8B", yellow: "#D8A729", teal: "#01A492", coral: "#E5634E", silver: "#A8ADB4", chrome: "#B3BAC4",
 };
 
 export const botColor = (name: string | undefined): string => (name && BOT_COLORS[name]) || "#71717a";

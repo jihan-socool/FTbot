@@ -194,3 +194,42 @@ export function openAsks(model: Model): { asks: Ask[]; waiting: WireBot[] } {
   const waiting = model.bots.filter((bot) => bot.activity === "waiting-on-you" && !asks.some((ask) => ask.bot.id === bot.id));
   return { asks, waiting };
 }
+
+/** Whether the bot has a turn running. */
+export const botWorking = (bot: WireBot): boolean => botStatus(bot).tone === "working";
+
+/** The newest line of the bot's current thread that a person would read, for its home row. */
+export function lastLine(model: Model, bot: WireBot): { text: string; at?: number; mine: boolean } | null {
+  const messages = model.threads[bot.threadId] ?? [];
+  for (let i = messages.length - 1; i >= 0; i--) {
+    const message = messages[i]!;
+    const text = messageText(message)?.replace(/\s+/g, " ").trim();
+    if (text) return { text, at: message.at, mine: message.role === "user" };
+  }
+  return null;
+}
+
+/** Home's order: the person's main bot pinned on top, then the bots that need them, then working, unread, the rest. */
+export function homeSections(model: Model): { main: WireBot | null; team: WireBot[] } {
+  const main = model.bots.find((bot) => bot.defaultBot) ?? model.bots.find((bot) => bot.chiefOfStaff) ?? null;
+  const rank = (bot: WireBot) => {
+    const tone = botStatus(bot).tone;
+    return tone === "needs" ? 0 : tone === "working" ? 1 : bot.unread ? 2 : 3;
+  };
+  const team = model.bots
+    .filter((bot) => bot !== main && !bot.hidden)
+    .map((bot, index) => ({ bot, index }))
+    .sort((a, b) => rank(a.bot) - rank(b.bot) || a.index - b.index)
+    .map(({ bot }) => bot);
+  return { main, team };
+}
+
+/** Lines that show what the bot did rather than what it said: tool steps and turn digests. */
+export function workLine(message: WireMessage): string | null {
+  if (message.kind === "activity") return message.text?.trim() || null;
+  if (message.kind === "digest") {
+    const text = message.text?.replace(/^\[digest\]\s*·?\s*/, "").trim();
+    return text || null;
+  }
+  return null;
+}

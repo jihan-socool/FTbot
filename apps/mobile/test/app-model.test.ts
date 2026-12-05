@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { applyFrame, botStatus, cardAnswerRequests, cardOpen, emptyModel, messageText, openAsks, reduce, type OptionCardData, type WireBot, type WireMessage } from "../src/lib/model.ts";
+import { applyFrame, botStatus, cardAnswerRequests, cardOpen, emptyModel, homeSections, lastLine, messageText, openAsks, reduce, workLine, type OptionCardData, type WireBot, type WireMessage } from "../src/lib/model.ts";
 import { connectionLine } from "../src/ui/connection-line.ts";
 
 const bot = (fields: Partial<WireBot> = {}): WireBot => ({ id: "b1", threadId: "t1", name: "Scout", title: "", description: "", notifications: true, color: "blue", avatarUrl: null, unread: false, ...fields }) as WireBot;
@@ -113,5 +113,33 @@ describe("what rows say", () => {
     expect(connectionLine({ kind: "waiting", retryAt: now + 15_000, attempt: 6, offline: true }, now)!.text).toMatch(/^Computer is off/);
     expect(connectionLine({ kind: "stopped", reason: "removed" }, now)!.tone).toBe("stop");
     expect(connectionLine({ kind: "connecting", route: "wss://relay.example.com/v1/phone", attempt: 0 }, now)!.text).toMatch(/relay/);
+  });
+});
+
+describe("home", () => {
+  it("pins the main bot and puts bots that need the person first", () => {
+    const model = reduce(emptyModel(), {
+      type: "bots",
+      bots: [
+        bot({ id: "a", name: "Idle" }),
+        bot({ id: "main", name: "Main", defaultBot: {} as WireBot["defaultBot"] }),
+        bot({ id: "w", name: "Busy", activity: "working" }),
+        bot({ id: "n", name: "Asks", activity: "waiting-on-you" }),
+      ],
+    });
+    const { main, team } = homeSections(model);
+    expect(main?.id).toBe("main");
+    expect(team.map((item) => item.id)).toEqual(["n", "w", "a"]);
+  });
+
+  it("previews the newest readable line and skips work lines", () => {
+    const model = reduce(emptyModel(), {
+      type: "thread",
+      threadId: "t1",
+      messages: [text("m1", "first"), text("m2", "hello\nthere", "user"), { id: "m3", role: "bot", kind: "digest", text: "[digest] · tools: Bash ×1" } as WireMessage],
+      more: false,
+    });
+    expect(lastLine(model, bot())).toEqual({ text: "hello there", at: undefined, mine: true });
+    expect(workLine(model.threads.t1![2]!)).toBe("tools: Bash ×1");
   });
 });

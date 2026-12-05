@@ -75,29 +75,31 @@ export default function SettingsScreen() {
       </Section>
     </ScrollView>
   );
+}
 
-  function Section({ title, footer, children }: { title: string; footer?: string; children: ReactNode }) {
-    return (
-      <View style={{ gap: 6 }}>
-        <Text style={[type.footnote, styles.sectionTitle, { color: theme.muted }]}>{title.toUpperCase()}</Text>
-        <View style={[styles.group, { backgroundColor: theme.surface }]}>{children}</View>
-        {footer ? <Text style={[type.footnote, styles.sectionTitle, { color: theme.muted }]}>{footer}</Text> : null}
-      </View>
-    );
-  }
+function Section({ title, footer, children }: { title: string; footer?: string; children: ReactNode }) {
+  const theme = useTheme();
+  return (
+    <View style={{ gap: 6 }}>
+      <Text style={[type.footnote, styles.sectionTitle, { color: theme.muted }]}>{title.toUpperCase()}</Text>
+      <View style={[styles.group, { backgroundColor: theme.surface }]}>{children}</View>
+      {footer ? <Text style={[type.footnote, styles.sectionTitle, { color: theme.muted }]}>{footer}</Text> : null}
+    </View>
+  );
+}
 
-  function Row({ label, value, last }: { label: string; value?: string; last?: boolean }) {
-    return (
-      <View style={[styles.row, { borderBottomColor: theme.border, borderBottomWidth: last ? 0 : StyleSheet.hairlineWidth }]}>
-        <Text style={[type.body, { color: theme.text, flex: 1 }]} numberOfLines={1}>{label}</Text>
-        {value ? <Text style={[type.body, { color: theme.muted, flexShrink: 1 }]} numberOfLines={1}>{value}</Text> : null}
-      </View>
-    );
-  }
+function Row({ label, value, last }: { label: string; value?: string; last?: boolean }) {
+  const theme = useTheme();
+  return (
+    <View style={[styles.row, { borderBottomColor: theme.border, borderBottomWidth: last ? 0 : StyleSheet.hairlineWidth }]}>
+      <Text style={[type.body, { color: theme.text, flex: 1 }]} numberOfLines={1}>{label}</Text>
+      {value ? <Text style={[type.body, { color: theme.muted, flexShrink: 1 }]} numberOfLines={1}>{value}</Text> : null}
+    </View>
+  );
 }
 
 const styles = StyleSheet.create({
-  title: { fontSize: 32, lineHeight: 38, paddingHorizontal: 16 },
+  title: { fontSize: 34, lineHeight: 41, paddingHorizontal: 16 },
   sectionTitle: { paddingHorizontal: 32 },
   group: { marginHorizontal: 16, borderRadius: 12, overflow: "hidden" },
   row: { minHeight: 44, paddingHorizontal: 16, paddingVertical: 11, flexDirection: "row", alignItems: "center", gap: 12 },

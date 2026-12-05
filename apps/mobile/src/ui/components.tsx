@@ -1,12 +1,15 @@
 // Small shared pieces: the connection banner, a bot's avatar and status, an approval or question card, and a message.
 import Markdown from "@ronradtke/react-native-markdown-display";
 import * as Haptics from "expo-haptics";
+import { SymbolView } from "expo-symbols";
 import { useEffect, useState } from "react";
-import { ActivityIndicator, Alert, Image, Pressable, StyleSheet, Text, View } from "react-native";
+import { ActivityIndicator, Alert, Pressable, StyleSheet, Text, View } from "react-native";
 
 import type { ConnectionStatus } from "../core/connection.ts";
 import { connectionLine } from "./connection-line.ts";
-import { botStatus, cardNeedsComputer, cardOpen, messageText, type OptionCardData, type WireBot, type WireMessage } from "../lib/model.ts";
+import { botStatus, cardNeedsComputer, cardOpen, messageText, workLine, type OptionCardData, type WireBot, type WireMessage } from "../lib/model.ts";
+import { isPlanetBody, planetForColor, type PlanetBodyId } from "../../../../packages/phone-protocol/src/planet-bodies.ts";
+import { PlanetAvatar } from "./planet-avatar.tsx";
 import { botColor, type, useTheme, type Theme } from "./theme.ts";
 
 export function ConnectionBanner({ status, onRetry }: { status: ConnectionStatus | null; onRetry(): void }) {
@@ -33,9 +36,20 @@ export function ConnectionBanner({ status, onRetry }: { status: ConnectionStatus
   );
 }
 
-export function BotAvatar({ bot, size = 40, avatarUri }: { bot: Pick<WireBot, "name" | "color">; size?: number; avatarUri?: string | null }) {
+type AvatarBot = Pick<WireBot, "name" | "color" | "mascotBody" | "defaultBot">;
+
+/** The planet a bot is drawn as: its picked planet, or for the default look Earth for the main bot and its colour's
+ * planet for the rest, as on the computer. Null for the other mascots, which the phone draws as an initial. */
+export function botPlanet(bot: AvatarBot): PlanetBodyId | null {
+  if (isPlanetBody(bot.mascotBody)) return bot.mascotBody;
+  if (bot.mascotBody && bot.mascotBody !== "cursor") return null;
+  return bot.defaultBot ? "planet-earth" : planetForColor(bot.color);
+}
+
+export function BotAvatar({ bot, size = 40, working = false }: { bot: AvatarBot; size?: number; working?: boolean }) {
+  const planet = botPlanet(bot);
+  if (planet) return <PlanetAvatar body={planet} size={size} working={working} />;
   const initial = (bot.name.trim()[0] ?? "?").toUpperCase();
-  if (avatarUri) return <Image source={{ uri: avatarUri }} style={{ width: size, height: size, borderRadius: size / 2 }} />;
   return (
     <View style={{ width: size, height: size, borderRadius: size / 2, backgroundColor: botColor(bot.color), alignItems: "center", justifyContent: "center" }}>
       <Text style={{ color: "#fff", fontWeight: "700", fontSize: size * 0.42 }}>{initial}</Text>
@@ -131,27 +145,54 @@ export function MessageBubble({ message, onAnswer }: { message: WireMessage; onA
   const theme = useTheme();
   if (message.card) {
     return (
-      <View style={{ paddingHorizontal: 12, paddingVertical: 4 }}>
+      <View style={{ paddingHorizontal: 12, paddingVertical: 6 }}>
         <CardView card={message.card} onAnswer={onAnswer ?? (async () => {})} />
       </View>
     );
   }
+  const work = workLine(message);
+  if (work) {
+    return (
+      <View style={styles.work}>
+        <SymbolView name="hammer" size={12} tintColor={theme.muted} />
+        <Text numberOfLines={2} style={[type.footnote, { color: theme.muted, flex: 1 }]}>{work}</Text>
+      </View>
+    );
+  }
   const text = messageText(message);
+  const mine = message.role === "user";
   if (text === null || !text.trim()) {
     const files = message.attachments?.length ?? 0;
     if (!files) return null;
     return (
-      <View style={[styles.row, message.role === "user" ? styles.mine : styles.theirs]}>
+      <View style={[styles.row, mine ? styles.mine : styles.theirs]}>
         <Text style={[type.footnote, { color: theme.muted }]}>{files === 1 ? "1 attachment — open it on the computer" : `${files} attachments — open them on the computer`}</Text>
       </View>
     );
   }
-  const mine = message.role === "user";
-  return (
-    <View style={[styles.row, mine ? styles.mine : styles.theirs]}>
-      <View style={[styles.bubble, { backgroundColor: mine ? theme.userBubble : theme.botBubble, borderColor: mine ? "transparent" : theme.border }]}>
-        <Markdown style={markdownStyles(theme, mine)}>{text}</Markdown>
+  if (!mine) {
+    return (
+      <View style={styles.reply}>
+        <Markdown style={markdownStyles(theme, false)}>{text}</Markdown>
       </View>
+    );
+  }
+  return (
+    <View style={[styles.row, styles.mine]}>
+      <View style={[styles.bubble, { backgroundColor: theme.userBubble }]}>
+        <Markdown style={markdownStyles(theme, true)}>{text}</Markdown>
+      </View>
+    </View>
+  );
+}
+
+/** The line under a bot's last message while it has a turn running. */
+export function WorkingRow({ bot }: { bot: AvatarBot }) {
+  const theme = useTheme();
+  return (
+    <View style={styles.working} accessibilityLabel={`${bot.name} is working`}>
+      <BotAvatar bot={bot} size={26} working />
+      <Text style={[type.footnote, { color: theme.muted }]}>Working…</Text>
     </View>
   );
 }
@@ -164,5 +205,8 @@ const styles = StyleSheet.create({
   row: { paddingHorizontal: 12, paddingVertical: 3, flexDirection: "row" },
   mine: { justifyContent: "flex-end" },
   theirs: { justifyContent: "flex-start" },
-  bubble: { maxWidth: "86%", borderRadius: 18, paddingHorizontal: 14, paddingTop: 9, paddingBottom: 3, borderWidth: StyleSheet.hairlineWidth },
+  bubble: { maxWidth: "82%", borderRadius: 20, paddingHorizontal: 14, paddingTop: 9, paddingBottom: 3 },
+  reply: { paddingHorizontal: 16, paddingVertical: 6 },
+  work: { flexDirection: "row", alignItems: "center", gap: 6, paddingHorizontal: 16, paddingVertical: 3 },
+  working: { flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: 16, paddingVertical: 8 },
 });

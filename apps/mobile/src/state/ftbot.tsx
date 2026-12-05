@@ -25,6 +25,7 @@ interface FtbotContext {
   refresh(): Promise<void>;
   loadThread(threadId: string, older?: boolean): Promise<void>;
   send(bot: WireBot, text: string): Promise<void>;
+  stop(bot: WireBot): Promise<void>;
   answer(botId: string, threadId: string, messageId: string, card: OptionCardData, answer: string): Promise<void>;
   markRead(bot: WireBot): void;
 }
@@ -159,6 +160,9 @@ export function FtbotProvider({ children }: { children: ReactNode }) {
       const reply = await client().api<{ message?: WireMessage; threadId?: string }>(
         "POST", `/api/bots/${encodeURIComponent(bot.id)}/messages`, { text, threadId: bot.threadId, sendId });
       if (reply?.message) dispatch({ type: "sent", threadId: reply.threadId ?? bot.threadId, message: reply.message });
+    },
+    async stop(bot) {
+      await client().api("POST", `/api/bots/${encodeURIComponent(bot.id)}/interrupt`, { threadId: bot.threadId });
     },
     async answer(botId, threadId, messageId, card, answer) {
       for (const step of cardAnswerRequests(botId, threadId, messageId, card, answer)) {
