@@ -7,7 +7,7 @@ import { colorSwatch, MAUS_COLOR_LABEL, MAUS_COLOR_NAMES } from "@/lib/mascot";
 import { bodyName } from "@/lib/mascot-names";
 import type { Bot } from "@/state/store";
 import { BOT_PROFILE_LIMITS } from "../../shared/bot-profile";
-import { PICKABLE_SHAPE_IDS, shownBody } from "../../shared/bot-body";
+import { PICKABLE_SHAPE_IDS, pickedBody, shownBody } from "../../shared/bot-body";
 import { PLANET_BODY_IDS } from "../../shared/planet-bodies";
 import { MausAvatar } from "./Avatar";
 import { AvatarImageGenerator } from "./AvatarImageGenerator";
@@ -72,7 +72,7 @@ export function MausBotCustomize({ preview, name, nameRef, image, onName, onPatc
               aria-label={bodyName(id)}
               title={bodyName(id)}
               data-mausbot-welcome-body={id}
-              onClick={() => shape({ mascotBody: id })}
+              onClick={() => shape({ mascotBody: pickedBody(id, preview.color) })}
               className={cn("flex h-11 items-center justify-center rounded-xl", !picture && shownBody(preview.mascotBody, preview.color) === id ? "bg-ink/[0.08] ring-[1.5px] ring-inset ring-ink/25" : "hover:bg-ink/[0.05]")}
             >
               <MausAvatar color={preview.color} bodyId={id} size={30} animated={false} trackPointer={false} />

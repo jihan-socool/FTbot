@@ -11,7 +11,7 @@ import {
   type MausState,
 } from "@/lib/mascot";
 import { BOT_AVATAR_CROPS } from "../../shared/bot-avatar";
-import { EVERYDAY_BODY_IDS, FESTIVAL_IDS, FESTIVALS, shownBody, type BotBodyId } from "../../shared/bot-body";
+import { EVERYDAY_BODY_IDS, FESTIVAL_IDS, FESTIVALS, pickedBody, shownBody, type BotBodyId } from "../../shared/bot-body";
 import { BotAvatar, MausAvatar } from "./Avatar";
 import { AvatarImageGenerator } from "./AvatarImageGenerator";
 import { AvatarFraming, OrganizationAvatarIcons, RESET_MASCOT_PATCH, useAvatarImage, type AvatarPatch } from "./avatar-editing";
@@ -228,7 +228,7 @@ function BodyButton({ id, name, bot, busy, onPatch }: {
       disabled={busy}
       aria-pressed={selected}
       aria-label={t("mascot.useBody", { name })}
-      onClick={() => onPatch({ mascotBody: id })}
+      onClick={() => onPatch({ mascotBody: pickedBody(id, bot.color) })}
       className={cn(
         "flex items-center justify-center rounded-lg py-1.5 disabled:opacity-50",
         selected ? "bg-control text-ink" : "text-ink-secondary hover:bg-control/60",

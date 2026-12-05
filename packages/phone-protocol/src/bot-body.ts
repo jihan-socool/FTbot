@@ -30,6 +30,11 @@ export function shownBody(body: BotBodyId | null | undefined, color: MausColor):
   return !body || body === DEFAULT_MASCOT_BODY ? planetForColor(color) : body;
 }
 
+/** What to store when a picker chooses `body`: the default again for the planet its colour already gives it, so it keeps following the colour. */
+export function pickedBody(body: BotBodyId, color: MausColor): BotBodyId {
+  return body === planetForColor(color) ? DEFAULT_MASCOT_BODY : body;
+}
+
 export function isCarvedBody(value: unknown): value is CarvedBodyId {
   return (CARVED_BODY_IDS as readonly unknown[]).includes(value);
 }

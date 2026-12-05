@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { BOT_BODY_IDS, EVERYDAY_BODY_IDS, FESTIVAL_IDS, FESTIVALS, botBodyId, botBodySchema, isCarvedBody, isFestival, isObjectBody, shownBody } from "./bot-body.ts";
+import { BOT_BODY_IDS, EVERYDAY_BODY_IDS, FESTIVAL_IDS, FESTIVALS, botBodyId, botBodySchema, isCarvedBody, isFestival, isObjectBody, pickedBody, shownBody } from "./bot-body.ts";
 import { CARVED_BODY_IDS } from "./carved-bodies.ts";
 import { MASCOT_BODY_IDS } from "./mascot-bodies.ts";
 import { OBJECT_BODY_IDS } from "./object-bodies.ts";
@@ -30,6 +30,12 @@ describe("bot bodies", () => {
     expect(shownBody("hexagon", "red")).toBe("hexagon");
     expect(shownBody("planet-neptune", "red")).toBe("planet-neptune");
     for (const color of MAUS_COLOR_NAMES) expect(isPlanetBody(planetForColor(color))).toBe(true);
+  });
+
+  it("stores the default again when a picker chooses the planet the colour already gives", () => {
+    expect(pickedBody("planet-earth", "green")).toBe("cursor");
+    expect(pickedBody("planet-earth", "red")).toBe("planet-earth");
+    expect(pickedBody("hexagon", "green")).toBe("hexagon");
   });
 
   it("offers the planets first in the pickers, and never the cursor they stand in for", () => {
