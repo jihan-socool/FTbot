@@ -8589,6 +8589,8 @@
   "activity.tool.team.listModels": "列出模型",
   "activity.tool.team.listTeamSetup": "列出團隊設定",
   "activity.tool.team.listThreads": "列出對話",
+  "activity.tool.team.teamActivity": "團隊工作",
+  "activity.tool.team.reportToMainBot": "向主 bot 報告",
   "activity.tool.team.listTriggerEvents": "列出自動化事件",
   "activity.tool.team.listTriggers": "列出自動化",
   "activity.tool.team.manageRoom": "管理房間",

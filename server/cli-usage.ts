@@ -61,6 +61,7 @@ export const USAGE = `ftbot — your team of AI bots, ready in a few steps
   ftbot sentinel [--data-dir DIR] [--out DIR] [--once] [--json]   (read-only health scan; see --help)
   ftbot config backups | restore NAME    (dated copies of the settings file; see --help)
   ftbot browser install [--with-deps] | status
+  ftbot relay use HOST [HOST…] | status | off   (phones through a relay server of your own)
   ftbot fleet init --domain HOST [--operator USER] | create NAME --admin EMAIL [--member EMAIL] [--brand FILE]
                     [--anthropic-key-file FILE] [--cap USD] [--license-key KEY] [--memory 1G]
                   | list | users NAME add|remove EMAIL [--chat-only] | suspend NAME | resume NAME

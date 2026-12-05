@@ -129,6 +129,8 @@ export function createCompanionAccountService({
   managedEndpointNeeded = async () => null,
   /** MausBot Relay: `capable` makes a "no" need hold even right after sign-in; `legacyDevices` counts old phones. */
   relay = { capable: () => false, legacyDevices: async () => null },
+  /** The person's own relay hostnames (own-relay.mjs): while there are any, phones need no account here. */
+  ownRelayHosts = () => [],
   releaseGraceMs = DEFAULT_RELEASE_GRACE_MS,
   releaseJitterMs = DEFAULT_RELEASE_JITTER_MS,
   forcedCheckIntervalMs = DEFAULT_FORCED_CHECK_INTERVAL_MS,
@@ -229,6 +231,8 @@ export function createCompanionAccountService({
   };
 
   const settledState = () => {
+    const ownRelay = ownRelayHosts();
+    if (ownRelay.length > 0) return publicState({ available: true, status: "ready", ownRelay });
     if (!configured) {
       return publicState({
         available: false,
@@ -966,7 +970,7 @@ export function createCompanionAccountService({
 
   return Object.freeze({
     state: async () => {
-      await probeControlPlane();
+      if (ownRelayHosts().length === 0) await probeControlPlane();
       return settledState();
     },
     requestCode,

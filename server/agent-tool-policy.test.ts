@@ -10,6 +10,7 @@ describe("built-in agent tool read policy", () => {
       "list_shared_computers",
       "list_rooms",
       "list_threads",
+      "team_activity",
       "assignment_status",
       "session_search",
       "tool_result_read",
