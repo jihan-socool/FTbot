@@ -1,14 +1,15 @@
 import { describe, expect, it } from "vitest";
 
-import { BOT_BODY_IDS, FESTIVAL_IDS, FESTIVALS, botBodyId, botBodySchema, isCarvedBody, isFestival, isObjectBody } from "./bot-body.ts";
+import { BOT_BODY_IDS, EVERYDAY_BODY_IDS, FESTIVAL_IDS, FESTIVALS, botBodyId, botBodySchema, isCarvedBody, isFestival, isObjectBody, shownBody } from "./bot-body.ts";
 import { CARVED_BODY_IDS } from "./carved-bodies.ts";
 import { MASCOT_BODY_IDS } from "./mascot-bodies.ts";
 import { OBJECT_BODY_IDS } from "./object-bodies.ts";
+import { PLANET_BODY_IDS, isPlanetBody, planetForColor } from "./planet-bodies.ts";
 import { MAUS_COLOR_NAMES } from "./wire.ts";
 
 describe("bot bodies", () => {
-  it("accepts every gradient body, every festival body and every object body", () => {
-    expect(BOT_BODY_IDS).toEqual([...MASCOT_BODY_IDS, ...CARVED_BODY_IDS, ...OBJECT_BODY_IDS]);
+  it("accepts every gradient body, every festival body, every object body and every planet", () => {
+    expect(BOT_BODY_IDS).toEqual([...MASCOT_BODY_IDS, ...CARVED_BODY_IDS, ...OBJECT_BODY_IDS, ...PLANET_BODY_IDS]);
     expect(new Set(BOT_BODY_IDS).size).toBe(BOT_BODY_IDS.length);
     for (const id of BOT_BODY_IDS) expect(botBodySchema.safeParse(id).success).toBe(true);
   });
@@ -19,6 +20,22 @@ describe("bot bodies", () => {
     expect(botBodyId("star")).toBe("star");
     expect(botBodyId("hexagram")).toBe("cursor");
     expect(botBodyId(undefined)).toBe("cursor");
+  });
+
+  it("draws a bot on the default cursor as its colour's planet, and keeps any other body", () => {
+    expect(shownBody(undefined, "green")).toBe("planet-earth");
+    expect(shownBody(null, "yellow")).toBe("planet-saturn");
+    expect(shownBody("cursor", "red")).toBe("planet-mars");
+    expect(shownBody("cursor", "chrome")).toBe("planet-moon");
+    expect(shownBody("hexagon", "red")).toBe("hexagon");
+    expect(shownBody("planet-neptune", "red")).toBe("planet-neptune");
+    for (const color of MAUS_COLOR_NAMES) expect(isPlanetBody(planetForColor(color))).toBe(true);
+  });
+
+  it("offers the planets first in the pickers, and never the cursor they stand in for", () => {
+    expect(EVERYDAY_BODY_IDS.slice(0, PLANET_BODY_IDS.length)).toEqual([...PLANET_BODY_IDS]);
+    expect(EVERYDAY_BODY_IDS).not.toContain("cursor");
+    expect(new Set(EVERYDAY_BODY_IDS).size).toBe(EVERYDAY_BODY_IDS.length);
   });
 
   it("tells the festival bodies apart", () => {

@@ -1,24 +1,33 @@
-/** Every body a bot can wear: the gradient catalog, the festival bodies and the object avatars. */
+/** Every body a bot can wear: the gradient catalog, the festival bodies, the object avatars and the planets. */
 
 import { z } from "zod";
 
-import { DEFAULT_MASCOT_BODY, MASCOT_BODY_IDS } from "./mascot-bodies.ts";
+import { DEFAULT_MASCOT_BODY, MASCOT_BODY_IDS, type MascotBodyId } from "./mascot-bodies.ts";
 import { CARVED_BODY_IDS, DIWALI_BODY_IDS, HALLOWEEN_BODY_IDS, type CarvedBodyId } from "./carved-bodies.ts";
 import { OBJECT_BODY_IDS, type ObjectBodyId } from "./object-bodies.ts";
+import { PLANET_BODY_IDS, planetForColor } from "./planet-bodies.ts";
 import type { MausColor } from "./wire.ts";
 
-export const BOT_BODY_IDS = [...MASCOT_BODY_IDS, ...CARVED_BODY_IDS, ...OBJECT_BODY_IDS] as const;
+export const BOT_BODY_IDS = [...MASCOT_BODY_IDS, ...CARVED_BODY_IDS, ...OBJECT_BODY_IDS, ...PLANET_BODY_IDS] as const;
 
 export type BotBodyId = (typeof BOT_BODY_IDS)[number];
 
-/** The bodies a look picker always offers, in its order: the shapes, then the objects. */
-export const EVERYDAY_BODY_IDS = [...MASCOT_BODY_IDS, ...OBJECT_BODY_IDS] as const;
+/** The shapes a picker offers; the cursor is left out because a bot on it is drawn as its colour's planet. */
+export const PICKABLE_SHAPE_IDS = MASCOT_BODY_IDS.filter((id): id is Exclude<MascotBodyId, "cursor"> => id !== "cursor");
+
+/** The bodies a look picker always offers, in its order: the planets, the shapes, then the objects. */
+export const EVERYDAY_BODY_IDS: readonly BotBodyId[] = [...PLANET_BODY_IDS, ...PICKABLE_SHAPE_IDS, ...OBJECT_BODY_IDS];
 
 export const botBodySchema = z.enum(BOT_BODY_IDS);
 
 /** Runtime-safe read of an untrusted persisted or streamed body id. */
 export function botBodyId(value: unknown): BotBodyId {
   return botBodySchema.safeParse(value).data ?? DEFAULT_MASCOT_BODY;
+}
+
+/** The body a bot is drawn in: its colour's planet while it keeps the default cursor. */
+export function shownBody(body: BotBodyId | null | undefined, color: MausColor): BotBodyId {
+  return !body || body === DEFAULT_MASCOT_BODY ? planetForColor(color) : body;
 }
 
 export function isCarvedBody(value: unknown): value is CarvedBodyId {
