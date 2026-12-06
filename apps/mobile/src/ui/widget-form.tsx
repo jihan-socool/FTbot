@@ -26,6 +26,13 @@ const toDate = (value: string, kind: "date" | "time"): Date => {
 };
 const fromDate = (date: Date, kind: "date" | "time") =>
   kind === "date" ? `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}` : `${pad(date.getHours())}:${pad(date.getMinutes())}`;
+/** SwiftUI traps on a range whose start is after its end, as a time range can be on a daylight-saving day. */
+const pickerRange = (kind: "date" | "time", min?: string, max?: string) => {
+  const start = min ? toDate(min, kind) : undefined;
+  const end = max ? toDate(max, kind) : undefined;
+  return start && end && start > end ? undefined : { start, end };
+};
+
 export interface WidgetFormProps {
   fields: WidgetField[];
   values: WidgetValues;
@@ -258,7 +265,7 @@ function DateField({ kind, label, value, min, max, step, clearable, disabled, on
             <DatePicker
               selection={toDate(draft, kind)}
               displayedComponents={[kind === "date" ? "date" : "hourAndMinute"]}
-              range={{ start: min ? toDate(min, kind) : undefined, end: max ? toDate(max, kind) : undefined }}
+              range={pickerRange(kind, min, max)}
               onDateChange={(date) => setDraft(fromDate(date, kind))}
               modifiers={[datePickerStyle(kind === "date" ? "graphical" : "wheel")]}
             />
