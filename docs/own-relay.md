@@ -8,6 +8,10 @@ FTbot uses a relay you run yourself. Your Mac signs its own short-lived relay pa
 it, and the relay is given only the public half of that key, so no account service is involved and nobody else's
 computer can use your relay.
 
+When the iPhone is on the Mac's network after all (home Wi-Fi, or Tailscale), the app moves to the direct route by
+itself: it looks for one a few times after connecting through the relay, and each time you open the app. The relay
+then carries nothing until you leave.
+
 ## What you need
 
 - A small Linux server with Docker and a public IP address (1 CPU and 1 GB of memory is plenty).

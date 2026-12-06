@@ -2,7 +2,7 @@
 // over it, the event stream that resumes after a drop, and pairing. The socket is passed in, so tests can use Node's.
 import { fromB64u, b64u } from "../core/bytes.ts";
 import { Connection, type ConnectionStatus } from "../core/connection.ts";
-import { dialRoute, type PairedComputer } from "../core/dial-route.ts";
+import { dialRoute, isRelayRoute, type PairedComputer } from "../core/dial-route.ts";
 import type { SocketFactory } from "../core/dial.ts";
 import { followEvents, type FollowedEvents } from "../core/follow.ts";
 import { openEvents, request, type HttpRequest } from "../core/http.ts";
@@ -43,6 +43,7 @@ export class FtbotClient {
     this.connection = new Connection({
       routes: pairing.routes,
       dial: (route) => dialRoute(route, computer, socket, APP_ID),
+      isRelay: isRelayRoute,
       ...(onStatus ? { onStatus } : {}),
     });
   }
