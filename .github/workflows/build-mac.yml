@@ -101,10 +101,10 @@ jobs:
           show_logs
           kill "$pid" || true
           sleep 5
-          pkill -f "FTbot.app/Contents" || true
+          pkill -f "$app/Contents" || true
 
       - name: Install FTbot into Applications on this Mac and open it
-        if: inputs.install
+        if: inputs.install && !cancelled()
         run: |
           pkill -f "/Applications/FTbot.app/Contents" || true
           sleep 3
@@ -128,7 +128,7 @@ jobs:
           mkdir -p "$RUNNER_TEMP/shots"
           screencapture -x "$RUNNER_TEMP/shots/installed.png" || echo "::warning::no screenshot (this runner may lack Screen Recording permission)"
 
-      - if: inputs.install
+      - if: inputs.install && !cancelled()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
           name: FTbot-installed-screenshot
