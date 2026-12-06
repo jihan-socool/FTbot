@@ -225,7 +225,7 @@ export function openAsks(model: Model): { asks: Ask[]; waiting: WireBot[] } {
   for (const bot of model.bots) {
     for (const threadId of new Set([bot.threadId, ...(bot.tasks ?? []).map((task) => task.threadId)])) {
       for (const message of visibleMessages(model, threadId) ?? []) {
-        if (cardOpen(message.card)) asks.push({ bot, threadId, message: message as Ask["message"] });
+        if (cardOpen(message.card) && !message.helperIntro) asks.push({ bot, threadId, message: message as Ask["message"] });
       }
     }
   }
