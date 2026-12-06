@@ -43,8 +43,8 @@ interface FtbotContext {
   routines(): Promise<{ routines: Routine[]; runs: RoutineRun[] }>;
   setRoutineEnabled(routineId: string, enabled: boolean): Promise<void>;
   runRoutine(routineId: string): Promise<void>;
-  /** A picture the computer serves at `path`, as a data URI for <Image>; kept in memory only. */
-  image(path: string): Promise<string>;
+  /** A picture as a data URI for <Image>, kept in memory only: one the computer serves at `path`, or, with `from`, a file that message shares. */
+  image(path: string, from?: { threadId: string; messageId: string }): Promise<string>;
   /** Stops the turn in `threadId`, by default the bot's busy conversation. */
   stop(bot: WireBot, threadId?: string): Promise<void>;
   answer(botId: string, threadId: string, messageId: string, card: OptionCardData, answer: string): Promise<void>;
@@ -292,12 +292,16 @@ export function FtbotProvider({ children }: { children: ReactNode }) {
     async runRoutine(routineId) {
       await client().api("POST", `/api/routines/${encodeURIComponent(routineId)}/run`, {});
     },
-    image(path) {
-      const cached = images.current.get(path);
+    image(path, from) {
+      const key = from ? `${from.threadId}/${from.messageId}/${path}` : path;
+      const cached = images.current.get(key);
       if (cached) return cached;
-      const loading = client().bytes(path).then(({ bytes, mime }) => `data:${mime};base64,${toBase64(bytes)}`);
-      loading.catch(() => images.current.delete(path));
-      images.current.set(path, loading);
+      const fetched = from
+        ? client().bytes(`/api/threads/${encodeURIComponent(from.threadId)}/messages/${encodeURIComponent(from.messageId)}/file`, { path })
+        : client().bytes(path);
+      const loading = fetched.then(({ bytes, mime }) => `data:${mime};base64,${toBase64(bytes)}`);
+      loading.catch(() => images.current.delete(key));
+      images.current.set(key, loading);
       if (images.current.size > IMAGE_CACHE) images.current.delete(images.current.keys().next().value!);
       return loading;
     },

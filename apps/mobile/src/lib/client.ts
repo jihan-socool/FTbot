@@ -63,9 +63,9 @@ export class FtbotClient {
     return (text ? JSON.parse(text) : undefined) as T;
   }
 
-  async bytes(path: string): Promise<{ bytes: Uint8Array; mime: string }> {
+  async bytes(path: string, json?: unknown): Promise<{ bytes: Uint8Array; mime: string }> {
     const session = await this.connection.session();
-    const response = await request(session, { method: "GET", path, token: this.pairing.token });
+    const response = await request(session, { method: json === undefined ? "GET" : "POST", path, token: this.pairing.token, ...(json === undefined ? {} : { json }) });
     if (response.status >= 400) throw new ApiError(response.status, errorText(response.status, response.text()));
     return { bytes: response.body, mime: response.headers.get("content-type")?.split(";")[0]?.trim() || "application/octet-stream" };
   }

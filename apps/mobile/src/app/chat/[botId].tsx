@@ -18,6 +18,10 @@ import { fromBase64 } from "../../core/bytes.ts";
 import { composeMessage, type Attached } from "../../lib/attachments.ts";
 import { type, useTheme } from "../../ui/theme.ts";
 
+function jpegName(name: string, mime: string | undefined): string {
+  return !mime || mime === "image/jpeg" ? name.replace(/\.(heic|heif|jpe?g)$/i, "") + ".jpg" : name;
+}
+
 export default function ChatScreen() {
   const theme = useTheme();
   const insets = useSafeAreaInsets();
@@ -103,7 +107,7 @@ export default function ChatScreen() {
   };
   const fromPhotos = (assets: ImagePicker.ImagePickerAsset[]) => attach(assets.map((asset, index) => ({
     kind: "image" as const,
-    name: asset.fileName || `Photo ${index + 1}.jpg`,
+    name: jpegName(asset.fileName || `Photo ${index + 1}`, asset.mimeType),
     mime: asset.mimeType || "image/jpeg",
     uri: asset.uri,
     base64: asset.base64,
@@ -116,7 +120,7 @@ export default function ChatScreen() {
         const shot = await ImagePicker.launchCameraAsync({ mediaTypes: ["images"], base64: true, quality: 0.8 });
         if (!shot.canceled) fromPhotos(shot.assets);
       } else if (from === "photos") {
-        const chosen = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ["images"], base64: true, quality: 0.8, allowsMultipleSelection: true, selectionLimit: 4 });
+        const chosen = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ["images"], base64: true, quality: 0.8, allowsMultipleSelection: true, selectionLimit: 4, preferredAssetRepresentationMode: ImagePicker.UIImagePickerPreferredAssetRepresentationMode.Compatible });
         if (!chosen.canceled) fromPhotos(chosen.assets);
       } else {
         const chosen = await DocumentPicker.getDocumentAsync({ multiple: true, base64: true, copyToCacheDirectory: true });
@@ -152,7 +156,7 @@ export default function ChatScreen() {
       }
       return;
     }
-    setAttached([]);
+    setAttached((items) => items.filter((item) => item.error));
     if (!fresh) {
       setDraft("");
       await send(bot, text);
@@ -286,6 +290,7 @@ export default function ChatScreen() {
           ) : ((item) => (
             <MessageBubble
               message={item}
+              threadId={threadId ?? undefined}
               actions={actionsFor(item)}
               onAnswer={item.card && threadId ? (choice) => answer(bot.id, threadId, item.id, item.card!, choice) : undefined}
               onPress={item.widget && threadId && open ? (ref, values, other) => press(bot, threadId, item, ref, values, other) : undefined}

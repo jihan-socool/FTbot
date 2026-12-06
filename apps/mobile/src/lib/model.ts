@@ -1,4 +1,5 @@
 // The app's view of one computer and how its event frames change it. Plain functions, so they are tested in Node.
+import { splitAttachmentTags } from "./attachments.ts";
 import type { OptionCardData, ServerFrame, WireBot, WireMessage } from "../../../../packages/phone-protocol/src/wire.ts";
 
 export type { OptionCardData, ServerFrame, WireBot, WireMessage };
@@ -283,7 +284,9 @@ export function lastLine(model: Model, bot: WireBot): { text: string; at?: numbe
   const messages = visibleMessages(model, bot.threadId) ?? [];
   for (let i = messages.length - 1; i >= 0; i--) {
     const message = messages[i]!;
-    const text = messageText(message)?.replace(/\s+/g, " ").trim();
+    const raw = messageText(message);
+    const split = raw === null ? null : splitAttachmentTags(raw);
+    const text = (split?.text || split?.tagged.map((item) => (item.kind === "image" ? "Photo" : item.name)).join(", "))?.replace(/\s+/g, " ").trim();
     if (text) return { text, at: message.at, mine: message.role === "user" };
   }
   return null;

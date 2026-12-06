@@ -1,4 +1,5 @@
 // Small shared pieces: the connection banner, a bot's avatar and status, an approval or question card, and a message.
+import { splitAttachmentTags, type Tagged } from "../lib/attachments.ts";
 import Markdown from "@ronradtke/react-native-markdown-display";
 import { MenuView, type MenuAction } from "@expo/ui/community/menu";
 import * as Clipboard from "expo-clipboard";
@@ -355,7 +356,7 @@ export function OutgoingBubble({ outgoing, onRetry, onDiscard }: { outgoing: Out
 
 const IMAGE_WIDTH = 240;
 
-function ChatImage({ uri, path, name }: { uri?: string; path?: string; name?: string }) {
+function ChatImage({ uri, path, from, name }: { uri?: string; path?: string; from?: { threadId: string; messageId: string }; name?: string }) {
   const theme = useTheme();
   const { image } = useFtbot();
   const [source, setSource] = useState<string | null>(uri ?? null);
@@ -365,11 +366,11 @@ function ChatImage({ uri, path, name }: { uri?: string; path?: string; name?: st
   useEffect(() => {
     if (uri || !path) return;
     let live = true;
-    image(path).then((data) => live && setSource(data), () => live && setFailed(true));
+    image(path, from).then((data) => live && setSource(data), () => live && setFailed(true));
     return () => {
       live = false;
     };
-  }, [uri, path, image]);
+  }, [uri, path, from?.threadId, from?.messageId, image]); // eslint-disable-line react-hooks/exhaustive-deps
   const label = name || "Picture";
   if (!source) {
     return (
@@ -409,21 +410,22 @@ function ChatImage({ uri, path, name }: { uri?: string; path?: string; name?: st
 const servedPicture = (path: string) => path.startsWith("/api/attachments/");
 
 /** The pictures and files a message carries; files open on the computer, which keeps them. */
-function Media({ message }: { message: WireMessage }) {
+function Media({ message, tagged = [], threadId }: { message: WireMessage; tagged?: Tagged[]; threadId?: string }) {
   const theme = useTheme();
-  const attachments = message.attachments ?? [];
-  const pictures = attachments.filter((item) => item.kind === "image" && servedPicture(item.path));
+  const from = threadId ? { threadId, messageId: message.id } : undefined;
+  const attachments: Array<{ kind: string; path: string; name?: string }> = [...(message.attachments ?? []), ...tagged];
+  const pictures = attachments.filter((item) => item.kind === "image" && (servedPicture(item.path) || from));
   const files = attachments.filter((item) => !pictures.includes(item));
   if (!pictures.length && !files.length && !message.png) return null;
   return (
     <View style={styles.media}>
       {message.png ? <ChatImage uri={`data:${message.mime ?? "image/png"};base64,${message.png}`} name="Screen" /> : null}
-      {pictures.map((item) => <ChatImage key={item.path} path={item.path} name={"name" in item ? item.name : undefined} />)}
+      {pictures.map((item) => <ChatImage key={item.path} path={item.path} from={servedPicture(item.path) ? undefined : from} name={item.name} />)}
       {files.map((item) => (
         <View key={item.path} style={[styles.file, { backgroundColor: theme.surface, borderColor: theme.border }]}>
           <SymbolView name={item.kind === "audio" ? "waveform" : "doc"} size={18} tintColor={theme.muted} />
           <View style={{ flexShrink: 1 }}>
-            <Text numberOfLines={1} style={[type.subhead, { color: theme.text }]}>{item.kind === "audio" ? "Voice note" : "name" in item && item.name ? item.name : "File"}</Text>
+            <Text numberOfLines={1} style={[type.subhead, { color: theme.text }]}>{item.kind === "audio" ? "Voice note" : item.name || "File"}</Text>
             <Text style={[type.caption, { color: theme.faint }]}>Open it on the computer</Text>
           </View>
         </View>
@@ -432,7 +434,7 @@ function Media({ message }: { message: WireMessage }) {
   );
 }
 
-export function MessageBubble({ message, onAnswer, onPress, actions }: { message: WireMessage; onAnswer?(answer: string): Promise<void>; onPress?(ref: string, values?: WidgetValues, other?: WidgetOther): Promise<void>; actions?: MessageActions }) {
+export function MessageBubble({ message, threadId, onAnswer, onPress, actions }: { message: WireMessage; threadId?: string; onAnswer?(answer: string): Promise<void>; onPress?(ref: string, values?: WidgetValues, other?: WidgetOther): Promise<void>; actions?: MessageActions }) {
   const theme = useTheme();
   if (message.kind === "widget" && message.widget?.root) return <WidgetView key={message.widget.rev ?? 0} message={message} onPress={onPress} />;
   if (message.card) {
@@ -454,20 +456,21 @@ export function MessageBubble({ message, onAnswer, onPress, actions }: { message
       </View>
     );
   }
-  const text = messageText(message);
+  const raw = messageText(message);
+  const { text, tagged } = raw === null ? { text: null, tagged: [] } : splitAttachmentTags(raw);
   const mine = message.role === "user";
   if (text === null || !text.trim()) {
-    if (!files && !message.png) return null;
+    if (!files && !tagged.length && !message.png) return null;
     return (
       <View style={[styles.row, mine ? styles.mine : styles.theirs]}>
-        <Media message={message} />
+        <Media message={message} tagged={tagged} threadId={threadId} />
         <Reactions message={message} mine={mine} onToggle={actions?.react} />
       </View>
     );
   }
   return (
     <View style={[styles.row, mine ? styles.mine : styles.theirs]}>
-      <Media message={message} />
+      <Media message={message} tagged={tagged} threadId={threadId} />
       <MessageMenu message={message} text={text} actions={actions}>
         <View style={[styles.bubble, { maxWidth: "100%", backgroundColor: mine ? theme.userBubble : theme.botBubble }]}>
           <Rich text={text} mine={mine} />
