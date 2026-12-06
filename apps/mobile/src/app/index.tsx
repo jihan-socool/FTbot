@@ -142,6 +142,7 @@ export default function BotsScreen() {
       </View>
       <ConnectionBanner status={status} onRetry={retry} />
       {error && connected ? <Text style={[styles.time, styles.error, { color: theme.danger }]}>{error}</Text> : null}
+      <View style={{ flex: 1 }}>
       <FlatList
         data={bots}
         keyExtractor={(bot) => bot.id}
@@ -174,6 +175,7 @@ export default function BotsScreen() {
             style={[styles.searchInput, { color: theme.text }]}
           />
         </GlassPill>
+      </View>
       </View>
     </KeyboardAvoidingView>
   );

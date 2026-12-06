@@ -169,6 +169,7 @@ export default function ChatScreen() {
       />
       <ConnectionBanner status={status} onRetry={retry} />
       {loadError ? <Text style={[type.footnote, styles.error, { color: theme.danger }]}>{loadError}</Text> : null}
+      <View style={{ flex: 1 }}>
       {!bot ? (
         <Text style={[type.body, styles.center, { color: theme.muted }]}>This bot is not on the computer any more.</Text>
       ) : !messages ? (
@@ -237,6 +238,7 @@ export default function ChatScreen() {
             </Pressable>
           ) : null}
         </GlassPill>
+      </View>
       </View>
     </KeyboardAvoidingView>
   );
