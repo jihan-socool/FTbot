@@ -5,10 +5,11 @@ import { useState } from "react";
 import { Modal, Pressable, StyleSheet, Switch, Text, TextInput, View } from "react-native";
 
 import {
-  WIDGET_WEEKDAYS, widgetFieldOptions, widgetString, widgetTakesOther,
+  WIDGET_WEEKDAYS, widgetFieldOptions, widgetNumber, widgetString, widgetTakesOther,
   type WidgetField, type WidgetOther, type WidgetValues,
 } from "../../../../packages/phone-protocol/src/widget.ts";
 import { type, useTheme } from "./theme.ts";
+import { snapTime } from "./time.ts";
 
 const DAY_NAMES: Record<string, string> = { mon: "M", tue: "T", wed: "W", thu: "T", fri: "F", sat: "S", sun: "S" };
 const KEYBOARDS = { number: "decimal-pad", email: "email-address", tel: "phone-pad", url: "url", text: "default" } as const;
@@ -25,7 +26,6 @@ const toDate = (value: string, kind: "date" | "time"): Date => {
 };
 const fromDate = (date: Date, kind: "date" | "time") =>
   kind === "date" ? `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}` : `${pad(date.getHours())}:${pad(date.getMinutes())}`;
-
 export interface WidgetFormProps {
   fields: WidgetField[];
   values: WidgetValues;
@@ -109,6 +109,8 @@ function FieldView({ field, value, other, disabled, onValue, onOther }: {
           value={text}
           min={widgetString(field.node, "min")}
           max={widgetString(field.node, "max")}
+          step={widgetNumber(field.node, "step")}
+          clearable={field.node.clearable === true}
           disabled={disabled}
           onValue={onValue}
         />
@@ -204,12 +206,14 @@ const shown = (value: string, kind: "date" | "time") =>
     : kind === "date" ? "Pick a date" : "Pick a time";
 
 // @expo/ui 58.0.29: a Host inside the inverted chat list draws away from its row once the list moves, so the picker opens in a sheet.
-function DateField({ kind, label, value, min, max, disabled, onValue }: {
+function DateField({ kind, label, value, min, max, step, clearable, disabled, onValue }: {
   kind: "date" | "time";
   label: string;
   value: string;
   min?: string;
   max?: string;
+  step?: number;
+  clearable: boolean;
   disabled: boolean;
   onValue(value: string): void;
 }) {
@@ -217,7 +221,8 @@ function DateField({ kind, label, value, min, max, disabled, onValue }: {
   const [open, setOpen] = useState(false);
   const [draft, setDraft] = useState(value);
   const show = () => {
-    setDraft(value || fromDate(new Date(), kind));
+    const now = fromDate(new Date(), kind);
+    setDraft(value || (kind === "time" ? snapTime(now, min, max, step) : now));
     setOpen(true);
   };
   return (
@@ -233,6 +238,11 @@ function DateField({ kind, label, value, min, max, disabled, onValue }: {
       >
         <Text style={[type.body, { color: value ? theme.text : theme.faint }]}>{shown(value, kind)}</Text>
       </Pressable>
+      {clearable && value && !disabled ? (
+        <Pressable accessibilityRole="button" accessibilityLabel={`Clear ${label}`} hitSlop={8} onPress={() => onValue("")}>
+          <SymbolView name="xmark.circle.fill" size={20} tintColor={theme.faint} />
+        </Pressable>
+      ) : null}
       <Modal visible={open} animationType="slide" presentationStyle="pageSheet" onRequestClose={() => setOpen(false)}>
         <View style={[styles.sheet, { backgroundColor: theme.background }]}>
           <View style={styles.sheetBar}>
@@ -240,7 +250,7 @@ function DateField({ kind, label, value, min, max, disabled, onValue }: {
               <Text style={[type.body, { color: theme.accent }]}>Cancel</Text>
             </Pressable>
             <Text style={[type.headline, { color: theme.text }]}>{label}</Text>
-            <Pressable accessibilityRole="button" hitSlop={8} onPress={() => { onValue(draft); setOpen(false); }}>
+            <Pressable accessibilityRole="button" hitSlop={8} onPress={() => { onValue(kind === "time" ? snapTime(draft, min, max, step) : draft); setOpen(false); }}>
               <Text style={[type.body, { color: theme.accent, fontWeight: "600" }]}>Done</Text>
             </Pressable>
           </View>
@@ -248,7 +258,7 @@ function DateField({ kind, label, value, min, max, disabled, onValue }: {
             <DatePicker
               selection={toDate(draft, kind)}
               displayedComponents={[kind === "date" ? "date" : "hourAndMinute"]}
-              range={kind === "date" ? { start: min ? toDate(min, "date") : undefined, end: max ? toDate(max, "date") : undefined } : undefined}
+              range={{ start: min ? toDate(min, kind) : undefined, end: max ? toDate(max, kind) : undefined }}
               onDateChange={(date) => setDraft(fromDate(date, kind))}
               modifiers={[datePickerStyle(kind === "date" ? "graphical" : "wheel")]}
             />
