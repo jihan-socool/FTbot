@@ -224,7 +224,7 @@ export default function ChatScreen() {
             style={[type.body, styles.input, { color: theme.text }]}
           />
           {working ? (
-            <Pressable accessibilityRole="button" accessibilityLabel="Stop" disabled={!open} onPress={() => void stopTurn()} style={[styles.send, { backgroundColor: theme.text }]}>
+            <Pressable accessibilityRole="button" accessibilityLabel="Stop" accessibilityState={{ disabled: !open }} disabled={!open} onPress={() => void stopTurn()} style={[styles.send, { backgroundColor: theme.text, opacity: open ? 1 : 0.35 }]}>
               <SymbolView name="stop.fill" size={14} tintColor={theme.background} />
             </Pressable>
           ) : null}
