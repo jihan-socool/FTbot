@@ -124,6 +124,13 @@ describe("the fleet and what needs you", () => {
     model = reduce(model, { type: "cardAnswered", threadId: "ta", messageId: "q3", answer: "Deny" });
     expect(openAsks(model).asks.map((item) => item.message.id)).toEqual(["q1", "q4"]);
   });
+
+  it("keeps open cards from a bot's other loaded threads after it switches chats", () => {
+    let model = reduce(emptyModel(), { type: "bots", bots: [bot({ threadId: "t2", tasks: [{ threadId: "t1", title: "One" }, { threadId: "t2", title: "Two" }] as WireBot["tasks"] })] });
+    model = reduce(model, { type: "thread", threadId: "t1", messages: [{ ...text("q1", ""), kind: "card", card: card() } as WireMessage], more: false });
+    model = reduce(model, { type: "thread", threadId: "t2", messages: [text("m1", "hi")], more: false });
+    expect(openAsks(model).asks.map((item) => [item.threadId, item.message.id])).toEqual([["t1", "q1"]]);
+  });
 });
 
 describe("cards", () => {

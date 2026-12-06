@@ -218,13 +218,15 @@ export interface Ask {
   message: WireMessage & { card: OptionCardData };
 }
 
-/** Everything waiting on the person that the phone has loaded: each bot's open cards in its current thread, newest
- * first, then bots that say they need you without a loaded card (their chat shows why). */
+/** Everything waiting on the person that the phone has loaded: each bot's open cards in any of its loaded threads,
+ * newest first, then bots that say they need you without a loaded card (their chat shows why). */
 export function openAsks(model: Model): { asks: Ask[]; waiting: WireBot[] } {
   const asks: Ask[] = [];
   for (const bot of model.bots) {
-    for (const message of visibleMessages(model, bot.threadId) ?? []) {
-      if (cardOpen(message.card)) asks.push({ bot, threadId: bot.threadId, message: message as Ask["message"] });
+    for (const threadId of new Set([bot.threadId, ...(bot.tasks ?? []).map((task) => task.threadId)])) {
+      for (const message of visibleMessages(model, threadId) ?? []) {
+        if (cardOpen(message.card)) asks.push({ bot, threadId, message: message as Ask["message"] });
+      }
     }
   }
   asks.sort((a, b) => (b.message.at ?? 0) - (a.message.at ?? 0));
