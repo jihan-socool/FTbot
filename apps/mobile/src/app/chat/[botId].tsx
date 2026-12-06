@@ -15,6 +15,7 @@ import { MenuView } from "@expo/ui/community/menu";
 import * as DocumentPicker from "expo-document-picker";
 import * as ImagePicker from "expo-image-picker";
 import { File } from "expo-file-system";
+import { FILE_MAX_BYTES } from "../../../../../packages/phone-protocol/src/upload-limits.ts";
 import { fromBase64 } from "../../core/bytes.ts";
 import { composeMessage, pictureType, withExtension, type Attached } from "../../lib/attachments.ts";
 import { useCovered } from "../../ui/lock.ts";
@@ -25,6 +26,7 @@ interface Picked {
   name: string;
   mime: string;
   uri: string;
+  size?: number;
   read(): Promise<Uint8Array>;
 }
 
@@ -41,6 +43,7 @@ export default function ChatScreen() {
   // A new chat stays on the phone until its first message, as on the desktop: leaving it leaves nothing behind.
   const [fresh, setFresh] = useState(false);
   const threadId = bot?.threadId;
+  const editingHere = editing !== null && editing.threadId === threadId;
   const messages = fresh ? [] : threadId ? visibleMessages(model, threadId) : undefined;
   const [loadError, setLoadError] = useState<string | null>(null);
   const drafts = useRef<Record<string, string>>({});
@@ -105,16 +108,23 @@ export default function ChatScreen() {
 
   const attach = (picked: Picked[]) => {
     const key = draftKey;
-    for (const item of picked) {
+    const queued = picked.map((item) => {
       const id = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
       setAttached((items) => [...items, { id, kind: item.kind, name: item.name, mime: item.mime, uri: item.uri }], key);
-      const settle = (change: Partial<Attached>) => setAttached((items) => items.map((entry) => (entry.id === id ? { ...entry, ...change } : entry)), key);
-      void (async () => {
+      return { item, settle: (change: Partial<Attached>) => setAttached((items) => items.map((entry) => (entry.id === id ? { ...entry, ...change } : entry)), key) };
+    });
+    void (async () => {
+      for (const { item, settle } of queued) {
+        if ((item.size ?? 0) > FILE_MAX_BYTES) {
+          settle({ error: "Larger than 100 MB." });
+          continue;
+        }
         let bytes: Uint8Array;
         try {
           bytes = await item.read();
         } catch {
-          return settle({ error: "Could not read it on this phone." });
+          settle({ error: "Could not read it on this phone." });
+          continue;
         }
         const picture = item.kind === "image" ? pictureType(bytes) : undefined;
         const sent = picture ? { kind: "image" as const, name: withExtension(item.name, picture.ext), mime: picture.mime } : { kind: "file" as const, name: item.name, mime: item.mime };
@@ -124,14 +134,15 @@ export default function ChatScreen() {
         } catch (cause) {
           settle({ error: cause instanceof Error ? cause.message : String(cause) });
         }
-      })();
-    }
+      }
+    })();
   };
   const fromPhotos = (assets: ImagePicker.ImagePickerAsset[]) => attach(assets.map((asset, index) => ({
     kind: "image" as const,
     name: asset.fileName || `Photo ${index + 1}`,
     mime: asset.mimeType || "image/jpeg",
     uri: asset.uri,
+    ...(asset.fileSize ? { size: asset.fileSize } : {}),
     read: async () => (asset.base64 ? fromBase64(asset.base64) : new File(asset.uri).bytes()),
   })));
   const pick = async (from: string) => {
@@ -152,6 +163,7 @@ export default function ChatScreen() {
             name: asset.name,
             mime: asset.mimeType || "application/octet-stream",
             uri: asset.uri,
+            ...(asset.size ? { size: asset.size } : {}),
             read: () => new File(asset.uri).bytes(),
           })));
         }
@@ -163,9 +175,9 @@ export default function ChatScreen() {
 
   const submit = async () => {
     const typedText = draft.trim();
-    if (!bot || (!typedText && !ready.length) || uploading || sending) return;
-    const text = composeMessage(typedText, ready);
-    if (editing && editing.threadId === threadId) {
+    if (!bot || (!typedText && (editingHere || !ready.length)) || uploading || sending) return;
+    const text = editingHere ? typedText : composeMessage(typedText, ready);
+    if (editing && editingHere) {
       setSending(true);
       try {
         await edit(bot, editing.threadId, editing.messageId, text);
@@ -223,7 +235,7 @@ export default function ChatScreen() {
 
   const status_ = bot ? botStatus(bot) : null;
   const working = !!bot && !fresh && threadWorking(bot, bot.threadId);
-  const canSend = (!!draft.trim() || ready.length > 0) && !uploading && open && !sending;
+  const canSend = (!!draft.trim() || (!editingHere && ready.length > 0)) && !uploading && open && !sending;
   const failed = (error: unknown) => Alert.alert("Not done", error instanceof Error ? error.message : String(error));
   const startChat = () => setFresh(true);
   const pickChat = () => {
