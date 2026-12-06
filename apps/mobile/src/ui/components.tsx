@@ -238,7 +238,7 @@ function WidgetView({ message, onPress }: { message: WireMessage; onPress?(ref: 
 
 export function MessageBubble({ message, onAnswer, onPress }: { message: WireMessage; onAnswer?(answer: string): Promise<void>; onPress?(ref: string, values?: WidgetValues, other?: WidgetOther): Promise<void> }) {
   const theme = useTheme();
-  if (message.kind === "widget" && message.widget?.root) return <WidgetView message={message} onPress={onPress} />;
+  if (message.kind === "widget" && message.widget?.root) return <WidgetView key={message.widget.rev ?? 0} message={message} onPress={onPress} />;
   if (message.card) {
     return (
       <View style={{ paddingHorizontal: 12, paddingVertical: 6 }}>
