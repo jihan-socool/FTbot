@@ -121,17 +121,25 @@ jobs:
             done
             sleep 1
           done
-          test -n "$answered" || { echo "::error::the installed FTbot never answered"; tail -n 80 "$HOME/Library/Logs/FTbot"/*.log || true; exit 1; }
+          mkdir -p "$RUNNER_TEMP/shots"
+          screencapture -x "$RUNNER_TEMP/shots/installed.png" || echo "::warning::no screenshot (this runner may lack Screen Recording permission)"
+          if [ -z "$answered" ]; then
+            echo "::error::the installed FTbot never answered"
+            tail -n 30 "$HOME/Library/Logs/FTbot"/*.log || true
+            ps -axo pid,etime,command | grep "[F]Tbot.app" || true
+            pid=$(pgrep -f "/Applications/FTbot.app/Contents/MacOS/FTbot" | head -1)
+            if [ -n "$pid" ]; then sample "$pid" 3 -file "$RUNNER_TEMP/shots/main-sample.txt" >/dev/null 2>&1 || true; fi
+            exit 1
+          fi
           echo "Installed FTbot answered on port $answered after about ${second}s"
           defaults read /Applications/FTbot.app/Contents/Info.plist CFBundleShortVersionString
           sleep 10
-          mkdir -p "$RUNNER_TEMP/shots"
-          screencapture -x "$RUNNER_TEMP/shots/installed.png" || echo "::warning::no screenshot (this runner may lack Screen Recording permission)"
+          screencapture -x "$RUNNER_TEMP/shots/installed.png" || true
 
       - if: inputs.install && !cancelled()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
-          name: FTbot-installed-screenshot
+          name: FTbot-installed-diagnostics
           path: ${{ runner.temp }}/shots/
           if-no-files-found: warn
           retention-days: 14
