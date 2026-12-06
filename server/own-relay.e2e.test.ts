@@ -145,6 +145,9 @@ it("lets a phone run a chat on another of the computer's models through the rela
   expect((await chatOnly.call("GET", "/api/instances")).status).toBe(403);
   const forBot = modelChangeRequest(bot.id, bot.threadId, before, true);
   expect((await chatOnly.call(forBot.method, forBot.path, forBot.json)).status).toBe(403);
+  const back = modelChangeRequest(bot.id, bot.threadId, before, false);
+  expect((await chatOnly.call(back.method, back.path, back.json)).status).toBe(200);
+  expect(threadModel(((await chatOnly.call("GET", `/api/bots/${bot.id}`)).body as { bot: WireBot }).bot, bot.threadId)).toMatchObject(before);
   chatOnly.session.shutdown();
 }, 90_000);
 
