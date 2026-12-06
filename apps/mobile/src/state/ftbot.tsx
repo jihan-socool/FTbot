@@ -150,7 +150,7 @@ export function FtbotProvider({ children }: { children: ReactNode }) {
     if (!client) return;
     for (const [threadId, leaf] of Object.entries(model.leaves)) {
       const messages = model.threads[threadId];
-      const key = `${threadId}:${leaf}:${messages[0]?.id}:${messages.at(-1)?.id}`;
+      const key = `${threadId}:${leaf}:${messages?.[0]?.id}:${messages?.at(-1)?.id}`;
       if (!leaf || !messages || messages.some((message) => message.id === leaf) || fetchedLeaves.current.has(key)) continue;
       fetchedLeaves.current.add(key);
       client.api<{ messages: WireMessage[]; hasMore?: boolean; activeLeafId?: string | null }>(
