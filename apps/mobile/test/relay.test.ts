@@ -7,7 +7,8 @@ import { fileURLToPath } from "node:url";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { fromB64u } from "../src/core/bytes.ts";
-import { dialRoute } from "../src/core/dial-route.ts";
+import { Connection, type ConnectionStatus } from "../src/core/connection.ts";
+import { dialRoute, isRelayRoute } from "../src/core/dial-route.ts";
 import { RELAY_NOT_FOUND, webSocketFactory } from "../src/core/dial.ts";
 import { request } from "../src/core/http.ts";
 import { SessionClosed, type PhoneSession } from "../src/core/session.ts";
@@ -17,6 +18,7 @@ const SERVER = fileURLToPath(new URL("../../../companion/src/e2e/interop-server.
 const relayInstalled = existsSync(`${RELAY_DIR}node_modules/ws`);
 
 interface Ready {
+  direct: string;
   relayPhone: string;
   hostId: string;
   k: string;
@@ -86,5 +88,34 @@ describe.runIf(relayInstalled)("the phone port through a relay", () => {
     const offline = { ...computer(ready.deviceToken), hostId: randomBytes(16) };
     const missing = await dialRoute(ready.relayPhone, offline, webSocketFactory(), "ios/test").catch((caught: unknown) => caught);
     expect((missing as SessionClosed).code).toBe(RELAY_NOT_FOUND);
+  });
+
+  it("starts on the relay and moves to the direct route once it answers, with requests working throughout", async () => {
+    const routes: string[] = [];
+    const connection = new Connection({
+      routes: [ready.relayPhone, ready.direct],
+      isRelay: isRelayRoute,
+      dial: (route) => dialRoute(route, computer(ready.deviceToken), webSocketFactory(), "ios/test"),
+      onStatus: (status: ConnectionStatus) => {
+        if (status.kind === "open") routes.push(status.route);
+      },
+    });
+    connection.start();
+    try {
+      const relayed = await connection.session();
+      expect(routes).toEqual([ready.relayPhone]);
+      expect((await request(relayed, { method: "GET", path: "/api/health" })).status).toBe(200);
+      connection.networkChanged();
+      const deadline = Date.now() + 10_000;
+      while (routes.length < 2 && Date.now() < deadline) await new Promise((resolve) => setTimeout(resolve, 50));
+      expect(routes).toEqual([ready.relayPhone, ready.direct]);
+      const direct = await connection.session();
+      expect(direct).not.toBe(relayed);
+      expect((await request(direct, { method: "GET", path: "/api/health" })).status).toBe(200);
+      // The relay session had no request running, so it closed at once.
+      expect(await relayed.closed).toBe(1000);
+    } finally {
+      connection.stop();
+    }
   });
 });
