@@ -19,6 +19,7 @@ import { useFtbot } from "../state/ftbot.tsx";
 import { WidgetForm } from "./widget-form.tsx";
 import { PlanetAvatar } from "./planet-avatar.tsx";
 import { botColor, type, useTheme, type Theme } from "./theme.ts";
+import { useCovered } from "./lock.ts";
 import { dividerTime } from "./time.ts";
 
 export function ConnectionBanner({ status, onRetry }: { status: ConnectionStatus | null; onRetry(): void }) {
@@ -363,6 +364,7 @@ function ChatImage({ uri, path, from, name }: { uri?: string; path?: string; fro
   const [failed, setFailed] = useState(false);
   const [ratio, setRatio] = useState(4 / 3);
   const [viewing, setViewing] = useState(false);
+  const covered = useCovered();
   useEffect(() => {
     if (uri || !path) return;
     let live = true;
@@ -391,7 +393,7 @@ function ChatImage({ uri, path, from, name }: { uri?: string; path?: string; fro
           style={[styles.image, { aspectRatio: ratio, backgroundColor: theme.surface }]}
         />
       </Pressable>
-      <Modal visible={viewing} animationType="fade" presentationStyle="fullScreen" onRequestClose={() => setViewing(false)}>
+      <Modal visible={viewing && !covered} animationType="fade" presentationStyle="fullScreen" onRequestClose={() => setViewing(false)}>
         <View style={styles.viewer}>
           <ScrollView maximumZoomScale={4} minimumZoomScale={1} centerContent contentContainerStyle={{ flexGrow: 1, justifyContent: "center" }}>
             <Pressable accessibilityLabel={label} onPress={() => setViewing(false)}>
@@ -416,10 +418,15 @@ function Media({ message, tagged = [], threadId }: { message: WireMessage; tagge
   const attachments: Array<{ kind: string; path: string; name?: string }> = [...(message.attachments ?? []), ...tagged];
   const pictures = attachments.filter((item) => item.kind === "image" && (servedPicture(item.path) || from));
   const files = attachments.filter((item) => !pictures.includes(item));
-  if (!pictures.length && !files.length && !message.png) return null;
+  const screen = message.png
+    ? { uri: `data:${message.mime ?? "image/png"};base64,${message.png}` }
+    : message.hasImage && threadId
+      ? { path: `/api/threads/${encodeURIComponent(threadId)}/messages/${encodeURIComponent(message.id)}/image` }
+      : null;
+  if (!pictures.length && !files.length && !screen) return null;
   return (
     <View style={styles.media}>
-      {message.png ? <ChatImage uri={`data:${message.mime ?? "image/png"};base64,${message.png}`} name="Screen" /> : null}
+      {screen ? <ChatImage {...screen} name="Screen" /> : null}
       {pictures.map((item) => <ChatImage key={item.path} path={item.path} from={servedPicture(item.path) ? undefined : from} name={item.name} />)}
       {files.map((item) => (
         <View key={item.path} style={[styles.file, { backgroundColor: theme.surface, borderColor: theme.border }]}>
@@ -460,7 +467,7 @@ export function MessageBubble({ message, threadId, onAnswer, onPress, actions }:
   const { text, tagged } = raw === null ? { text: null, tagged: [] } : splitAttachmentTags(raw);
   const mine = message.role === "user";
   if (text === null || !text.trim()) {
-    if (!files && !tagged.length && !message.png) return null;
+    if (!files && !tagged.length && !message.png && !message.hasImage) return null;
     return (
       <View style={[styles.row, mine ? styles.mine : styles.theirs]}>
         <Media message={message} tagged={tagged} threadId={threadId} />

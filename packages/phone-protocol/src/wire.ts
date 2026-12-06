@@ -543,6 +543,8 @@ export interface WireMessage extends ServerTextLine, HelperIntroField, SetupCard
   turnCompletedAt?: number; savedSteps?: SavedStepsMark;
   /** screen messages: a frame of the bot's computer (base64 image) */
   png?: string;
+  /** screen messages in a page or live frame: the frame was left out; GET /api/threads/:id/messages/:messageId/image has it. */
+  hasImage?: true;
   mime?: string;
   at: number;
   /** the message this one follows; null = thread root. */

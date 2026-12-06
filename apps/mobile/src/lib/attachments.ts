@@ -23,6 +23,26 @@ export function escapeAttribute(value: string): string {
   return value.replaceAll("&", "&amp;").replaceAll('"', "&quot;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll("\t", "&#9;");
 }
 
+const PICTURES: Array<{ mime: string; ext: string; matches(bytes: Uint8Array): boolean }> = [
+  { mime: "image/jpeg", ext: "jpg", matches: (b) => b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff },
+  { mime: "image/png", ext: "png", matches: (b) => b[0] === 0x89 && ascii(b, 1, 4) === "PNG" },
+  { mime: "image/gif", ext: "gif", matches: (b) => ascii(b, 0, 4) === "GIF8" },
+  { mime: "image/webp", ext: "webp", matches: (b) => ascii(b, 0, 4) === "RIFF" && ascii(b, 8, 12) === "WEBP" },
+];
+
+const ascii = (bytes: Uint8Array, from: number, to: number) => String.fromCharCode(...bytes.subarray(from, to));
+
+/** The picture formats the computer accepts, told by their bytes: a picker's file name and type can describe another copy. */
+export function pictureType(bytes: Uint8Array): { mime: string; ext: string } | undefined {
+  const found = PICTURES.find((picture) => picture.matches(bytes));
+  return found && { mime: found.mime, ext: found.ext };
+}
+
+export function withExtension(name: string, ext: string): string {
+  const dot = name.lastIndexOf(".");
+  return `${dot > 0 ? name.slice(0, dot) : name}.${ext}`;
+}
+
 export interface Tagged {
   kind: "image" | "file";
   path: string;

@@ -14,12 +14,18 @@ import { GlassPill } from "../../ui/glass.tsx";
 import { MenuView } from "@expo/ui/community/menu";
 import * as DocumentPicker from "expo-document-picker";
 import * as ImagePicker from "expo-image-picker";
+import { File } from "expo-file-system";
 import { fromBase64 } from "../../core/bytes.ts";
-import { composeMessage, type Attached } from "../../lib/attachments.ts";
+import { composeMessage, pictureType, withExtension, type Attached } from "../../lib/attachments.ts";
+import { useCovered } from "../../ui/lock.ts";
 import { type, useTheme } from "../../ui/theme.ts";
 
-function jpegName(name: string, mime: string | undefined): string {
-  return !mime || mime === "image/jpeg" ? name.replace(/\.(heic|heif|jpe?g)$/i, "") + ".jpg" : name;
+interface Picked {
+  kind: "image" | "file";
+  name: string;
+  mime: string;
+  uri: string;
+  read(): Promise<Uint8Array>;
 }
 
 export default function ChatScreen() {
@@ -27,11 +33,10 @@ export default function ChatScreen() {
   const insets = useSafeAreaInsets();
   const { botId } = useLocalSearchParams<{ botId: string }>();
   const { model, status, outbox, upload, loadThread, send, retrySend, discardSend, edit, react, stop, answer, press, markRead, retry, newChat, switchChat } = useFtbot();
-  const [editing, setEditing] = useState<{ threadId: string; messageId: string } | null>(null);
+  const [editing, setEditing] = useState<{ threadId: string; messageId: string; draft: string } | null>(null);
   const [selecting, setSelecting] = useState<string | null>(null);
-  const [attached, setAttached] = useState<Attached[]>([]);
-  const uploading = attached.some((item) => !item.path && !item.error);
-  const ready = attached.filter((item) => item.path);
+  const covered = useCovered();
+  const [attachedBy, setAttachedBy] = useState<Record<string, Attached[]>>({});
   const bot = model.bots.find((item) => item.id === botId);
   // A new chat stays on the phone until its first message, as on the desktop: leaving it leaves nothing behind.
   const [fresh, setFresh] = useState(false);
@@ -42,6 +47,11 @@ export default function ChatScreen() {
   const draftKey = fresh ? "new" : threadId ?? "";
   const shownKey = useRef(draftKey);
   shownKey.current = draftKey;
+  const attached = attachedBy[draftKey] ?? [];
+  const setAttached = (change: (items: Attached[]) => Attached[], key = draftKey) =>
+    setAttachedBy((all) => ({ ...all, [key]: change(all[key] ?? []) }));
+  const uploading = attached.some((item) => !item.path && !item.error);
+  const ready = attached.filter((item) => item.path);
   const [draft, setDraftText] = useState("");
   const setDraft = (text: string) => {
     drafts.current[draftKey] = text;
@@ -93,24 +103,36 @@ export default function ChatScreen() {
   const outgoing = useMemo(() => (fresh || !threadId ? [] : outbox.filter((item) => item.threadId === threadId)), [outbox, threadId, fresh]);
   const rows = useMemo(() => chatRows(shown, fresh ? null : unreadAt.current?.id, outgoing).reverse(), [shown, fresh, outgoing]);
 
-  const attach = (picked: Array<{ kind: "image" | "file"; name: string; mime: string; uri: string; base64?: string | null }>) => {
+  const attach = (picked: Picked[]) => {
+    const key = draftKey;
     for (const item of picked) {
       const id = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
-      setAttached((items) => [...items, { id, kind: item.kind, name: item.name, mime: item.mime, uri: item.uri }]);
-      const settle = (change: Partial<Attached>) => setAttached((items) => items.map((entry) => (entry.id === id ? { ...entry, ...change } : entry)));
-      if (!item.base64) {
-        settle({ error: "Could not read it on this phone." });
-        continue;
-      }
-      upload(fromBase64(item.base64), item.kind, item.name, item.mime).then((path) => settle({ path }), (cause: unknown) => settle({ error: cause instanceof Error ? cause.message : String(cause) }));
+      setAttached((items) => [...items, { id, kind: item.kind, name: item.name, mime: item.mime, uri: item.uri }], key);
+      const settle = (change: Partial<Attached>) => setAttached((items) => items.map((entry) => (entry.id === id ? { ...entry, ...change } : entry)), key);
+      void (async () => {
+        let bytes: Uint8Array;
+        try {
+          bytes = await item.read();
+        } catch {
+          return settle({ error: "Could not read it on this phone." });
+        }
+        const picture = item.kind === "image" ? pictureType(bytes) : undefined;
+        const sent = picture ? { kind: "image" as const, name: withExtension(item.name, picture.ext), mime: picture.mime } : { kind: "file" as const, name: item.name, mime: item.mime };
+        settle(sent);
+        try {
+          settle({ path: await upload(bytes, sent.kind, sent.name, sent.mime) });
+        } catch (cause) {
+          settle({ error: cause instanceof Error ? cause.message : String(cause) });
+        }
+      })();
     }
   };
   const fromPhotos = (assets: ImagePicker.ImagePickerAsset[]) => attach(assets.map((asset, index) => ({
     kind: "image" as const,
-    name: jpegName(asset.fileName || `Photo ${index + 1}`, asset.mimeType),
+    name: asset.fileName || `Photo ${index + 1}`,
     mime: asset.mimeType || "image/jpeg",
     uri: asset.uri,
-    base64: asset.base64,
+    read: async () => (asset.base64 ? fromBase64(asset.base64) : new File(asset.uri).bytes()),
   })));
   const pick = async (from: string) => {
     try {
@@ -123,14 +145,14 @@ export default function ChatScreen() {
         const chosen = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ["images"], base64: true, quality: 0.8, allowsMultipleSelection: true, selectionLimit: 4, preferredAssetRepresentationMode: ImagePicker.UIImagePickerPreferredAssetRepresentationMode.Compatible });
         if (!chosen.canceled) fromPhotos(chosen.assets);
       } else {
-        const chosen = await DocumentPicker.getDocumentAsync({ multiple: true, base64: true, copyToCacheDirectory: true });
+        const chosen = await DocumentPicker.getDocumentAsync({ multiple: true, copyToCacheDirectory: true });
         if (!chosen.canceled) {
           attach(chosen.assets.map((asset) => ({
             kind: asset.mimeType?.startsWith("image/") ? "image" as const : "file" as const,
             name: asset.name,
             mime: asset.mimeType || "application/octet-stream",
             uri: asset.uri,
-            base64: asset.base64,
+            read: () => new File(asset.uri).bytes(),
           })));
         }
       }
@@ -148,7 +170,7 @@ export default function ChatScreen() {
       try {
         await edit(bot, editing.threadId, editing.messageId, text);
         setEditing(null);
-        setDraft("");
+        setDraft(editing.draft);
       } catch (error) {
         Alert.alert("Not edited", error instanceof Error ? error.message : String(error));
       } finally {
@@ -184,7 +206,7 @@ export default function ChatScreen() {
       select: setSelecting,
       ...(open ? { react: (emoji: string, on: boolean) => void react(threadId, message.id, emoji, on).catch(failed) } : {}),
       ...(editable ? { edit: (text: string) => {
-        setEditing({ threadId, messageId: message.id });
+        setEditing((current) => ({ threadId, messageId: message.id, draft: current?.threadId === threadId ? current.draft : draft }));
         setDraft(text);
       } } : {}),
     };
@@ -313,7 +335,7 @@ export default function ChatScreen() {
           <View style={styles.editing}>
             <SymbolView name="pencil" size={13} tintColor={theme.muted} />
             <Text style={[type.footnote, { color: theme.muted, flex: 1 }]}>Editing message</Text>
-            <Pressable accessibilityRole="button" accessibilityLabel="Cancel editing" hitSlop={8} onPress={() => { setEditing(null); setDraft(""); }}>
+            <Pressable accessibilityRole="button" accessibilityLabel="Cancel editing" hitSlop={8} onPress={() => { setDraft(editing.draft); setEditing(null); }}>
               <SymbolView name="xmark.circle.fill" size={18} tintColor={theme.faint} />
             </Pressable>
           </View>
@@ -372,7 +394,7 @@ export default function ChatScreen() {
         </GlassPill>
       </View>
       </View>
-      <Modal visible={selecting !== null} presentationStyle="pageSheet" animationType="slide" onRequestClose={() => setSelecting(null)}>
+      <Modal visible={selecting !== null && !covered} presentationStyle="pageSheet" animationType="slide" onRequestClose={() => setSelecting(null)}>
         <View style={[styles.sheet, { backgroundColor: theme.background }]}>
           <View style={styles.sheetBar}>
             <Text style={[type.headline, { color: theme.text }]}>Select Text</Text>

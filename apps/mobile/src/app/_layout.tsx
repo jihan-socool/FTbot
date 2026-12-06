@@ -11,6 +11,7 @@ import { SafeAreaProvider } from "react-native-safe-area-context";
 import { loadLockEnabled } from "../lib/pairing-store.ts";
 import { logSocketFrames, nativeLog } from "../../modules/ftbot-socket/index.ts";
 import { FtbotProvider, useFtbot } from "../state/ftbot.tsx";
+import { Covered } from "../ui/lock.ts";
 import { type, useTheme } from "../ui/theme.ts";
 
 export const unstable_settings = { anchor: "index" };
@@ -94,7 +95,7 @@ function LockGate({ children }: { children: ReactNode }) {
   return (
     <View style={{ flex: 1 }}>
       <View style={{ flex: 1 }} accessibilityElementsHidden={locked !== false || shielded} importantForAccessibility={locked !== false || shielded ? "no-hide-descendants" : "auto"}>
-        {children}
+        <Covered.Provider value={locked !== false || shielded}>{children}</Covered.Provider>
       </View>
       {locked !== false || shielded ? (
         <View style={{ position: "absolute", inset: 0, backgroundColor: theme.background, alignItems: "center", justifyContent: "center", gap: 16 }}>
