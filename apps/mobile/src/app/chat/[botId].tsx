@@ -196,7 +196,7 @@ export default function ChatScreen() {
             <MessageBubble
               message={item}
               onAnswer={item.card && threadId ? (choice) => answer(bot.id, threadId, item.id, item.card!, choice) : undefined}
-              onPress={item.widget && threadId && open ? (ref) => press(bot, threadId, item, ref) : undefined}
+              onPress={item.widget && threadId && open ? (ref, values, other) => press(bot, threadId, item, ref, values, other) : undefined}
             />
           )}
         />

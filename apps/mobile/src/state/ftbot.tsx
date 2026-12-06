@@ -8,6 +8,7 @@ import { ApiError, FtbotClient } from "../lib/client.ts";
 import { busyThread, cardAnswerRequests, emptyModel, liveTurnId, reduce, unreadThreads, type Model, type OptionCardData, type ServerFrame, type WireBot, type WireMessage } from "../lib/model.ts";
 import { clearPairing, loadPairing, savePairing, type Pairing } from "../lib/pairing-store.ts";
 import { nativeSocketFactory } from "../../modules/ftbot-socket/index.ts";
+import type { WidgetOther, WidgetValues } from "../../../../packages/phone-protocol/src/widget.ts";
 
 const PAGE = 50;
 /** Newest messages of each bot's current thread, read with the bot list: enough to find what waits on the person. */
@@ -37,7 +38,7 @@ interface FtbotContext {
   /** Selects one of the bot's conversations (on the computer too, as on the desktop). */
   switchChat(bot: WireBot, threadId: string): Promise<void>;
   /** Presses a button of a bot's widget, as the desktop sends it: the server turns it into the person's answer. */
-  press(bot: WireBot, threadId: string, message: WireMessage, ref: string): Promise<void>;
+  press(bot: WireBot, threadId: string, message: WireMessage, ref: string, values?: WidgetValues, other?: WidgetOther): Promise<void>;
 }
 
 const Context = createContext<FtbotContext | null>(null);
@@ -223,11 +224,11 @@ export function FtbotProvider({ children }: { children: ReactNode }) {
       if (!bot.unread) return;
       clientRef.current?.api("POST", `/api/bots/${encodeURIComponent(bot.id)}/read`, { threadId: bot.threadId }).catch(() => {});
     },
-    async press(bot, threadId, message, ref) {
+    async press(bot, threadId, message, ref, values, other) {
       const sendId = `ios-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
       const reply = await client().api<{ message?: WireMessage; threadId?: string }>(
         "POST", `/api/bots/${encodeURIComponent(bot.id)}/messages`,
-        { threadId, sendId, widgetAction: { messageId: message.id, ref, ...(message.widget?.rev !== undefined ? { rev: message.widget.rev } : {}) } });
+        { threadId, sendId, widgetAction: { messageId: message.id, ref, ...(message.widget?.rev !== undefined ? { rev: message.widget.rev } : {}), ...(values ? { values } : {}), ...(other ? { other } : {}) } });
       if (reply?.message) dispatch({ type: "sent", threadId: reply.threadId ?? threadId, message: reply.message });
     },
     async createBot(name) {
