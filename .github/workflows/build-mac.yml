@@ -15,6 +15,10 @@ on:
         description: Also install FTbot into /Applications on the build Mac and leave it open
         type: boolean
         default: false
+      check:
+        description: Only check that the FTbot installed on the build Mac answers, without building
+        type: boolean
+        default: false
   push:
     tags: ["v*"]
 
@@ -26,8 +30,35 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  installed:
+    name: Check the installed FTbot
+    if: inputs.check
+    runs-on: [self-hosted, macOS, ARM64]
+    timeout-minutes: 5
+    steps:
+      - run: |
+          defaults read /Applications/FTbot.app/Contents/Info.plist CFBundleShortVersionString
+          ps -axo pid,etime,command | grep "[/]Applications/FTbot.app/Contents/MacOS/FTbot" || true
+          answered=""
+          for port in 8799 18799 28799; do
+            if curl -fsS --max-time 3 "http://127.0.0.1:$port/api/health" | grep -q '"app":"ftbot"'; then answered=$port; break; fi
+          done
+          mkdir -p "$RUNNER_TEMP/shots"
+          screencapture -x "$RUNNER_TEMP/shots/installed.png" || true
+          tail -n 15 "$HOME/Library/Logs/FTbot/server.log" || true
+          test -n "$answered" || { echo "::error::the installed FTbot does not answer"; exit 1; }
+          echo "Installed FTbot answers on port $answered"
+      - if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: FTbot-installed-check
+          path: ${{ runner.temp }}/shots/
+          if-no-files-found: warn
+          retention-days: 14
+
   mac:
     name: macOS arm64 DMG (ad-hoc signed)
+    if: ${{ !inputs.check }}
     runs-on: [self-hosted, macOS, ARM64]
     timeout-minutes: 120
     steps:
