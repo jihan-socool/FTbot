@@ -541,10 +541,8 @@ export interface WireMessage extends ServerTextLine, HelperIntroField, SetupCard
   /** The last assistant text item from a settled provider turn. */
   turnTerminal?: boolean;
   turnCompletedAt?: number; savedSteps?: SavedStepsMark;
-  /** screen messages: a frame of the bot's computer (base64 image) */
-  png?: string;
-  /** screen messages in a page or live frame: the frame was left out; GET /api/threads/:id/messages/:messageId/image has it. */
-  hasImage?: true;
+  /** screen messages: a frame of the bot's computer (base64 image). Pages and live frames drop it and set hasImage: GET /api/threads/:id/messages/:messageId/image serves it. */
+  png?: string; hasImage?: true;
   mime?: string;
   at: number;
   /** the message this one follows; null = thread root. */
