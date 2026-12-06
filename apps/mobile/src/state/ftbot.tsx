@@ -155,7 +155,10 @@ export function FtbotProvider({ children }: { children: ReactNode }) {
       fetchedLeaves.current.add(key);
       client.api<{ messages: WireMessage[]; hasMore?: boolean; activeLeafId?: string | null }>(
         "GET", `/api/threads/${encodeURIComponent(threadId)}/messages?limit=${PAGE}&around=${encodeURIComponent(leaf)}`)
-        .then((page) => dispatch({ type: "thread", threadId, messages: page.messages, more: page.hasMore === true, leaf: page.activeLeafId }))
+        .then((page) => {
+          dispatch({ type: "thread", threadId, messages: page.messages, more: page.hasMore === true, leaf: page.activeLeafId });
+          if (page.messages.some((message) => message.id === leaf)) fetchedLeaves.current.delete(key);
+        })
         .catch(() => {});
     }
   }, [model.leaves, model.threads]);
