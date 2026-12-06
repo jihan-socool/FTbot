@@ -102,6 +102,8 @@ jobs:
           kill "$pid" || true
           sleep 5
           pkill -f "$app/Contents" || true
+          sleep 3
+          pkill -9 -f "$app/Contents" || true
 
       - name: Install FTbot into Applications on this Mac and open it
         if: inputs.install && !cancelled()
