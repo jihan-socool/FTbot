@@ -10,6 +10,11 @@ name: Build FTbot for Mac
 
 on:
   workflow_dispatch:
+    inputs:
+      install:
+        description: Also install FTbot into /Applications on the build Mac and leave it open
+        type: boolean
+        default: false
   push:
     tags: ["v*"]
 
@@ -97,6 +102,39 @@ jobs:
           kill "$pid" || true
           sleep 5
           pkill -f "FTbot.app/Contents" || true
+
+      - name: Install FTbot into Applications on this Mac and open it
+        if: inputs.install
+        run: |
+          pkill -f "/Applications/FTbot.app/Contents" || true
+          sleep 3
+          rm -rf /Applications/FTbot.app
+          ditto release/mac-arm64/FTbot.app /Applications/FTbot.app
+          xattr -dr com.apple.quarantine /Applications/FTbot.app || true
+          open -a /Applications/FTbot.app
+          answered=""
+          for second in $(seq 1 120); do
+            for port in 8799 18799 28799; do
+              if curl -fsS --max-time 2 "http://127.0.0.1:$port/api/health" 2>/dev/null | grep -q '"app":"ftbot"'; then
+                answered=$port; break 2
+              fi
+            done
+            sleep 1
+          done
+          test -n "$answered" || { echo "::error::the installed FTbot never answered"; tail -n 80 "$HOME/Library/Logs/FTbot"/*.log || true; exit 1; }
+          echo "Installed FTbot answered on port $answered after about ${second}s"
+          defaults read /Applications/FTbot.app/Contents/Info.plist CFBundleShortVersionString
+          sleep 10
+          mkdir -p "$RUNNER_TEMP/shots"
+          screencapture -x "$RUNNER_TEMP/shots/installed.png" || echo "::warning::no screenshot (this runner may lack Screen Recording permission)"
+
+      - if: inputs.install
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: FTbot-installed-screenshot
+          path: ${{ runner.temp }}/shots/
+          if-no-files-found: warn
+          retention-days: 14
 
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
