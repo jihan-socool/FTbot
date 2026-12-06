@@ -352,7 +352,7 @@ export default function ChatScreen() {
             </Pressable>
           </View>
         ) : null}
-        {attached.length ? (
+        {attached.length && !editingHere ? (
           <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.tray} keyboardShouldPersistTaps="handled">
             {attached.map((item) => (
               <View key={item.id} accessibilityLabel={`${item.name}${item.error ? `, not attached: ${item.error}` : item.path ? "" : ", uploading"}`} style={[styles.chip, { backgroundColor: theme.surface, borderColor: item.error ? theme.danger : theme.border }]}>
@@ -370,7 +370,7 @@ export default function ChatScreen() {
           </ScrollView>
         ) : null}
         <GlassPill style={styles.field}>
-          <MenuView
+          {editingHere ? null : <MenuView
             colorScheme={theme.dark ? "dark" : "light"}
             actions={[
               { id: "camera", title: "Camera", image: "camera" },
@@ -382,7 +382,7 @@ export default function ChatScreen() {
             <View accessibilityRole="button" accessibilityLabel="Attach" style={[styles.plus, { opacity: open && bot ? 1 : 0.35 }]}>
               <SymbolView name="plus" size={18} weight="semibold" tintColor={theme.text} />
             </View>
-          </MenuView>
+          </MenuView>}
           <TextInput
             value={draft}
             onChangeText={setDraft}
