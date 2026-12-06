@@ -106,7 +106,7 @@ function FieldView({ field, value, other, disabled, onValue, onOther }: {
       return (
         <View style={styles.switchRow}>
           <Text style={[type.body, { color: theme.text, flex: 1 }]}>{label}</Text>
-          <Host matchContents colorScheme={theme.dark ? "dark" : "light"} pointerEvents={disabled ? "none" : "auto"}>
+          <Host matchContents={{ horizontal: true }} alignment="trailing" style={styles.picker} colorScheme={theme.dark ? "dark" : "light"} pointerEvents={disabled ? "none" : "auto"}>
             <DatePicker
               selection={toDate(text, kind)}
               displayedComponents={[kind === "date" ? "date" : "hourAndMinute"]}
@@ -192,6 +192,7 @@ const styles = StyleSheet.create({
   switchRow: { flexDirection: "row", alignItems: "center", gap: 12, minHeight: 44 },
   input: { minHeight: 44, borderRadius: 12, borderWidth: StyleSheet.hairlineWidth, paddingHorizontal: 12, paddingVertical: 10, fontSize: 17 },
   multiline: { minHeight: 88, textAlignVertical: "top" },
+  picker: { height: 36 },
   days: { flexDirection: "row", gap: 6 },
   day: { flex: 1, aspectRatio: 1, maxWidth: 44, borderRadius: 22, borderWidth: StyleSheet.hairlineWidth, alignItems: "center", justifyContent: "center" },
   choice: { minHeight: 44, borderRadius: 12, borderWidth: 1, paddingHorizontal: 12, flexDirection: "row", alignItems: "center", gap: 8 },

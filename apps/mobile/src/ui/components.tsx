@@ -163,8 +163,8 @@ const withoutControls = <T extends { type?: unknown; name?: unknown; children?: 
       : node;
 
 /** A widget's text without its buttons and fields: those are drawn under it. */
-export const widgetBody = (root: WidgetTree): string =>
-  widgetToText(withoutControls(root)).replace(/\n{3,}/g, "\n\n").trim();
+export const widgetBody = ({ confirm: _confirm, cancel: _cancel, ...root }: WidgetTree): string =>
+  widgetToText(withoutControls(root as WidgetTree)).replace(/\n{3,}/g, "\n\n").trim();
 
 /** A bot's widget: its readable text, its fields and its buttons. */
 function WidgetView({ message, onPress }: { message: WireMessage; onPress?(ref: string, values?: WidgetValues, other?: WidgetOther): Promise<void> }) {
