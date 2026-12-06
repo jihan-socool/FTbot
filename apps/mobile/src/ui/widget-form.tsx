@@ -1,6 +1,8 @@
 import { DatePicker, Host } from "@expo/ui/swift-ui";
+import { datePickerStyle } from "@expo/ui/swift-ui/modifiers";
 import { SymbolView } from "expo-symbols";
-import { Pressable, StyleSheet, Switch, Text, TextInput, View } from "react-native";
+import { useState } from "react";
+import { Modal, Pressable, StyleSheet, Switch, Text, TextInput, View } from "react-native";
 
 import {
   WIDGET_WEEKDAYS, widgetFieldOptions, widgetString, widgetTakesOther,
@@ -99,24 +101,18 @@ function FieldView({ field, value, other, disabled, onValue, onOther }: {
         </View>
       );
     case "DatePicker":
-    case "TimePicker": {
-      const kind = field.type === "DatePicker" ? "date" : "time";
-      const min = widgetString(field.node, "min");
-      const max = widgetString(field.node, "max");
+    case "TimePicker":
       return (
-        <View style={styles.switchRow}>
-          <Text style={[type.body, { color: theme.text, flex: 1 }]}>{label}</Text>
-          <Host matchContents={{ horizontal: true }} alignment="trailing" style={styles.picker} colorScheme={theme.dark ? "dark" : "light"} pointerEvents={disabled ? "none" : "auto"}>
-            <DatePicker
-              selection={toDate(text, kind)}
-              displayedComponents={[kind === "date" ? "date" : "hourAndMinute"]}
-              range={kind === "date" ? { start: min ? toDate(min, "date") : undefined, end: max ? toDate(max, "date") : undefined } : undefined}
-              onDateChange={(date) => onValue(fromDate(date, kind))}
-            />
-          </Host>
-        </View>
+        <DateField
+          kind={field.type === "DatePicker" ? "date" : "time"}
+          label={label}
+          value={text}
+          min={widgetString(field.node, "min")}
+          max={widgetString(field.node, "max")}
+          disabled={disabled}
+          onValue={onValue}
+        />
       );
-    }
     case "DayPicker": {
       const picked = new Set(text.split(",").filter(Boolean));
       const toggle = (day: string) => {
@@ -192,8 +188,73 @@ const styles = StyleSheet.create({
   switchRow: { flexDirection: "row", alignItems: "center", gap: 12, minHeight: 44 },
   input: { minHeight: 44, borderRadius: 12, borderWidth: StyleSheet.hairlineWidth, paddingHorizontal: 12, paddingVertical: 10, fontSize: 17 },
   multiline: { minHeight: 88, textAlignVertical: "top" },
-  picker: { height: 36 },
+  pill: { minHeight: 36, borderRadius: 10, paddingHorizontal: 12, justifyContent: "center" },
+  sheet: { flex: 1, paddingHorizontal: 16, paddingTop: 12, gap: 12 },
+  sheetBar: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", minHeight: 44 },
   days: { flexDirection: "row", gap: 6 },
   day: { flex: 1, aspectRatio: 1, maxWidth: 44, borderRadius: 22, borderWidth: StyleSheet.hairlineWidth, alignItems: "center", justifyContent: "center" },
   choice: { minHeight: 44, borderRadius: 12, borderWidth: 1, paddingHorizontal: 12, flexDirection: "row", alignItems: "center", gap: 8 },
 });
+
+const shown = (value: string, kind: "date" | "time") =>
+  value
+    ? kind === "date"
+      ? toDate(value, "date").toLocaleDateString(undefined, { year: "numeric", month: "short", day: "numeric" })
+      : toDate(value, "time").toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" })
+    : kind === "date" ? "Pick a date" : "Pick a time";
+
+// @expo/ui 58.0.29: a Host inside the inverted chat list draws away from its row once the list moves, so the picker opens in a sheet.
+function DateField({ kind, label, value, min, max, disabled, onValue }: {
+  kind: "date" | "time";
+  label: string;
+  value: string;
+  min?: string;
+  max?: string;
+  disabled: boolean;
+  onValue(value: string): void;
+}) {
+  const theme = useTheme();
+  const [open, setOpen] = useState(false);
+  const [draft, setDraft] = useState(value);
+  const show = () => {
+    setDraft(value || fromDate(new Date(), kind));
+    setOpen(true);
+  };
+  return (
+    <View style={styles.switchRow}>
+      <Text style={[type.body, { color: theme.text, flex: 1 }]}>{label}</Text>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={`${label}, ${shown(value, kind)}`}
+        accessibilityState={{ disabled }}
+        disabled={disabled}
+        onPress={show}
+        style={({ pressed }) => [styles.pill, { backgroundColor: theme.surfaceRaised, opacity: pressed ? 0.6 : 1 }]}
+      >
+        <Text style={[type.body, { color: value ? theme.text : theme.faint }]}>{shown(value, kind)}</Text>
+      </Pressable>
+      <Modal visible={open} animationType="slide" presentationStyle="pageSheet" onRequestClose={() => setOpen(false)}>
+        <View style={[styles.sheet, { backgroundColor: theme.background }]}>
+          <View style={styles.sheetBar}>
+            <Pressable accessibilityRole="button" hitSlop={8} onPress={() => setOpen(false)}>
+              <Text style={[type.body, { color: theme.accent }]}>Cancel</Text>
+            </Pressable>
+            <Text style={[type.headline, { color: theme.text }]}>{label}</Text>
+            <Pressable accessibilityRole="button" hitSlop={8} onPress={() => { onValue(draft); setOpen(false); }}>
+              <Text style={[type.body, { color: theme.accent, fontWeight: "600" }]}>Done</Text>
+            </Pressable>
+          </View>
+          <Host matchContents={{ vertical: true }} colorScheme={theme.dark ? "dark" : "light"}>
+            <DatePicker
+              selection={toDate(draft, kind)}
+              displayedComponents={[kind === "date" ? "date" : "hourAndMinute"]}
+              range={kind === "date" ? { start: min ? toDate(min, "date") : undefined, end: max ? toDate(max, "date") : undefined } : undefined}
+              onDateChange={(date) => setDraft(fromDate(date, kind))}
+              modifiers={[datePickerStyle(kind === "date" ? "graphical" : "wheel")]}
+            />
+          </Host>
+        </View>
+      </Modal>
+    </View>
+  );
+}
