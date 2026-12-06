@@ -10,6 +10,7 @@ import { SymbolView } from "expo-symbols";
 import { botStatus, currentStep, quietRow, threadWorking, visibleMessages, type WireMessage } from "../../lib/model.ts";
 import { useFtbot } from "../../state/ftbot.tsx";
 import { BotAvatar, ConnectionBanner, MessageBubble, WorkingRow } from "../../ui/components.tsx";
+import { GlassPill } from "../../ui/glass.tsx";
 import { type, useTheme } from "../../ui/theme.ts";
 
 export default function ChatScreen() {
@@ -42,6 +43,7 @@ export default function ChatScreen() {
   const [keyboardUp, setKeyboardUp] = useState(false);
   const list = useRef<FlatList<WireMessage>>(null);
   const [scrolledUp, setScrolledUp] = useState(false);
+  const [barHeight, setBarHeight] = useState(0);
 
   useEffect(() => {
     const show = Keyboard.addListener("keyboardWillShow", () => setKeyboardUp(true));
@@ -179,7 +181,8 @@ export default function ChatScreen() {
           onScroll={(event) => setScrolledUp(event.nativeEvent.contentOffset.y > 400)}
           scrollEventThrottle={100}
           keyExtractor={(message: WireMessage) => message.id}
-          contentContainerStyle={{ paddingVertical: 10, flexGrow: 1 }}
+          contentContainerStyle={{ paddingTop: 10 + barHeight, paddingBottom: 10, flexGrow: 1 }}
+          scrollIndicatorInsets={{ top: barHeight }}
           onEndReached={() => void olderPage()}
           onEndReachedThreshold={0.4}
           ListHeaderComponent={working ? <WorkingRow bot={bot} step={threadId ? currentStep(model, threadId) : null} /> : undefined}
@@ -206,13 +209,13 @@ export default function ChatScreen() {
           accessibilityRole="button"
           accessibilityLabel="Scroll to the newest message"
           onPress={() => list.current?.scrollToOffset({ offset: 0, animated: true })}
-          style={[styles.toBottom, { backgroundColor: theme.surfaceRaised, borderColor: theme.border }]}
+          style={[styles.toBottom, { bottom: barHeight + 8, backgroundColor: theme.surfaceRaised, borderColor: theme.border }]}
         >
           <SymbolView name="arrow.down" size={16} weight="semibold" tintColor={theme.text} />
         </Pressable>
       ) : null}
-      <View style={[styles.composer, { backgroundColor: theme.background, paddingBottom: keyboardUp ? 8 : Math.max(insets.bottom, 8) }]}>
-        <View style={[styles.field, { backgroundColor: theme.surface, borderColor: theme.border }]}>
+      <View style={[styles.composer, { paddingBottom: keyboardUp ? 8 : Math.max(insets.bottom, 8) }]} onLayout={(event) => setBarHeight(event.nativeEvent.layout.height)}>
+        <GlassPill style={styles.field}>
           <TextInput
             value={draft}
             onChangeText={setDraft}
@@ -233,7 +236,7 @@ export default function ChatScreen() {
               {sending ? <ActivityIndicator color={theme.accentText} /> : <SymbolView name="arrow.up" size={16} weight="bold" tintColor={canSend ? theme.accentText : theme.muted} />}
             </Pressable>
           ) : null}
-        </View>
+        </GlassPill>
       </View>
     </KeyboardAvoidingView>
   );
@@ -247,12 +250,12 @@ const styles = StyleSheet.create({
   helloName: { fontSize: 22, lineHeight: 26, fontWeight: "600", marginTop: 8 },
   helloText: { fontSize: 15, lineHeight: 19, textAlign: "center" },
   headerIcon: { width: 36, height: 36, alignItems: "center", justifyContent: "center" },
-  toBottom: { alignSelf: "center", width: 40, height: 40, borderRadius: 20, borderWidth: StyleSheet.hairlineWidth, alignItems: "center", justifyContent: "center", marginTop: -46, marginBottom: 6, zIndex: 1 },
+  toBottom: { position: "absolute", alignSelf: "center", width: 40, height: 40, borderRadius: 20, borderWidth: StyleSheet.hairlineWidth, alignItems: "center", justifyContent: "center", zIndex: 1 },
   center: { flex: 1, alignItems: "center", justifyContent: "center", padding: 24, textAlign: "center" },
   empty: { textAlign: "center", padding: 32, transform: [{ scaleY: -1 }] },
   error: { paddingHorizontal: 16, paddingVertical: 6 },
-  composer: { paddingHorizontal: 10, paddingTop: 6 },
-  field: { flexDirection: "row", alignItems: "flex-end", gap: 6, borderRadius: 22, borderWidth: StyleSheet.hairlineWidth, paddingLeft: 14, paddingRight: 5, paddingVertical: 5 },
+  composer: { position: "absolute", left: 0, right: 0, bottom: 0, paddingHorizontal: 10, paddingTop: 6 },
+  field: { flexDirection: "row", alignItems: "flex-end", gap: 6, borderRadius: 22, paddingLeft: 14, paddingRight: 5, paddingVertical: 5 },
   input: { flex: 1, minHeight: 34, maxHeight: 140, paddingTop: 6, paddingBottom: 6 },
   send: { width: 34, height: 34, borderRadius: 17, alignItems: "center", justifyContent: "center" },
 });
