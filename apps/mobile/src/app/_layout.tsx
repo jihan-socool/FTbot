@@ -5,6 +5,7 @@ import { Stack, useRouter, useSegments } from "expo-router";
 import { StatusBar } from "expo-status-bar";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { AppState, Pressable, Text, View } from "react-native";
+import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 
 import { loadLockEnabled } from "../lib/pairing-store.ts";
@@ -114,6 +115,7 @@ function LockGate({ children }: { children: ReactNode }) {
 export default function RootLayout() {
   const theme = useTheme();
   return (
+    <GestureHandlerRootView style={{ flex: 1 }}>
     <SafeAreaProvider>
       <FtbotProvider>
         <StatusBar style={theme.dark ? "light" : "dark"} />
@@ -122,12 +124,14 @@ export default function RootLayout() {
           <Stack screenOptions={{ contentStyle: { backgroundColor: theme.background }, headerTintColor: theme.text, headerTitleStyle: { color: theme.text }, headerStyle: { backgroundColor: theme.background } }}>
             <Stack.Screen name="index" options={{ headerShown: false }} />
             <Stack.Screen name="inbox" options={{ title: "Needs you", headerBackTitle: "Bots", headerShadowVisible: false, headerStyle: { backgroundColor: theme.background } }} />
-            <Stack.Screen name="settings" options={{ title: "Settings", headerBackTitle: "Bots", headerShadowVisible: false, headerStyle: { backgroundColor: theme.background } }} />
+        <Stack.Screen name="routines" options={{ title: "Routines", headerBackTitle: "Back", headerShadowVisible: false, headerStyle: { backgroundColor: theme.background } }} />
+        <Stack.Screen name="settings" options={{ title: "Settings", headerBackTitle: "Bots", headerShadowVisible: false, headerStyle: { backgroundColor: theme.background } }} />
             <Stack.Screen name="chat/[botId]" options={{ title: "", headerBackTitle: "Bots" }} />
             <Stack.Screen name="pair" options={{ title: "Pair with your computer", presentation: "modal" }} />
           </Stack>
         </LockGate>
       </FtbotProvider>
     </SafeAreaProvider>
+    </GestureHandlerRootView>
   );
 }

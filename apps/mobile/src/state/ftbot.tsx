@@ -5,7 +5,10 @@ import { AppState } from "react-native";
 
 import type { ConnectionStatus } from "../core/connection.ts";
 import { ApiError, FtbotClient } from "../lib/client.ts";
-import { busyThread, cardAnswerRequests, emptyModel, liveTurnId, reduce, unreadThreads, type Model, type OptionCardData, type ServerFrame, type WireBot, type WireMessage } from "../lib/model.ts";
+import { busyThread, cardAnswerRequests, emptyModel, liveTurnId, reduce, unreadThreads, type Model, type OptionCardData, type Outgoing, type ServerFrame, type WireBot, type WireMessage } from "../lib/model.ts";
+import * as Crypto from "expo-crypto";
+import { toBase64 } from "../core/bytes.ts";
+import type { Routine, RoutineRun } from "../lib/routines.ts";
 import { clearPairing, loadPairing, savePairing, type Pairing } from "../lib/pairing-store.ts";
 import { nativeSocketFactory } from "../../modules/ftbot-socket/index.ts";
 import type { WidgetOther, WidgetValues } from "../../../../packages/phone-protocol/src/widget.ts";
@@ -25,12 +28,29 @@ interface FtbotContext {
   retry(): void;
   refresh(): Promise<void>;
   loadThread(threadId: string, older?: boolean): Promise<void>;
+  /** Messages the phone is sending or could not send, until the computer has them. */
+  outbox: Outgoing[];
+  /** Never throws: a message that does not go out stays in `outbox` with its error, to retry or discard. */
   send(bot: WireBot, text: string, threadId?: string): Promise<void>;
+  retrySend(sendId: string): Promise<void>;
+  discardSend(sendId: string): void;
+  /** Sends `text` in place of the person's message `messageId`, as the desktop's Edit does: a new branch from there. */
+  edit(bot: WireBot, threadId: string, messageId: string, text: string): Promise<void>;
+  react(threadId: string, messageId: string, emoji: string, on: boolean): Promise<void>;
+  setPinned(bot: WireBot, pinned: boolean): Promise<void>;
+  /** Saves a picture or file on the computer for a message; the path goes in the message's attachment tag. */
+  upload(bytes: Uint8Array, kind: "image" | "file", name: string, mime: string): Promise<string>;
+  routines(): Promise<{ routines: Routine[]; runs: RoutineRun[] }>;
+  setRoutineEnabled(routineId: string, enabled: boolean): Promise<void>;
+  runRoutine(routineId: string): Promise<void>;
+  /** A picture the computer serves at `path`, as a data URI for <Image>; kept in memory only. */
+  image(path: string): Promise<string>;
   /** Stops the turn in `threadId`, by default the bot's busy conversation. */
   stop(bot: WireBot, threadId?: string): Promise<void>;
   answer(botId: string, threadId: string, messageId: string, card: OptionCardData, answer: string): Promise<void>;
   markRead(bot: WireBot): void;
   markAllRead(bot: WireBot): void;
+  markUnread(bot: WireBot): void;
   /** Makes a bot from the computer's New bot defaults; a paired phone may set only its name. */
   createBot(name?: string): Promise<string>;
   /** Opens a new conversation with the bot and selects it; the chat calls it on the first send, as the desktop does. */
@@ -40,6 +60,10 @@ interface FtbotContext {
   /** Presses a button of a bot's widget, as the desktop sends it: the server turns it into the person's answer. */
   press(bot: WireBot, threadId: string, message: WireMessage, ref: string, values?: WidgetValues, other?: WidgetOther): Promise<void>;
 }
+
+const IMAGE_CACHE = 48;
+
+const newSendId = () => `ios-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
 
 const Context = createContext<FtbotContext | null>(null);
 
@@ -60,6 +84,8 @@ export function FtbotProvider({ children }: { children: ReactNode }) {
   const [status, setStatus] = useState<ConnectionStatus | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [model, dispatch] = useReducer(reduce, undefined, emptyModel);
+  const [outbox, setOutbox] = useState<Outgoing[]>([]);
+  const images = useRef(new Map<string, Promise<string>>());
   const clientRef = useRef<FtbotClient | null>(null);
 
   useEffect(() => {
@@ -175,6 +201,21 @@ export function FtbotProvider({ children }: { children: ReactNode }) {
     return current;
   };
 
+  // The same sendId on a retry: the computer keeps one message however many times it arrives.
+  const deliver = useCallback(async (outgoing: Outgoing) => {
+    try {
+      const current = clientRef.current;
+      if (!current) throw new Error("Not paired");
+      const reply = await current.api<{ message?: WireMessage; threadId?: string }>(
+        "POST", `/api/bots/${encodeURIComponent(outgoing.botId)}/messages`, { text: outgoing.text, threadId: outgoing.threadId, sendId: outgoing.sendId });
+      if (reply?.message) dispatch({ type: "sent", threadId: reply.threadId ?? outgoing.threadId, message: reply.message });
+      setOutbox((items) => items.filter((item) => item.sendId !== outgoing.sendId));
+    } catch (cause) {
+      const message = cause instanceof Error ? cause.message : String(cause);
+      setOutbox((items) => items.map((item) => (item.sendId === outgoing.sendId ? { ...item, error: message } : item)));
+    }
+  }, []);
+
   const value = useMemo<FtbotContext>(() => ({
     pairing,
     status,
@@ -188,6 +229,8 @@ export function FtbotProvider({ children }: { children: ReactNode }) {
       // A phone cannot remove itself on the computer; it forgets the pairing, and the computer lists it until removed there.
       await clearPairing();
       setStatus(null);
+      setOutbox([]);
+      images.current.clear();
       setPairing(null);
     },
     retry() {
@@ -207,11 +250,60 @@ export function FtbotProvider({ children }: { children: ReactNode }) {
       const page = await fetchPage(client(), threadId, before);
       dispatch({ type: "thread", threadId, messages: page.messages, more: page.hasMore === true, older, leaf: page.activeLeafId });
     },
+    outbox,
     async send(bot, text, threadId = bot.threadId) {
-      const sendId = `ios-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
+      const outgoing: Outgoing = { sendId: newSendId(), botId: bot.id, threadId, text, at: Date.now() };
+      setOutbox((items) => [...items, outgoing]);
+      await deliver(outgoing);
+    },
+    async retrySend(sendId) {
+      const outgoing = outbox.find((item) => item.sendId === sendId);
+      if (!outgoing) return;
+      setOutbox((items) => items.map((item) => (item.sendId === sendId ? { ...item, error: undefined } : item)));
+      await deliver(outgoing);
+    },
+    discardSend(sendId) {
+      setOutbox((items) => items.filter((item) => item.sendId !== sendId));
+    },
+    async edit(bot, threadId, messageId, text) {
       const reply = await client().api<{ message?: WireMessage; threadId?: string }>(
-        "POST", `/api/bots/${encodeURIComponent(bot.id)}/messages`, { text, threadId, sendId });
+        "POST", `/api/bots/${encodeURIComponent(bot.id)}/messages/${encodeURIComponent(messageId)}/edit`, { text, threadId, sendId: newSendId() });
       if (reply?.message) dispatch({ type: "sent", threadId: reply.threadId ?? threadId, message: reply.message });
+    },
+    async react(threadId, messageId, emoji, on) {
+      const reply = await client().api<{ message?: WireMessage }>(
+        "POST", `/api/threads/${encodeURIComponent(threadId)}/messages/${encodeURIComponent(messageId)}/reactions`, { emoji, on });
+      if (reply?.message) dispatch({ type: "patched", threadId, message: reply.message });
+    },
+    async upload(bytes, kind, name, mime) {
+      const id = Crypto.randomUUID();
+      const path = kind === "image" ? `/api/attachments?uploadId=${id}` : `/api/files?uploadId=${id}&name=${encodeURIComponent(name)}`;
+      const saved = await client().upload<{ path?: string }>(path, bytes, mime);
+      if (!saved?.path) throw new Error("The computer did not keep the file.");
+      return saved.path;
+    },
+    async routines() {
+      const reply = await client().api<{ routines?: Routine[]; runs?: RoutineRun[] }>("GET", "/api/routines");
+      return { routines: reply?.routines ?? [], runs: reply?.runs ?? [] };
+    },
+    async setRoutineEnabled(routineId, enabled) {
+      await client().api("PATCH", `/api/routines/${encodeURIComponent(routineId)}`, { enabled });
+    },
+    async runRoutine(routineId) {
+      await client().api("POST", `/api/routines/${encodeURIComponent(routineId)}/run`, {});
+    },
+    image(path) {
+      const cached = images.current.get(path);
+      if (cached) return cached;
+      const loading = client().bytes(path).then(({ bytes, mime }) => `data:${mime};base64,${toBase64(bytes)}`);
+      loading.catch(() => images.current.delete(path));
+      images.current.set(path, loading);
+      if (images.current.size > IMAGE_CACHE) images.current.delete(images.current.keys().next().value!);
+      return loading;
+    },
+    async setPinned(bot, pinned) {
+      await client().api("PATCH", `/api/bots/${encodeURIComponent(bot.id)}`, { pinned });
+      await loadAll(client());
     },
     async stop(bot, threadId = busyThread(bot)) {
       const turnId = liveTurnId(model, bot, threadId);
@@ -228,7 +320,7 @@ export function FtbotProvider({ children }: { children: ReactNode }) {
       clientRef.current?.api("POST", `/api/bots/${encodeURIComponent(bot.id)}/read`, { threadId: bot.threadId }).catch(() => {});
     },
     async press(bot, threadId, message, ref, values, other) {
-      const sendId = `ios-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
+      const sendId = newSendId();
       const reply = await client().api<{ message?: WireMessage; threadId?: string }>(
         "POST", `/api/bots/${encodeURIComponent(bot.id)}/messages`,
         { threadId, sendId, widgetAction: { messageId: message.id, ref, ...(message.widget?.rev !== undefined ? { rev: message.widget.rev } : {}), ...(values ? { values } : {}), ...(other ? { other } : {}) } });
@@ -258,7 +350,10 @@ export function FtbotProvider({ children }: { children: ReactNode }) {
         clientRef.current?.api("POST", `/api/bots/${encodeURIComponent(bot.id)}/read`, { threadId }).catch(() => {});
       }
     },
-  }), [pairing, status, model, error, loadAll]);
+    markUnread(bot) {
+      clientRef.current?.api("PATCH", `/api/bots/${encodeURIComponent(bot.id)}`, { unread: true }).catch(() => {});
+    },
+  }), [pairing, status, model, error, loadAll, outbox, deliver]);
 
   return <Context.Provider value={value}>{children}</Context.Provider>;
 }

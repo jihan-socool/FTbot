@@ -2,6 +2,7 @@ import { useRouter } from "expo-router";
 import { SymbolView } from "expo-symbols";
 import { useState, type ReactNode } from "react";
 import { ActionSheetIOS, Alert, FlatList, KeyboardAvoidingView, Pressable, RefreshControl, StyleSheet, Text, TextInput, View } from "react-native";
+import Swipeable, { type SwipeableMethods } from "react-native-gesture-handler/ReanimatedSwipeable";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { botStatus, botWorking, homeSections, lastLine, openAsks, type Model, type WireBot } from "../lib/model.ts";
@@ -45,7 +46,7 @@ function BotRow({ bot, model, main, onPress, onLongPress }: { bot: WireBot; mode
       <View style={styles.rowBody}>
         <View style={styles.rowTop}>
           <Text numberOfLines={1} style={[styles.name, { color: theme.text, fontWeight: bot.unread ? "700" : "500" }]}>{bot.name}</Text>
-          {main ? <SymbolView name="pin.fill" size={11} tintColor={theme.faint} /> : null}
+          {main || bot.pinned ? <SymbolView name="pin.fill" size={11} tintColor={theme.faint} /> : null}
           <View style={{ flex: 1 }} />
           <Text style={[styles.time, { color: theme.faint }]}>{rowTime(line?.at)}</Text>
         </View>
@@ -62,11 +63,49 @@ function BotRow({ bot, model, main, onPress, onLongPress }: { bot: WireBot; mode
   );
 }
 
+function SwipeAction({ label, symbol, color, onPress }: { label: string; symbol: "envelope.open.fill" | "envelope.badge.fill" | "pin.fill" | "pin.slash.fill"; color: string; onPress(): void }) {
+  return (
+    <Pressable accessibilityRole="button" accessibilityLabel={label} onPress={onPress} style={[styles.swipeAction, { backgroundColor: color }]}>
+      <SymbolView name={symbol} size={20} tintColor="#FFFFFF" />
+      <Text style={styles.swipeLabel}>{label}</Text>
+    </Pressable>
+  );
+}
+
+/** Rakazo's inbox swipes (https://github.com/elie222/rakazo, Apache-2.0): read or unread from the left, pin from the right. */
+function SwipeRow({ bot, main, connected, onRead, onUnread, onPin, children }: { bot: WireBot; main: boolean; connected: boolean; onRead(): void; onUnread(): void; onPin(pinned: boolean): void; children: ReactNode }) {
+  const theme = useTheme();
+  const done = (methods: SwipeableMethods, run: () => void) => () => {
+    methods.close();
+    run();
+  };
+  return (
+    <Swipeable
+      enabled={connected}
+      friction={1.6}
+      leftThreshold={56}
+      rightThreshold={56}
+      overshootLeft={false}
+      overshootRight={false}
+      renderLeftActions={(_progress, _translation, methods) => (
+        bot.unread
+          ? <SwipeAction label="Read" symbol="envelope.open.fill" color={theme.unread} onPress={done(methods, onRead)} />
+          : <SwipeAction label="Unread" symbol="envelope.badge.fill" color={theme.unread} onPress={done(methods, onUnread)} />
+      )}
+      renderRightActions={main ? undefined : (_progress, _translation, methods) => (
+        <SwipeAction label={bot.pinned ? "Unpin" : "Pin"} symbol={bot.pinned ? "pin.slash.fill" : "pin.fill"} color="#F09A37" onPress={done(methods, () => onPin(!bot.pinned))} />
+      )}
+    >
+      <View style={{ backgroundColor: theme.background }}>{children}</View>
+    </Swipeable>
+  );
+}
+
 export default function BotsScreen() {
   const theme = useTheme();
   const insets = useSafeAreaInsets();
   const router = useRouter();
-  const { pairing, status, model, error, refresh, retry, markAllRead, stop, createBot } = useFtbot();
+  const { pairing, status, model, error, refresh, retry, markAllRead, markUnread, setPinned, stop, createBot } = useFtbot();
   const [refreshing, setRefreshing] = useState(false);
   const [query, setQuery] = useState("");
   const [barHeight, setBarHeight] = useState(0);
@@ -93,9 +132,15 @@ export default function BotsScreen() {
     ], "plain-text");
   };
   const open = (bot: WireBot) => router.push({ pathname: "/chat/[botId]", params: { botId: bot.id } });
+  const pin = (bot: WireBot, pinned: boolean) => {
+    setPinned(bot, pinned).catch((cause: unknown) => Alert.alert(pinned ? "Not pinned" : "Not unpinned", cause instanceof Error ? cause.message : String(cause)));
+  };
   const actions = (bot: WireBot) => {
     const choices: Array<{ label: string; run(): void; destructive?: boolean }> = [{ label: "Open chat", run: () => open(bot) }];
+    if (connected) choices.push({ label: "Routines", run: () => router.push({ pathname: "/routines", params: { botId: bot.id } }) });
     if (bot.unread) choices.push({ label: "Mark as read", run: () => markAllRead(bot) });
+    else if (connected) choices.push({ label: "Mark as unread", run: () => markUnread(bot) });
+    if (connected && bot !== main) choices.push({ label: bot.pinned ? "Unpin" : "Pin", run: () => pin(bot, !bot.pinned) });
     if (connected && botWorking(bot)) choices.push({ label: "Stop current task", destructive: true, run: () => void stop(bot).catch(() => {}) });
     ActionSheetIOS.showActionSheetWithOptions(
       {
@@ -158,7 +203,11 @@ export default function BotsScreen() {
             <Text style={[styles.preview, styles.empty, { color: theme.muted }]}>No bots yet. Tap + to make one.</Text>
           ) : undefined
         }
-        renderItem={({ item: bot }) => <BotRow bot={bot} model={model} main={bot === main} onPress={() => open(bot)} onLongPress={() => actions(bot)} />}
+        renderItem={({ item: bot }) => (
+          <SwipeRow bot={bot} main={bot === main} connected={connected} onRead={() => markAllRead(bot)} onUnread={() => markUnread(bot)} onPin={(pinned) => pin(bot, pinned)}>
+            <BotRow bot={bot} model={model} main={bot === main} onPress={() => open(bot)} onLongPress={() => actions(bot)} />
+          </SwipeRow>
+        )}
       />
       <View style={[styles.searchBar, { paddingBottom: Math.max(insets.bottom, 8) }]} onLayout={(event) => setBarHeight(event.nativeEvent.layout.height)}>
         <GlassPill style={styles.search}>
@@ -198,6 +247,8 @@ const styles = StyleSheet.create({
   preview: { fontSize: 15, lineHeight: 19 },
   unread: { width: 8, height: 8, borderRadius: 4 },
   empty: { textAlign: "center", padding: 32 },
+  swipeAction: { width: 84, alignItems: "center", justifyContent: "center", gap: 4 },
+  swipeLabel: { color: "#FFFFFF", fontSize: 13, fontWeight: "600" },
   error: { paddingHorizontal: 20, paddingBottom: 8 },
   searchBar: { position: "absolute", left: 0, right: 0, bottom: 0, paddingHorizontal: 16, paddingTop: 6 },
   search: { flexDirection: "row", alignItems: "center", gap: 8, height: 44, borderRadius: 22, paddingHorizontal: 14 },

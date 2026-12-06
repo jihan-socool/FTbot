@@ -23,6 +23,8 @@ export type Action =
   | { type: "fleet"; bots: Array<WireBot & { messages?: WireMessage[]; hasMore?: boolean; activeLeafId?: string | null }> }
   | { type: "thread"; threadId: string; messages: WireMessage[]; more: boolean; older?: boolean; leaf?: string | null }
   | { type: "sent"; threadId: string; message: WireMessage }
+  /** A changed message (a reaction) that leaves the thread's branch where it is. */
+  | { type: "patched"; threadId: string; message: WireMessage }
   | { type: "cardAnswered"; threadId: string; messageId: string; answer: string }
   | { type: "frame"; frame: ServerFrame }
   | { type: "reloaded" }
@@ -90,6 +92,10 @@ export function reduce(model: Model, action: Action): Model {
     case "sent": {
       const list = upsertMessage(model.threads[action.threadId], action.message, false);
       return list ? { ...model, threads: { ...model.threads, [action.threadId]: list }, leaves: adoptLeaf(model.leaves, action.threadId, action.message) } : model;
+    }
+    case "patched": {
+      const list = upsertMessage(model.threads[action.threadId], action.message, true);
+      return list ? { ...model, threads: { ...model.threads, [action.threadId]: list } } : model;
     }
     case "cardAnswered": {
       const list = model.threads[action.threadId];
@@ -293,7 +299,7 @@ export function homeSections(model: Model): { main: WireBot | null; team: WireBo
   const team = model.bots
     .filter((bot) => bot !== main && !bot.hidden)
     .map((bot, index) => ({ bot, index }))
-    .sort((a, b) => rank(a.bot) - rank(b.bot) || a.index - b.index)
+    .sort((a, b) => Number(!a.bot.pinned) - Number(!b.bot.pinned) || rank(a.bot) - rank(b.bot) || a.index - b.index)
     .map(({ bot }) => bot);
   return { main, team };
 }
@@ -303,7 +309,7 @@ const STATUS_PREFIX = /^(recovery|notice|stopped):\s*/;
 /** Rows the desktop hides unless tool calls are shown (src/components/chat-bubble.ts quietRow): turn digests, and
  * plain tool steps that did not fail. Status rows (stopped, recovery, notice) and failed steps stay. */
 export function quietRow(message: WireMessage): boolean {
-  if (message.kind === "digest") return true;
+  if (message.kind === "digest" || message.reaction) return true;
   if (message.kind !== "activity" || !message.tool) return false;
   const extra = message as WireMessage & Partial<Record<"comm" | "threadRef" | "relay" | "checkBack" | "dataResult", unknown>>;
   if (extra.comm || extra.threadRef || extra.relay || extra.checkBack || extra.dataResult) return false;
@@ -332,4 +338,55 @@ export function workLine(message: WireMessage): string | null {
     return text || null;
   }
   return null;
+}
+
+/** A message the phone is sending or could not send; `error` once it failed. */
+export interface Outgoing {
+  sendId: string;
+  botId: string;
+  threadId: string;
+  text: string;
+  at: number;
+  error?: string;
+}
+
+export type ChatRow =
+  | { kind: "message"; key: string; message: WireMessage }
+  | { kind: "outgoing"; key: string; outgoing: Outgoing }
+  | { kind: "time"; key: string; at: number; day: boolean }
+  | { kind: "unread"; key: string };
+
+const HOUR = 3_600_000;
+
+/** The chat's rows oldest first: a time line where a new day starts or after an hour of quiet, and a "New messages"
+ * line above `firstUnreadId`. */
+export function chatRows(messages: WireMessage[], firstUnreadId?: string | null, outbox: Outgoing[] = []): ChatRow[] {
+  const rows: ChatRow[] = [];
+  let last: number | undefined;
+  for (const message of messages) {
+    const at = message.at;
+    if (at) {
+      const day = last === undefined || new Date(at).toDateString() !== new Date(last).toDateString();
+      if (day || at - last! >= HOUR) rows.push({ kind: "time", key: `time:${message.id}`, at, day });
+      last = at;
+    }
+    if (message.id === firstUnreadId) rows.push({ kind: "unread", key: `unread:${message.id}` });
+    rows.push({ kind: "message", key: message.id, message });
+  }
+  const arrived = new Set(messages.map((message) => message.sendId).filter(Boolean));
+  for (const outgoing of outbox) {
+    if (!arrived.has(outgoing.sendId)) rows.push({ kind: "outgoing", key: `out:${outgoing.sendId}`, outgoing });
+  }
+  return rows;
+}
+
+/** Where "New messages" goes in a chat opened unread: the bot's first line after the person last wrote. */
+export function firstUnread(messages: WireMessage[]): string | null {
+  let first: string | null = null;
+  for (let index = messages.length - 1; index >= 0; index--) {
+    const message = messages[index]!;
+    if (message.role === "user") break;
+    if (!quietRow(message)) first = message.id;
+  }
+  return first;
 }

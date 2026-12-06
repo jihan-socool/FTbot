@@ -63,6 +63,21 @@ export class FtbotClient {
     return (text ? JSON.parse(text) : undefined) as T;
   }
 
+  async bytes(path: string): Promise<{ bytes: Uint8Array; mime: string }> {
+    const session = await this.connection.session();
+    const response = await request(session, { method: "GET", path, token: this.pairing.token });
+    if (response.status >= 400) throw new ApiError(response.status, errorText(response.status, response.text()));
+    return { bytes: response.body, mime: response.headers.get("content-type")?.split(";")[0]?.trim() || "application/octet-stream" };
+  }
+
+  async upload<T>(path: string, body: Uint8Array, contentType: string): Promise<T> {
+    const session = await this.connection.session();
+    const response = await request(session, { method: "POST", path, token: this.pairing.token, body, contentType });
+    const text = response.text();
+    if (response.status >= 400) throw new ApiError(response.status, errorText(response.status, text));
+    return JSON.parse(text) as T;
+  }
+
   /** The computer's events, `?screens=off` since the phone draws no live screens yet. */
   events(lastEventId: string | null = null): FollowedEvents {
     return followEvents({

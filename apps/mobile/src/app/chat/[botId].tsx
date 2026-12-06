@@ -2,22 +2,32 @@
 import { Stack, useLocalSearchParams } from "expo-router";
 import { useHeaderHeight } from "expo-router/react-navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { ActionSheetIOS, ActivityIndicator, Alert, FlatList, Keyboard, KeyboardAvoidingView, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
+import { ActionSheetIOS, ActivityIndicator, Alert, FlatList, Image, Keyboard, KeyboardAvoidingView, Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { SymbolView } from "expo-symbols";
 
-import { botStatus, currentStep, quietRow, threadWorking, visibleMessages, type WireMessage } from "../../lib/model.ts";
+import { botStatus, chatRows, currentStep, firstUnread, quietRow, threadWorking, visibleMessages, type ChatRow, type WireMessage } from "../../lib/model.ts";
 import { useFtbot } from "../../state/ftbot.tsx";
-import { BotAvatar, ConnectionBanner, MessageBubble, WorkingRow } from "../../ui/components.tsx";
+import { BotAvatar, ConnectionBanner, MessageBubble, OutgoingBubble, TimeLine, UnreadLine, WorkingRow, type MessageActions } from "../../ui/components.tsx";
 import { GlassPill } from "../../ui/glass.tsx";
+import { MenuView } from "@expo/ui/community/menu";
+import * as DocumentPicker from "expo-document-picker";
+import * as ImagePicker from "expo-image-picker";
+import { fromBase64 } from "../../core/bytes.ts";
+import { composeMessage, type Attached } from "../../lib/attachments.ts";
 import { type, useTheme } from "../../ui/theme.ts";
 
 export default function ChatScreen() {
   const theme = useTheme();
   const insets = useSafeAreaInsets();
   const { botId } = useLocalSearchParams<{ botId: string }>();
-  const { model, status, loadThread, send, stop, answer, press, markRead, retry, newChat, switchChat } = useFtbot();
+  const { model, status, outbox, upload, loadThread, send, retrySend, discardSend, edit, react, stop, answer, press, markRead, retry, newChat, switchChat } = useFtbot();
+  const [editing, setEditing] = useState<{ threadId: string; messageId: string } | null>(null);
+  const [selecting, setSelecting] = useState<string | null>(null);
+  const [attached, setAttached] = useState<Attached[]>([]);
+  const uploading = attached.some((item) => !item.path && !item.error);
+  const ready = attached.filter((item) => item.path);
   const bot = model.bots.find((item) => item.id === botId);
   // A new chat stays on the phone until its first message, as on the desktop: leaving it leaves nothing behind.
   const [fresh, setFresh] = useState(false);
@@ -41,7 +51,7 @@ export default function ChatScreen() {
   const loadedFor = useRef<string | null>(null);
   const headerHeight = useHeaderHeight();
   const [keyboardUp, setKeyboardUp] = useState(false);
-  const list = useRef<FlatList<WireMessage>>(null);
+  const list = useRef<FlatList<ChatRow>>(null);
   const [scrolledUp, setScrolledUp] = useState(false);
   const [barHeight, setBarHeight] = useState(0);
 
@@ -68,37 +78,112 @@ export default function ChatScreen() {
     if (bot) markRead(bot);
   }, [bot?.id, messages?.length]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // Newest at the bottom: the list is inverted, so it gets the messages newest first.
-  const rows = useMemo(() => (messages ? messages.filter((message) => !quietRow(message)).reverse() : []), [messages]);
+  const shown = useMemo(() => (messages ? messages.filter((message) => !quietRow(message)) : []), [messages]);
+  // Where the person stopped reading, fixed when the chat opens so the line stays put while they read.
+  const unreadAt = useRef<{ threadId: string; id: string | null } | null>(null);
+  if (threadId && messages && unreadAt.current?.threadId !== threadId) {
+    const unread = bot?.tasks?.find((task) => task.threadId === threadId)?.unread ?? bot?.unread;
+    unreadAt.current = { threadId, id: unread ? firstUnread(shown) : null };
+  }
+  // Newest at the bottom: the list is inverted, so it gets the rows newest first.
+  const outgoing = useMemo(() => (fresh || !threadId ? [] : outbox.filter((item) => item.threadId === threadId)), [outbox, threadId, fresh]);
+  const rows = useMemo(() => chatRows(shown, fresh ? null : unreadAt.current?.id, outgoing).reverse(), [shown, fresh, outgoing]);
+
+  const attach = (picked: Array<{ kind: "image" | "file"; name: string; mime: string; uri: string; base64?: string | null }>) => {
+    for (const item of picked) {
+      const id = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
+      setAttached((items) => [...items, { id, kind: item.kind, name: item.name, mime: item.mime, uri: item.uri }]);
+      const settle = (change: Partial<Attached>) => setAttached((items) => items.map((entry) => (entry.id === id ? { ...entry, ...change } : entry)));
+      if (!item.base64) {
+        settle({ error: "Could not read it on this phone." });
+        continue;
+      }
+      upload(fromBase64(item.base64), item.kind, item.name, item.mime).then((path) => settle({ path }), (cause: unknown) => settle({ error: cause instanceof Error ? cause.message : String(cause) }));
+    }
+  };
+  const fromPhotos = (assets: ImagePicker.ImagePickerAsset[]) => attach(assets.map((asset, index) => ({
+    kind: "image" as const,
+    name: asset.fileName || `Photo ${index + 1}.jpg`,
+    mime: asset.mimeType || "image/jpeg",
+    uri: asset.uri,
+    base64: asset.base64,
+  })));
+  const pick = async (from: string) => {
+    try {
+      if (from === "camera") {
+        const allowed = await ImagePicker.requestCameraPermissionsAsync();
+        if (!allowed.granted) return Alert.alert("Camera is off for FTbot", "Turn it on in Settings to take photos.");
+        const shot = await ImagePicker.launchCameraAsync({ mediaTypes: ["images"], base64: true, quality: 0.8 });
+        if (!shot.canceled) fromPhotos(shot.assets);
+      } else if (from === "photos") {
+        const chosen = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ["images"], base64: true, quality: 0.8, allowsMultipleSelection: true, selectionLimit: 4 });
+        if (!chosen.canceled) fromPhotos(chosen.assets);
+      } else {
+        const chosen = await DocumentPicker.getDocumentAsync({ multiple: true, base64: true, copyToCacheDirectory: true });
+        if (!chosen.canceled) {
+          attach(chosen.assets.map((asset) => ({
+            kind: asset.mimeType?.startsWith("image/") ? "image" as const : "file" as const,
+            name: asset.name,
+            mime: asset.mimeType || "application/octet-stream",
+            uri: asset.uri,
+            base64: asset.base64,
+          })));
+        }
+      }
+    } catch (cause) {
+      failed(cause);
+    }
+  };
 
   const submit = async () => {
-    const text = draft.trim();
-    if (!bot || !text || sending) return;
+    const typedText = draft.trim();
+    if (!bot || (!typedText && !ready.length) || uploading || sending) return;
+    const text = composeMessage(typedText, ready);
+    if (editing && editing.threadId === threadId) {
+      setSending(true);
+      try {
+        await edit(bot, editing.threadId, editing.messageId, text);
+        setEditing(null);
+        setDraft("");
+      } catch (error) {
+        Alert.alert("Not edited", error instanceof Error ? error.message : String(error));
+      } finally {
+        setSending(false);
+      }
+      return;
+    }
+    setAttached([]);
+    if (!fresh) {
+      setDraft("");
+      await send(bot, text);
+      return;
+    }
     const typed = draft;
-    const clearSent = (key: string) => {
-      if ((drafts.current[key] ?? "") !== typed) return;
-      drafts.current[key] = "";
-      if (shownKey.current === key) setDraftText("");
-    };
     setSending(true);
     try {
-      if (fresh) {
-        const created = await newChat(bot);
-        drafts.current[created] = drafts.current.new ?? typed;
-        drafts.current.new = "";
-        setFresh(false);
-        await send(bot, text, created);
-        clearSent(created);
-      } else {
-        const key = draftKey;
-        await send(bot, text);
-        clearSent(key);
-      }
+      const created = await newChat(bot);
+      if ((drafts.current.new ?? "") !== typed) drafts.current[created] = drafts.current.new ?? "";
+      drafts.current.new = "";
+      setFresh(false);
+      void send(bot, text, created);
     } catch (error) {
       setLoadError(error instanceof Error ? error.message : String(error));
     } finally {
       setSending(false);
     }
+  };
+
+  const actionsFor = (message: WireMessage): MessageActions | undefined => {
+    if (!threadId) return undefined;
+    const editable = open && !working && message.role === "user" && message.kind === "text" && !message.via;
+    return {
+      select: setSelecting,
+      ...(open ? { react: (emoji: string, on: boolean) => void react(threadId, message.id, emoji, on).catch(failed) } : {}),
+      ...(editable ? { edit: (text: string) => {
+        setEditing({ threadId, messageId: message.id });
+        setDraft(text);
+      } } : {}),
+    };
   };
 
   const olderPage = async () => {
@@ -112,7 +197,7 @@ export default function ChatScreen() {
 
   const status_ = bot ? botStatus(bot) : null;
   const working = !!bot && !fresh && threadWorking(bot, bot.threadId);
-  const canSend = !!draft.trim() && open && !sending;
+  const canSend = (!!draft.trim() || ready.length > 0) && !uploading && open && !sending;
   const failed = (error: unknown) => Alert.alert("Not done", error instanceof Error ? error.message : String(error));
   const startChat = () => setFresh(true);
   const pickChat = () => {
@@ -181,7 +266,7 @@ export default function ChatScreen() {
           data={rows}
           onScroll={(event) => setScrolledUp(event.nativeEvent.contentOffset.y > 400)}
           scrollEventThrottle={100}
-          keyExtractor={(message: WireMessage) => message.id}
+          keyExtractor={(row: ChatRow) => row.key}
           contentContainerStyle={{ paddingTop: 10 + barHeight, paddingBottom: 10, flexGrow: 1 }}
           scrollIndicatorInsets={{ top: barHeight }}
           onEndReached={() => void olderPage()}
@@ -196,13 +281,16 @@ export default function ChatScreen() {
               <Text style={[styles.helloText, { color: theme.faint }]}>Say hello to start this chat.</Text>
             </View>
           }
-          renderItem={({ item }) => (
+          renderItem={({ item: row }) => row.kind === "time" ? <TimeLine at={row.at} day={row.day} /> : row.kind === "unread" ? <UnreadLine /> : row.kind === "outgoing" ? (
+            <OutgoingBubble outgoing={row.outgoing} onRetry={() => void retrySend(row.outgoing.sendId)} onDiscard={() => discardSend(row.outgoing.sendId)} />
+          ) : ((item) => (
             <MessageBubble
               message={item}
+              actions={actionsFor(item)}
               onAnswer={item.card && threadId ? (choice) => answer(bot.id, threadId, item.id, item.card!, choice) : undefined}
               onPress={item.widget && threadId && open ? (ref, values, other) => press(bot, threadId, item, ref, values, other) : undefined}
             />
-          )}
+          ))(row.message)}
         />
       )}
       {scrolledUp ? (
@@ -216,7 +304,46 @@ export default function ChatScreen() {
         </Pressable>
       ) : null}
       <View style={[styles.composer, { paddingBottom: keyboardUp ? 8 : Math.max(insets.bottom, 8) }]} onLayout={(event) => setBarHeight(event.nativeEvent.layout.height)}>
+        {editing && editing.threadId === threadId ? (
+          <View style={styles.editing}>
+            <SymbolView name="pencil" size={13} tintColor={theme.muted} />
+            <Text style={[type.footnote, { color: theme.muted, flex: 1 }]}>Editing message</Text>
+            <Pressable accessibilityRole="button" accessibilityLabel="Cancel editing" hitSlop={8} onPress={() => { setEditing(null); setDraft(""); }}>
+              <SymbolView name="xmark.circle.fill" size={18} tintColor={theme.faint} />
+            </Pressable>
+          </View>
+        ) : null}
+        {attached.length ? (
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.tray} keyboardShouldPersistTaps="handled">
+            {attached.map((item) => (
+              <View key={item.id} accessibilityLabel={`${item.name}${item.error ? `, not attached: ${item.error}` : item.path ? "" : ", uploading"}`} style={[styles.chip, { backgroundColor: theme.surface, borderColor: item.error ? theme.danger : theme.border }]}>
+                {item.kind === "image" && item.uri ? <Image source={{ uri: item.uri }} style={styles.thumb} /> : (
+                  <View style={[styles.thumb, styles.fileThumb]}><SymbolView name="doc" size={20} tintColor={theme.muted} /></View>
+                )}
+                {item.kind === "file" ? <Text numberOfLines={2} style={[type.caption, styles.chipName, { color: theme.text }]}>{item.name}</Text> : null}
+                {!item.path && !item.error ? <ActivityIndicator style={StyleSheet.absoluteFill} /> : null}
+                {item.error ? <SymbolView name="exclamationmark.circle.fill" size={18} tintColor={theme.danger} style={styles.chipBadge} /> : null}
+                <Pressable accessibilityRole="button" accessibilityLabel={`Remove ${item.name}`} hitSlop={8} onPress={() => setAttached((items) => items.filter((entry) => entry.id !== item.id))} style={styles.chipRemove}>
+                  <SymbolView name="xmark.circle.fill" size={20} tintColor={theme.text} />
+                </Pressable>
+              </View>
+            ))}
+          </ScrollView>
+        ) : null}
         <GlassPill style={styles.field}>
+          <MenuView
+            colorScheme={theme.dark ? "dark" : "light"}
+            actions={[
+              { id: "camera", title: "Camera", image: "camera" },
+              { id: "photos", title: "Photos", image: "photo.on.rectangle" },
+              { id: "files", title: "Files", image: "folder" },
+            ]}
+            onPressAction={(event) => void pick(event.nativeEvent.event)}
+          >
+            <View accessibilityRole="button" accessibilityLabel="Attach" style={[styles.plus, { opacity: open && bot ? 1 : 0.35 }]}>
+              <SymbolView name="plus" size={18} weight="semibold" tintColor={theme.text} />
+            </View>
+          </MenuView>
           <TextInput
             value={draft}
             onChangeText={setDraft}
@@ -240,6 +367,17 @@ export default function ChatScreen() {
         </GlassPill>
       </View>
       </View>
+      <Modal visible={selecting !== null} presentationStyle="pageSheet" animationType="slide" onRequestClose={() => setSelecting(null)}>
+        <View style={[styles.sheet, { backgroundColor: theme.background }]}>
+          <View style={styles.sheetBar}>
+            <Text style={[type.headline, { color: theme.text }]}>Select Text</Text>
+            <Pressable accessibilityRole="button" hitSlop={8} onPress={() => setSelecting(null)}>
+              <Text style={[type.headline, { color: theme.unread }]}>Done</Text>
+            </Pressable>
+          </View>
+          <TextInput value={selecting ?? ""} editable={false} multiline scrollEnabled style={[type.body, styles.selectable, { color: theme.text }]} />
+        </View>
+      </Modal>
     </KeyboardAvoidingView>
   );
 }
@@ -257,7 +395,19 @@ const styles = StyleSheet.create({
   empty: { textAlign: "center", padding: 32, transform: [{ scaleY: -1 }] },
   error: { paddingHorizontal: 16, paddingVertical: 6 },
   composer: { position: "absolute", left: 0, right: 0, bottom: 0, paddingHorizontal: 10, paddingTop: 6 },
-  field: { flexDirection: "row", alignItems: "flex-end", gap: 6, borderRadius: 22, paddingLeft: 14, paddingRight: 5, paddingVertical: 5 },
+  field: { flexDirection: "row", alignItems: "flex-end", gap: 6, borderRadius: 22, paddingLeft: 5, paddingRight: 5, paddingVertical: 5 },
+  plus: { width: 34, height: 34, borderRadius: 17, alignItems: "center", justifyContent: "center" },
+  tray: { gap: 8, paddingHorizontal: 4, paddingBottom: 8, paddingTop: 10 },
+  chip: { flexDirection: "row", alignItems: "center", borderRadius: 14, borderWidth: StyleSheet.hairlineWidth, padding: 4, gap: 6, maxWidth: 200 },
+  thumb: { width: 52, height: 52, borderRadius: 10 },
+  fileThumb: { alignItems: "center", justifyContent: "center" },
+  chipName: { flexShrink: 1, paddingRight: 18 },
+  chipBadge: { position: "absolute", left: 20, top: 20 },
+  chipRemove: { position: "absolute", top: -8, right: -8 },
   input: { flex: 1, minHeight: 34, maxHeight: 140, paddingTop: 6, paddingBottom: 6 },
+  editing: { flexDirection: "row", alignItems: "center", gap: 6, paddingHorizontal: 14, paddingBottom: 6 },
+  sheet: { flex: 1 },
+  sheetBar: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", paddingHorizontal: 18, paddingVertical: 14 },
+  selectable: { flex: 1, paddingHorizontal: 18, paddingBottom: 32 },
   send: { width: 34, height: 34, borderRadius: 17, alignItems: "center", justifyContent: "center" },
 });
