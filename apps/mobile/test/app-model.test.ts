@@ -109,6 +109,13 @@ describe("the fleet and what needs you", () => {
     expect(model.more.t2).toBe(true);
   });
 
+  it("starts a thread over from the newest page when it doesn't join what was loaded", () => {
+    let model = reduce(emptyModel(), { type: "thread", threadId: "t1", messages: [text("m1", "a"), text("m2", "b")], more: false });
+    model = reduce(model, { type: "fleet", bots: [{ ...bot(), messages: [text("m8", "h"), text("m9", "i")], hasMore: true }] });
+    expect(model.threads.t1!.map((message) => message.id)).toEqual(["m8", "m9"]);
+    expect(model.more.t1).toBe(true);
+  });
+
   it("lists open cards newest first, and bots waiting on you without a loaded card", () => {
     let model = reduce(emptyModel(), {
       type: "fleet",
