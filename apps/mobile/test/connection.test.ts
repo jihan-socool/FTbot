@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { Connection, ConnectionStopped, FAST_RETRY_MS, OFFLINE_FIRST_MS, OFFLINE_MAX_MS, STABLE_SESSION_MS, retryDelay, type ConnectionStatus } from "../src/core/connection.ts";
+import { Connection, ConnectionStopped, DIRECT_PROBE_AFTER_NETWORK_MS, DIRECT_PROBE_MS, FAST_RETRY_MS, OFFLINE_FIRST_MS, OFFLINE_MAX_MS, RELAY_RETIRE_MAX_MS, STABLE_SESSION_MS, retryDelay, type ConnectionStatus } from "../src/core/connection.ts";
 import { NoiseError } from "../src/core/noise.ts";
 import { SessionClosed, type PhoneSession } from "../src/core/session.ts";
 
@@ -7,16 +7,21 @@ interface FakeSession {
   session: PhoneSession;
   drop(code?: number, removed?: boolean): void;
   shutdowns: number;
+  /** Requests running on it. */
+  streams: number;
 }
 
 function fakeSession(): FakeSession {
   let settle!: (code: number) => void;
-  const state = { removed: false, shutdowns: 0 };
+  const state = { removed: false, shutdowns: 0, streams: 0 };
   const closed = new Promise<number>((resolve) => (settle = resolve));
   const session = {
     closed,
     get removed() {
       return state.removed;
+    },
+    get activeStreams() {
+      return state.streams;
     },
     shutdown() {
       state.shutdowns += 1;
@@ -31,6 +36,12 @@ function fakeSession(): FakeSession {
     },
     get shutdowns() {
       return state.shutdowns;
+    },
+    get streams() {
+      return state.streams;
+    },
+    set streams(count: number) {
+      state.streams = count;
     },
   };
 }
@@ -240,5 +251,162 @@ describe("Connection", () => {
     await flush();
     expect(fake.shutdowns).toBe(1);
     expect(connection.status.kind).toBe("stopped");
+  });
+});
+
+describe("Connection on a relay", () => {
+  const RELAY = "wss://relay.example.com/v1/phone";
+  const DIRECT = "ws://192.168.1.20:8799/v1/e2e";
+  let statuses: ConnectionStatus[];
+  beforeEach(() => {
+    vi.useFakeTimers();
+    statuses = [];
+  });
+  afterEach(() => vi.useRealTimers());
+
+  /** The relay opens; the direct route answers once `directUp` is true. */
+  function onRelay(options: { directUp?: () => boolean; directError?: () => Error } = {}) {
+    const dialed: string[] = [];
+    const relay: FakeSession[] = [];
+    const direct: FakeSession[] = [];
+    const connection = new Connection({
+      routes: [RELAY, DIRECT],
+      isRelay: (route) => route === RELAY,
+      random: middle,
+      onStatus: (status) => statuses.push(status),
+      dial: async (route) => {
+        dialed.push(route);
+        if (route === DIRECT && !(options.directUp?.() ?? false)) throw options.directError?.() ?? new Error("unreachable");
+        const fake = fakeSession();
+        (route === RELAY ? relay : direct).push(fake);
+        return fake.session;
+      },
+    });
+    connection.start();
+    return { connection, dialed, relay, direct };
+  }
+
+  it("moves to a direct route that opens later, and closes the relay session once its requests are done", async () => {
+    let up = false;
+    const { connection, dialed, relay, direct } = onRelay({ directUp: () => up });
+    await flush();
+    expect(connection.status).toMatchObject({ kind: "open", route: RELAY });
+    expect(dialed).toEqual([RELAY]);
+    relay[0]!.streams = 1;
+    up = true;
+    await vi.advanceTimersByTimeAsync(DIRECT_PROBE_MS[0]);
+    expect(connection.status).toMatchObject({ kind: "open", route: DIRECT, session: direct[0]!.session });
+    expect(await connection.session()).toBe(direct[0]!.session);
+    // A request still runs on the relay session: it stays open until that ends.
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(relay[0]!.shutdowns).toBe(0);
+    relay[0]!.streams = 0;
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(relay[0]!.shutdowns).toBe(1);
+    // Its close is the old session's, not the open one's.
+    await flush();
+    expect(connection.status).toMatchObject({ kind: "open", route: DIRECT });
+    connection.stop();
+  });
+
+  it("closes the relay session after a minute even while a request still runs on it", async () => {
+    let up = false;
+    const { connection, relay } = onRelay({ directUp: () => up });
+    await flush();
+    relay[0]!.streams = 1;
+    up = true;
+    await vi.advanceTimersByTimeAsync(DIRECT_PROBE_MS[0]);
+    await vi.advanceTimersByTimeAsync(RELAY_RETIRE_MAX_MS - 1_000);
+    expect(relay[0]!.shutdowns).toBe(0);
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(relay[0]!.shutdowns).toBe(1);
+    connection.stop();
+  });
+
+  it("keeps the relay when no direct route answers, and looks again at 1, 3 and 9 minutes", async () => {
+    const { connection, dialed } = onRelay();
+    await flush();
+    const directTries = () => dialed.filter((route) => route === DIRECT).length;
+    await vi.advanceTimersByTimeAsync(DIRECT_PROBE_MS[0]);
+    expect(directTries()).toBe(1);
+    await vi.advanceTimersByTimeAsync(DIRECT_PROBE_MS[1] - DIRECT_PROBE_MS[0]);
+    expect(directTries()).toBe(2);
+    await vi.advanceTimersByTimeAsync(DIRECT_PROBE_MS[2] - DIRECT_PROBE_MS[1]);
+    expect(directTries()).toBe(3);
+    await vi.advanceTimersByTimeAsync(60 * 60_000);
+    expect(directTries()).toBe(3);
+    expect(connection.status).toMatchObject({ kind: "open", route: RELAY });
+    connection.stop();
+  });
+
+  it("looks for a direct route a second after a network change or a return to the foreground", async () => {
+    for (const event of ["networkChanged", "resume"] as const) {
+      let up = false;
+      const { connection, dialed } = onRelay({ directUp: () => up });
+      await flush();
+      up = true;
+      connection[event]();
+      connection[event]();
+      await vi.advanceTimersByTimeAsync(DIRECT_PROBE_AFTER_NETWORK_MS);
+      expect(connection.status).toMatchObject({ kind: "open", route: DIRECT });
+      expect(dialed.filter((route) => route === DIRECT)).toHaveLength(1);
+      connection.stop();
+    }
+  });
+
+  it("stays on the relay when a direct route refuses the phone or shows another key: anyone on the network can answer one", async () => {
+    for (const error of [new SessionClosed(4001), new NoiseError("decrypt")]) {
+      const { connection, relay } = onRelay({ directError: () => error });
+      await flush();
+      await vi.advanceTimersByTimeAsync(DIRECT_PROBE_MS[0]);
+      expect(connection.status).toMatchObject({ kind: "open", route: RELAY });
+      expect(relay[0]!.shutdowns).toBe(0);
+      connection.stop();
+    }
+  });
+
+  it("after a move, redials the relay first when the direct session drops", async () => {
+    let up = false;
+    const { connection, dialed, direct } = onRelay({ directUp: () => up });
+    await flush();
+    up = true;
+    await vi.advanceTimersByTimeAsync(DIRECT_PROBE_MS[0]);
+    expect(connection.status).toMatchObject({ kind: "open", route: DIRECT });
+    up = false;
+    dialed.length = 0;
+    direct[0]!.drop(1006);
+    await flush();
+    expect(dialed[0]).toBe(RELAY);
+    expect(connection.status).toMatchObject({ kind: "open", route: RELAY });
+    connection.stop();
+  });
+
+  it("closes both sessions when stopped right after a move", async () => {
+    let up = false;
+    const { connection, relay, direct } = onRelay({ directUp: () => up });
+    await flush();
+    relay[0]!.streams = 1;
+    up = true;
+    await vi.advanceTimersByTimeAsync(DIRECT_PROBE_MS[0]);
+    connection.stop();
+    expect(relay[0]!.shutdowns).toBe(1);
+    expect(direct[0]!.shutdowns).toBe(1);
+  });
+
+  it("does not look for a direct route while it is on one", async () => {
+    const dialed: string[] = [];
+    const connection = new Connection({
+      routes: [DIRECT, RELAY],
+      isRelay: (route) => route === RELAY,
+      dial: async (route) => {
+        dialed.push(route);
+        return fakeSession().session;
+      },
+    });
+    connection.start();
+    await flush();
+    await vi.advanceTimersByTimeAsync(DIRECT_PROBE_MS[2] + 1_000);
+    expect(dialed).toEqual([DIRECT]);
+    connection.stop();
   });
 });

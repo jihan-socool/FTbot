@@ -1,5 +1,5 @@
 // One bot's current conversation: messages arrive live, approvals are answered in place, and the composer sends.
-import { Stack, useLocalSearchParams } from "expo-router";
+import { Stack, useLocalSearchParams, useRouter } from "expo-router";
 import { useHeaderHeight } from "expo-router/react-navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ActionSheetIOS, ActivityIndicator, Alert, FlatList, Keyboard, KeyboardAvoidingView, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
@@ -8,6 +8,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { SymbolView } from "expo-symbols";
 
 import { botStatus, currentStep, quietRow, threadWorking, visibleMessages, type WireMessage } from "../../lib/model.ts";
+import { modelLabel, threadModel } from "../../lib/models.ts";
 import { useFtbot } from "../../state/ftbot.tsx";
 import { BotAvatar, ConnectionBanner, MessageBubble, WorkingRow } from "../../ui/components.tsx";
 import { type, useTheme } from "../../ui/theme.ts";
@@ -16,7 +17,8 @@ export default function ChatScreen() {
   const theme = useTheme();
   const insets = useSafeAreaInsets();
   const { botId } = useLocalSearchParams<{ botId: string }>();
-  const { model, status, loadThread, send, stop, answer, press, markRead, retry, newChat, switchChat } = useFtbot();
+  const router = useRouter();
+  const { model, engines, status, loadThread, send, stop, answer, press, markRead, retry, newChat, switchChat } = useFtbot();
   const bot = model.bots.find((item) => item.id === botId);
   // A new chat stays on the phone until its first message, as on the desktop: leaving it leaves nothing behind.
   const [fresh, setFresh] = useState(false);
@@ -212,6 +214,21 @@ export default function ChatScreen() {
         </Pressable>
       ) : null}
       <View style={[styles.composer, { backgroundColor: theme.background, paddingBottom: keyboardUp ? 8 : Math.max(insets.bottom, 8) }]}>
+        {bot && engines ? (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={`Model: ${modelLabel(engines, threadModel(bot, fresh ? undefined : threadId))}`}
+            accessibilityHint={fresh ? "Send the first message, then choose this chat's model" : "Choose this chat's model"}
+            disabled={!open || fresh || !threadId}
+            onPress={() => router.push({ pathname: "/model", params: { botId: bot.id, threadId: threadId! } })}
+            style={styles.modelChip}
+            hitSlop={6}
+          >
+            <SymbolView name="cpu" size={12} tintColor={theme.faint} />
+            <Text style={[type.footnote, { color: theme.muted, flexShrink: 1 }]} numberOfLines={1}>{modelLabel(engines, threadModel(bot, fresh ? undefined : threadId))}</Text>
+            {open && !fresh ? <SymbolView name="chevron.down" size={9} weight="semibold" tintColor={theme.faint} /> : null}
+          </Pressable>
+        ) : null}
         <View style={[styles.field, { backgroundColor: theme.surface, borderColor: theme.border }]}>
           <TextInput
             value={draft}
@@ -252,6 +269,7 @@ const styles = StyleSheet.create({
   empty: { textAlign: "center", padding: 32, transform: [{ scaleY: -1 }] },
   error: { paddingHorizontal: 16, paddingVertical: 6 },
   composer: { paddingHorizontal: 10, paddingTop: 6 },
+  modelChip: { flexDirection: "row", alignItems: "center", gap: 5, alignSelf: "flex-start", paddingHorizontal: 8, paddingBottom: 6, maxWidth: "90%" },
   field: { flexDirection: "row", alignItems: "flex-end", gap: 6, borderRadius: 22, borderWidth: StyleSheet.hairlineWidth, paddingLeft: 14, paddingRight: 5, paddingVertical: 5 },
   input: { flex: 1, minHeight: 34, maxHeight: 140, paddingTop: 6, paddingBottom: 6 },
   send: { width: 34, height: 34, borderRadius: 17, alignItems: "center", justifyContent: "center" },
