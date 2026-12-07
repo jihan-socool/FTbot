@@ -9040,6 +9040,7 @@
   "activity.tool.team.extract": "擷取",
   "serverError.voice.utteranceTooLong": "語音內容最多 500 個字元",
   "browser.panel.restore": "還原大小",
+  "browser.panel.backToChat": "返回聊天",
   "browser.panel.maximize": "最大化",
   "brief.card.ideas": "點子",
   "routines.server.part.failed": "一次失敗",

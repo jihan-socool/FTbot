@@ -10064,6 +10064,7 @@
   "activity.tool.team.whatChanged": "Cosa è cambiato",
   "serverError.voice.utteranceTooLong": "voci pronunciate sono limitate a 500 caratteri",
   "browser.panel.restore": "Taglia di ripristino",
+  "browser.panel.backToChat": "Torna alla chat",
   "browser.panel.maximize": "Massimizzare",
   "brief.card.ideas": "Le idee",
   "routines.server.part.failed": "un fallimento",

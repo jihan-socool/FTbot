@@ -73,7 +73,7 @@ describe("the browser panel's Maximize", () => {
   it("overlays the window from the control, then Escape restores the panel without closing a dialog beneath", async () => {
     click(maximizeButton());
     expect(skyward()).toBe(true);
-    expect(maximizeButton()?.getAttribute("aria-label")).toBe("Restore size");
+    expect(host.querySelector("[data-browser-back-to-chat]")).not.toBeNull();
 
     const event = pressEscape();
     expect(event.defaultPrevented).toBe(true);
@@ -97,15 +97,28 @@ describe("the browser panel's Maximize", () => {
     expect(dialogCloses).toHaveBeenCalledTimes(1);
   });
 
-  it("restores the panel when clicking Restore size", async () => {
+  it("restores the panel from Back to chat in the title bar", async () => {
     click(maximizeButton());
     expect(skyward()).toBe(true);
-    expect(maximizeButton()?.getAttribute("aria-label")).toBe("Restore size");
+    const back = host.querySelector<HTMLButtonElement>("[data-browser-title-bar] [data-browser-back-to-chat]");
+    expect(back?.textContent).toBe("Back to chat");
 
-    click(maximizeButton());
+    click(back);
     await settle();
     expect(skyward()).toBe(false);
     expect(maximizeButton()?.getAttribute("aria-label")).toBe("Maximize");
+  });
+
+  it("opens over the whole window when asked, with the bot's message box under the page", async () => {
+    flushSync(() => root.render(createElement(LiveBrowser, { bot, fullView: 1, composer: createElement("textarea", { "aria-label": "Message" }) })));
+    await settle();
+    expect(skyward()).toBe(true);
+    expect(host.querySelector("[data-browser-composer] textarea")).not.toBeNull();
+
+    click(host.querySelector("[data-browser-back-to-chat]"));
+    await settle();
+    expect(skyward()).toBe(false);
+    expect(host.querySelector("[data-browser-composer]")).toBeNull();
   });
 
   it("opts out of window dragging so toolbar clicks reach buttons instead of moving the window", () => {

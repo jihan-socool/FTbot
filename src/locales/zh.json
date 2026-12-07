@@ -8536,6 +8536,7 @@
   "activity.tool.team.extract": "提取",
   "serverError.voice.utteranceTooLong": "语音内容最多 500 个字符",
   "browser.panel.restore": "恢复大小",
+  "browser.panel.backToChat": "返回聊天",
   "browser.panel.maximize": "最大化",
   "brief.card.ideas": "想法",
   "routines.server.part.failed": "失败",

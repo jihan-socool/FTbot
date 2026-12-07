@@ -10103,6 +10103,7 @@
   "activity.tool.team.whatChanged": "What changed",
   "serverError.voice.utteranceTooLong": "voice utterances are limited to 500 characters",
   "browser.panel.restore": "Restore size",
+  "browser.panel.backToChat": "Back to chat",
   "browser.panel.maximize": "Maximize",
   "brief.card.ideas": "Ideas",
   "routines.server.part.failed": "a failure",
