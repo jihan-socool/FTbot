@@ -136,6 +136,11 @@ jobs:
           log="$RUNNER_TEMP/ftbot-launch.log"
           home="$RUNNER_TEMP/ftbot-home"
           rm -rf "$home" && mkdir -p "$home"
+          busy=""
+          for port in 8799 18799 28799; do
+            if curl -fsS --max-time 2 "http://127.0.0.1:$port/api/health" 2>/dev/null | grep -q '"app":"ftbot"'; then busy="$busy $port"; fi
+          done
+          test -z "$busy" || echo "Another FTbot already answers on:$busy (not counted)"
           HOME="$home" OMB_DATA_DIR="$home/.ftbot" "$app/Contents/MacOS/FTbot" --user-data-dir="$home/user-data" > "$log" 2>&1 &
           pid=$!
           show_logs() {
@@ -145,6 +150,7 @@ jobs:
           answered=""
           for second in $(seq 1 120); do
             for port in 8799 18799 28799; do
+              case " $busy " in *" $port "*) continue ;; esac
               if curl -fsS --max-time 2 "http://127.0.0.1:$port/api/health" 2>/dev/null | grep -q '"app":"ftbot"'; then
                 answered=$port; break 2
               fi
@@ -166,7 +172,9 @@ jobs:
         if: inputs.install && !cancelled() && steps.package.outcome == 'success'
         run: |
           pkill -f "/Applications/FTbot.app/Contents" || true
-          sleep 3
+          for _ in $(seq 1 30); do pgrep -f "/Applications/FTbot.app/Contents" > /dev/null || break; sleep 1; done
+          pkill -9 -f "/Applications/FTbot.app/Contents" || true
+          sleep 1
           rm -rf /Applications/FTbot.app
           ditto release/mac-arm64/FTbot.app /Applications/FTbot.app
           xattr -dr com.apple.quarantine /Applications/FTbot.app || true
