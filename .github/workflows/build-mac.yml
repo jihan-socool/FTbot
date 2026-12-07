@@ -27,7 +27,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: build-mac-${{ github.ref }}
+  group: build-mac-${{ github.ref }}-${{ inputs.check && 'check' || 'build' }}
   cancel-in-progress: true
 
 jobs:
