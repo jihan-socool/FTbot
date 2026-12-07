@@ -121,6 +121,17 @@ describe("the browser panel's Maximize", () => {
     expect(host.querySelector("[data-browser-composer]")).toBeNull();
   });
 
+  it("keeps Enter in the address bar to the page, not the full view's window buttons beside it", async () => {
+    flushSync(() => root.render(createElement(LiveBrowser, { bot, fullView: 1 })));
+    await settle();
+    const requestFullscreen = vi.fn(() => Promise.resolve());
+    panel().requestFullscreen = requestFullscreen;
+    const form = host.querySelector<HTMLInputElement>('input[aria-label="Browser address"]')!.form!;
+    for (const button of form.querySelectorAll("button")) expect(button.type).toBe("button");
+    flushSync(() => form.requestSubmit());
+    expect(requestFullscreen).not.toHaveBeenCalled();
+  });
+
   it("opts out of window dragging so toolbar clicks reach buttons instead of moving the window", () => {
     expect(panel().matches("[data-browser-transport]")).toBe(true);
   });
