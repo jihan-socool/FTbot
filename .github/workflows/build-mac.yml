@@ -107,6 +107,11 @@ jobs:
             rm -rf "$tmp"
           fi
           security unlock-keychain -p "$(cat "$dir/keychain-password")" "$keychain"
+          searched=$(security list-keychains -d user | tr -d '" ')
+          if ! printf '%s\n' "$searched" | grep -qxF "$keychain"; then
+            security list-keychains -d user -s "$keychain" $searched
+          fi
+          security find-identity -p codesigning "$keychain"
           hash=$(security find-certificate -c "$name" -Z "$keychain" | awk '/SHA-1 hash:/ {print $3; exit}')
           test -n "$hash" || { echo "::error::no $name certificate in $keychain"; exit 1; }
           echo "Signing with $name ($hash)"
@@ -114,6 +119,7 @@ jobs:
           echo "FTBOT_MAC_SIGN_KEYCHAIN=$keychain" >> "$GITHUB_ENV"
 
       - name: Package the DMG (Apple silicon, signed with the fixed certificate)
+        id: package
         env:
           NODE_OPTIONS: --max-old-space-size=4096
           CSC_IDENTITY_AUTO_DISCOVERY: "false"
@@ -167,7 +173,7 @@ jobs:
           pkill -9 -f "$app/Contents" || true
 
       - name: Install FTbot into Applications on this Mac and open it
-        if: inputs.install && !cancelled()
+        if: inputs.install && !cancelled() && steps.package.outcome == 'success'
         run: |
           pkill -f "/Applications/FTbot.app/Contents" || true
           sleep 3
