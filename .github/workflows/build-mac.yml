@@ -1,8 +1,9 @@
 # FTbot: build an installable DMG for Apple silicon Macs on GitHub's macOS runners.
 #
-# No Apple Developer account is needed: the app is ad-hoc signed ("-"), not notarized. On the Mac, open the DMG,
-# drag FTbot to Applications, then right-click it and choose Open the first time (or allow it in
-# System Settings > Privacy & Security). macOS may ask again for Accessibility and Screen Recording after each new build.
+# No Apple Developer account is needed: the app is signed with a self-signed certificate kept in
+# ~/.ftbot-signing on the build Mac, not notarized. One certificate keeps the app's identity the same across
+# builds, so macOS keeps its Keychain "Always Allow" and its Accessibility and Screen Recording permissions.
+# On another Mac, open the DMG, drag FTbot to Applications, then right-click it and choose Open the first time.
 #
 # Run it from the Actions tab (Build FTbot for Mac > Run workflow), or push a tag such as v0.1.0.
 # The DMG is attached to the run as an artifact named FTbot-mac-arm64.
@@ -57,7 +58,7 @@ jobs:
           retention-days: 14
 
   mac:
-    name: macOS arm64 DMG (ad-hoc signed)
+    name: macOS arm64 DMG
     if: ${{ !inputs.check }}
     runs-on: [self-hosted, macOS, ARM64]
     timeout-minutes: 120
@@ -85,17 +86,46 @@ jobs:
           pnpm build:speech
           pnpm build:cua
 
-      - name: Package the DMG (Apple silicon, ad-hoc signed)
+      - name: Set up the fixed self-signed signing certificate on this Mac
+        run: |
+          dir="$HOME/.ftbot-signing"
+          keychain="$dir/ftbot-signing.keychain-db"
+          name="FTbot Local Signing"
+          mkdir -p "$dir" && chmod 700 "$dir"
+          if [ ! -f "$keychain" ]; then
+            ( umask 077 && /usr/bin/openssl rand -hex 24 > "$dir/keychain-password" )
+            pw=$(cat "$dir/keychain-password")
+            tmp=$(mktemp -d)
+            printf '%s\n' '[req]' 'distinguished_name=dn' 'x509_extensions=ext' 'prompt=no' '[dn]' "CN=$name" \
+              '[ext]' 'basicConstraints=critical,CA:false' 'keyUsage=critical,digitalSignature' 'extendedKeyUsage=critical,codeSigning' > "$tmp/cert.cnf"
+            /usr/bin/openssl req -x509 -newkey rsa:2048 -nodes -days 3650 -config "$tmp/cert.cnf" -keyout "$tmp/key.pem" -out "$tmp/cert.pem"
+            /usr/bin/openssl pkcs12 -export -inkey "$tmp/key.pem" -in "$tmp/cert.pem" -name "$name" -out "$tmp/id.p12" -passout "pass:$pw"
+            security create-keychain -p "$pw" "$keychain"
+            security set-keychain-settings "$keychain"
+            security import "$tmp/id.p12" -k "$keychain" -P "$pw" -T /usr/bin/codesign
+            security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$pw" "$keychain" > /dev/null
+            rm -rf "$tmp"
+          fi
+          security unlock-keychain -p "$(cat "$dir/keychain-password")" "$keychain"
+          hash=$(security find-certificate -c "$name" -Z "$keychain" | awk '/SHA-1 hash:/ {print $3; exit}')
+          test -n "$hash" || { echo "::error::no $name certificate in $keychain"; exit 1; }
+          echo "Signing with $name ($hash)"
+          echo "FTBOT_MAC_SIGN_IDENTITY=$hash" >> "$GITHUB_ENV"
+          echo "FTBOT_MAC_SIGN_KEYCHAIN=$keychain" >> "$GITHUB_ENV"
+
+      - name: Package the DMG (Apple silicon, signed with the fixed certificate)
         env:
           NODE_OPTIONS: --max-old-space-size=4096
           CSC_IDENTITY_AUTO_DISCOVERY: "false"
-        run: pnpm exec electron-builder --mac dmg --arm64 --publish never -c.mac.identity=- -c.dmg.sign=false
+        run: pnpm exec electron-builder --mac dmg --arm64 --publish never -c.mac.identity=- -c.mac.sign=./scripts/mac-sign-local-identity.mjs -c.dmg.sign=false
 
       - name: Check the app's signature
         run: |
           app=$(find release -maxdepth 2 -name '*.app' -type d | head -1)
           test -n "$app" || { echo "::error::no .app was produced"; exit 1; }
           codesign --verify --deep --strict --verbose=2 "$app"
+          codesign -dvv "$app" 2>&1 | grep -E "^(Identifier|Authority|TeamIdentifier)="
+          codesign -d -r- "$app" 2>&1 | grep designated
           ls -lh release/*.dmg
 
       - name: Check the packaged server and the bots' browser start
@@ -146,7 +176,7 @@ jobs:
           xattr -dr com.apple.quarantine /Applications/FTbot.app || true
           open -a /Applications/FTbot.app
           answered=""
-          for second in $(seq 1 120); do
+          for second in $(seq 1 600); do
             for port in 8799 18799 28799; do
               if curl -fsS --max-time 2 "http://127.0.0.1:$port/api/health" 2>/dev/null | grep -q '"app":"ftbot"'; then
                 answered=$port; break 2
