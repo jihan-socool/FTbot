@@ -175,9 +175,12 @@ jobs:
           for _ in $(seq 1 30); do pgrep -f "/Applications/FTbot.app/Contents" > /dev/null || break; sleep 1; done
           pkill -9 -f "/Applications/FTbot.app/Contents" || true
           sleep 1
-          rm -rf /Applications/FTbot.app
-          ditto release/mac-arm64/FTbot.app /Applications/FTbot.app
-          xattr -dr com.apple.quarantine /Applications/FTbot.app || true
+          rm -rf /Applications/.FTbot.app.new /Applications/.FTbot.app.old
+          ditto release/mac-arm64/FTbot.app /Applications/.FTbot.app.new
+          xattr -dr com.apple.quarantine /Applications/.FTbot.app.new || true
+          if [ -d /Applications/FTbot.app ]; then mv /Applications/FTbot.app /Applications/.FTbot.app.old; fi
+          mv /Applications/.FTbot.app.new /Applications/FTbot.app
+          rm -rf /Applications/.FTbot.app.old
           open -a /Applications/FTbot.app
           answered=""
           for second in $(seq 1 600); do
