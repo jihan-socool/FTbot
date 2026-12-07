@@ -121,6 +121,16 @@ describe("the browser panel's Maximize", () => {
     expect(host.querySelector("[data-browser-composer]")).toBeNull();
   });
 
+  it("leaves Escape in the full view's message box to the message box", async () => {
+    flushSync(() =>
+      root.render(createElement(LiveBrowser, { bot, fullView: 1, composer: createElement("textarea", { "aria-label": "Message" }) })),
+    );
+    await settle();
+    const message = host.querySelector<HTMLTextAreaElement>("[data-browser-composer] textarea")!;
+    flushSync(() => message.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })));
+    expect(skyward()).toBe(true);
+  });
+
   it("keeps Enter in the address bar to the page, not the full view's window buttons beside it", async () => {
     flushSync(() => root.render(createElement(LiveBrowser, { bot, fullView: 1 })));
     await settle();

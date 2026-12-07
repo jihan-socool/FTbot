@@ -5,6 +5,7 @@ import { t } from "@/lib/i18n";
 import { usePageVisible } from "@/lib/page-visible";
 import { api, useStore, type Bot } from "@/state/store";
 import { BrowserProfilesManager } from "./BrowserProfilesManager";
+import { WindowCaptionButtons } from "./WindowCaptionButtons";
 import { captionChrome, useDesktopCapabilities, windowFramed } from "./DesktopCapabilities";
 import { ChromeRow, type BrowserNav, type BrowserTab } from "./browser/ChromeRow";
 import { ExtensionsMenu, extensionsOf, type BrowserExtension } from "./browser/ExtensionsMenu";
@@ -294,10 +295,12 @@ export function LiveBrowser({ bot, signIn, page, fullView, composer }: { bot: Bo
   };
   // The maximized panel swallows its Escape (defaultPrevented) so the same press cannot close a dialog beneath.
   // Capture: listeners registered before this panel must see the key already refused.
+  const composerHost = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (!maximized) return;
     const onKey = (event: KeyboardEvent) => {
       if (event.key !== "Escape" || event.defaultPrevented) return;
+      if (event.target instanceof Node && composerHost.current?.contains(event.target)) return;
       event.preventDefault();
       if (fullscreen && document.fullscreenElement === panel.current) {
         void document.exitFullscreen().catch(() => {});
@@ -479,7 +482,7 @@ export function LiveBrowser({ bot, signIn, page, fullView, composer }: { bot: Bo
       ) : null}
     </div>
     {maximized && <BrowserViewerPill bot={bot} you={paneMode ? paneHold.held : you} pending={takeStatus === "pending" || takeStatus === "slow"} onTake={takeControl} onStop={handBack} onDone={() => paneHold.set(false)} onCollapse={() => setMaximized(false)} />}
-    {maximized && composer ? <div data-browser-composer="" className="flex shrink-0 justify-center px-4 pb-3"><div className="w-full max-w-[760px]">{composer}</div></div> : null}
+    {maximized && composer ? <div ref={composerHost} data-browser-composer="" className="flex shrink-0 justify-center px-4 pb-3"><div className="w-full max-w-[760px]">{composer}</div></div> : null}
     </div>
     <dialog ref={profilesDialog} onClose={() => setShowProfiles(false)} onClick={(e) => { if (e.target === e.currentTarget) setShowProfiles(false); }} className="m-auto w-[min(420px,calc(100%-32px))] max-h-[80vh] overflow-auto rounded-2xl border border-hairline/50 bg-card p-5 text-ink shadow-2xl backdrop:bg-black/40">
       <div className="mb-4 flex items-center justify-between"><h2 className="text-[15px] font-medium">{t("browser.panel.profiles")}</h2><button className={button} aria-label={t("browser.panel.closeProfiles")} onClick={() => setShowProfiles(false)}><X size={16} /></button></div>
@@ -497,6 +500,7 @@ export function LiveBrowser({ bot, signIn, page, fullView, composer }: { bot: Bo
         {masked && <p className="flex items-center gap-1 text-[12px] text-ink-tertiary"><LockKeyhole size={11} aria-hidden="true" />{t("browser.typeSecret.note")}</p>}
         <button disabled={!typingReady} className="self-end rounded-lg bg-accent px-4 py-2 text-[12px] text-accent-ink disabled:opacity-40">{t("browser.panel.typeButton")}</button></form>
     </dialog>
+    {maximized && <WindowCaptionButtons visible={capabilities.windowChrome === "win-caption" && Boolean(window.ogb?.windowControls)} />}
   </div>;
 }
 
