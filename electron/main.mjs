@@ -451,7 +451,7 @@ let logStream = null;
 let desktopShutdownStarted = false;
 import { companionAdvertisedHostedUrl, companionEnabledAtRest, companionOriginTarget, companionPairing, companionPairingRenew, companionDeviceRoutes, companionStartsAtLaunch, companionCloudDesktopAccess, companionRouteOn, dismissCompanionNotice, rememberCompanionRoute, setCompanionMigrationFacts,
   companionBrowserControlAccess, companionRevoke, companionRunning, companionSettings, companionState, rememberCompanionKeepAwake, setCompanionHostedUrl, setCompanionLifecycleListener, setCompanionProviderKeySaver, startCompanion, stopCompanion } from "./companion.mjs";
-import { createDesktopCompanionE2E, deviceCounts } from "./companion-e2e-desktop.mjs"; import { readOwnRelayHosts } from "./own-relay.mjs"; import { startCheckedManagedConnection } from "./managed-companion-start.mjs";
+import { createDesktopCompanionE2E, deviceCounts } from "./companion-e2e-desktop.mjs"; import { readOwnRelayHosts } from "./own-relay.mjs"; import { checkRelayHosts } from "./relay-check.mjs"; import { startCheckedManagedConnection } from "./managed-companion-start.mjs";
 import { autoStartCompanion } from "./companion-autostart.mjs";
 import { createPhoneLinkRoutes } from "./phone-link-routes.mjs"; import { reachableForKeepAwake } from "./keep-awake.mjs";
 import { createRoutineWakeHold, rememberRoutineWake, routineWakeSettings } from "./routine-wake.mjs";
@@ -2354,6 +2354,14 @@ function managedRemoteAccessRefusal() {
 }
 ipcMain.handle("companion:start", localOnly("companion:start", (_event, routes) => startDesktopCompanion({ routes: Array.isArray(routes) ? routes : undefined })));
 ipcMain.handle("companion:stop", localOnly("companion:stop", () => stopDesktopCompanion()));
+ipcMain.handle("companion:relay-test", localOnly("companion:relay-test", async () => {
+  await companionE2E?.prime();
+  const own = readOwnRelayHosts(desktopDataDir());
+  const state = await desktopCompanionState();
+  const node = typeof state?.e2e?.node === "string" ? [state.e2e.node] : [];
+  const hosts = own.length > 0 ? own : [...(companionE2E?.relayNodes ?? []), ...node];
+  return { own: own.length > 0, hosts: await checkRelayHosts(hosts), state };
+}));
 ipcMain.handle("companion:keep-awake", localOnly("companion:keep-awake", async (_event, enabled) => {
   rememberCompanionKeepAwake(Boolean(enabled));
   return desktopCompanionState();

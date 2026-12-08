@@ -100,6 +100,10 @@ export function createCompanionE2E({
     get relayToken() {
       return tokens.status;
     },
+    /** The relay hostnames of the current grant, for a connection check: never the token. */
+    get relayNodes() {
+      return tokens.grant?.nodes ?? [];
+    },
     /** For a new sidecar: null while the encrypted connection is off. */
     message: () => (identity ? companionE2EMessage(identity, tokens.grant) : null),
     start() {
