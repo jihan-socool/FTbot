@@ -476,6 +476,8 @@ const __APP_VERSION__: string;
       };
       /** A bot's browser as a native view over its Browser panel (browserEngine.surface "pane"). The main process asks
        * the server which browser the bot's panel shows; the page never names one. */
+      /** A bot's chat in its own window. Main opens one only for its own window's top frame. */
+      chatWindow?: { open(input: { botId: string }): Promise<{ opened: boolean }> };
       browserPane?: {
         show(input: { botId: string; threadId: string | null; profile: string | null; bounds: DesktopWorkspaceBounds | null; visible: boolean }): Promise<{ shown: boolean }>;
         /** The person takes the tab the panel shows from the bot (`held`), or hands it back; the bot may only read a

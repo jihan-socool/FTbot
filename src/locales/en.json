@@ -2787,6 +2787,7 @@
   "chat.openProfileAria": "Open {name}'s profile",
   "chat.showConversations": "Show {name}'s conversations",
   "chat.find": "Find in conversation",
+  "chat.openInWindow": "Open in new window",
   "chat.findShortcut": "Find in conversation (⌘F)",
   "chat.stop": "Stop",
   "chat.stopTurn": "Stop this turn",

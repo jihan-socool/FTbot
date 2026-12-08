@@ -2044,6 +2044,7 @@
   "chat.openProfileAria": "Открыть профиль {name}",
   "chat.showConversations": "Показать беседы {name}",
   "chat.find": "Найти в беседе",
+  "chat.openInWindow": "Открыть в новом окне",
   "chat.findShortcut": "Найти в беседе (⌘F)",
   "chat.stop": "Стоп",
   "chat.stopTurn": "Остановить этот ход",

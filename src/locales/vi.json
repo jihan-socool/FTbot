@@ -1585,6 +1585,7 @@
   "chat.openProfileAria": "Mở hồ sơ của {name}",
   "chat.showConversations": "Xem các cuộc trò chuyện với {name}",
   "chat.find": "Tìm trong cuộc trò chuyện",
+  "chat.openInWindow": "Mở trong cửa sổ mới",
   "chat.findShortcut": "Tìm trong cuộc trò chuyện (⌘F)",
   "chat.stop": "Dừng",
   "chat.stopTurn": "Dừng lượt này",
