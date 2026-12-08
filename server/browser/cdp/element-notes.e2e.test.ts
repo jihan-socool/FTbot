@@ -8,7 +8,9 @@ const suite = CHROME ? describe : describe.skip;
 
 const PAGE = `<!doctype html><meta charset="utf-8"><title>shop</title>
 <button id="buy" aria-label="Buy now" style="position:absolute;left:20px;top:20px;width:120px;height:40px" onclick="this.dataset.hit='yes'">Buy</button>
-<input type="password" style="position:absolute;left:20px;top:100px;width:120px;height:30px">`;
+<input type="password" style="position:absolute;left:20px;top:100px;width:120px;height:30px">
+<select id="size" style="position:absolute;left:20px;top:160px;width:120px;height:30px"><option>S</option><option>M</option></select>
+<iframe id="inner" srcdoc="<button onclick='parent.document.body.dataset.inner=1' style='width:100%;height:100%'>Inner</button>" style="position:absolute;left:200px;top:20px;width:160px;height:80px;border:0"></iframe>`;
 
 const HIT = "document.querySelector('#buy').dataset.hit ?? null";
 
@@ -52,11 +54,19 @@ suite("element notes on real Chrome", () => {
     await new Promise((resolve) => setTimeout(resolve, 400));
     expect(page.notes.view().notes).toHaveLength(1);
 
+    await click(page, 60, 175);
+    await until(() => page.notes.view().notes.length === 2);
+    expect(page.notes.view().notes[1]).toMatchObject({ selector: "select#size", label: "select", text: "" });
+    await click(page, 280, 60);
+    await until(() => page.notes.view().notes.length === 3);
+    expect(page.notes.view().notes[2]).toMatchObject({ selector: "iframe#inner", label: "iframe" });
+    expect(await page.evaluate("document.body.dataset.inner ?? null")).toBeNull();
+
     await page.navigate(fx.page("/next", PAGE));
     await new Promise((resolve) => setTimeout(resolve, 300));
     await click(page, 60, 40);
-    await until(() => page.notes.view().notes.length === 2);
-    expect(page.notes.view().notes[1]!.url).toBe(fx.url("/next"));
+    await until(() => page.notes.view().notes.length === 4);
+    expect(page.notes.view().notes[3]!.url).toBe(fx.url("/next"));
 
     await page.keyboard.press("Escape");
     await until(() => !page.notes.view().picking);

@@ -9,8 +9,9 @@ const NEXT_WAIT_MS = 8_000;
 const FAILURES_BEFORE_STOP = 20;
 
 // Runs in the top frame's isolated world, which the page's own scripts cannot reach. It installs itself again in each
-// new document, highlights the element under the pointer, and takes the person's trusted clicks for itself, so the page
-// does not act on them. Security: a password, one-time code or card field is never picked, and no field value is read.
+// new document and covers the page with a clear layer, so no click reaches the page, its frames or its dropdowns; the
+// element under the layer is the one picked, and a frame is picked whole. Security: a password, one-time code or card
+// field is never picked, and no field value is read.
 const PICKER = `(() => {
   if (window.top !== window) return [];
   const picker = window.__ftbotNotes ?? (window.__ftbotNotes = install());
@@ -20,16 +21,25 @@ const PICKER = `(() => {
     let wake = null;
     const push = (event) => { if (queue.length < 20) queue.push(event); if (wake) wake(); };
     const host = document.createElement("ftbot-notes");
-    host.style.cssText = "all:initial;position:fixed;inset:0;pointer-events:none;z-index:2147483647";
+    host.style.cssText = "all:initial;position:fixed;inset:0;pointer-events:auto;cursor:crosshair;z-index:2147483647";
     const root = host.attachShadow({ mode: "closed" });
     const box = document.createElement("div");
     box.style.cssText = "position:fixed;display:none;box-sizing:border-box;border:2px solid #3b82f6;background:rgba(59,130,246,.12);border-radius:4px;pointer-events:none";
     root.append(box);
-    (document.body ?? document.documentElement).append(host);
+    document.documentElement.append(host);
     const SENSITIVE = 'input[type=password],input[autocomplete~="current-password"],input[autocomplete~="new-password"],input[autocomplete~="one-time-code"],input[autocomplete^="cc-"]';
     const FIELD = "input,textarea,select,[contenteditable]:not([contenteditable=false])";
     let hovered = null;
-    const elementOf = (event) => { const first = event.composedPath()[0]; return first instanceof Element && first !== host ? first : null; };
+    const under = (root, x, y) => root.elementsFromPoint(x, y).find((element) => element !== host) ?? null;
+    const elementOf = (event) => {
+      let element = under(document, event.clientX, event.clientY);
+      for (let depth = 0; element?.shadowRoot && depth < 4; depth++) {
+        const inner = under(element.shadowRoot, event.clientX, event.clientY);
+        if (!inner || inner === element) break;
+        element = inner;
+      }
+      return element;
+    };
     const show = (target) => {
       hovered = target;
       if (!target) { box.style.display = "none"; return; }
