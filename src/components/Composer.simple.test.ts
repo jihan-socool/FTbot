@@ -202,6 +202,11 @@ describe("the Simple composer in a bot chat", () => {
     expect(backdrop.some((name) => /gradient|blur|^from-|^to-|^opacity/.test(name))).toBe(false);
   });
 
+  it("floats over a page with no canvas behind it", () => {
+    render({ bot, floating: true });
+    expect(container.querySelector("[data-composer-backdrop]")).toBeNull();
+  });
+
   it("attaches through the same file picker as the paperclip", () => {
     const picker = vi.spyOn(HTMLInputElement.prototype, "click").mockImplementation(() => {});
     render({ bot });

@@ -1,6 +1,7 @@
 import { lazy, Suspense, useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { Globe, Hand, Loader2, LockKeyhole, Moon, X } from "lucide-react";
 import { browserUnavailableReason } from "@/lib/feature-flags";
+import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
 import { usePageVisible } from "@/lib/page-visible";
 import { api, useStore, type Bot } from "@/state/store";
@@ -382,6 +383,11 @@ export function LiveBrowser({ bot, signIn, page, fullView, composer }: { bot: Bo
   useEffect(() => { placePane.current(); }, [paneVisible, paneMode, bot.id, bot.browserProfile, scopedThread, tabs]);
   const pipSupported = stream && supportsBrowserPictureInPicture();
   const passkeyWall = passkeyWallAt(nav.url);
+  // Electron draws a WebContentsView above the page DOM, so with the native pane the dock sits under the page.
+  const dock = <div ref={composerHost} data-browser-dock="" className={cn("pointer-events-none z-20 flex flex-col items-center gap-2 px-6", paneMode ? "relative shrink-0 py-3" : "absolute inset-x-0 bottom-4")}>
+    <BrowserViewerPill bot={bot} you={paneMode ? paneHold.held : you} pending={takeStatus === "pending" || takeStatus === "slow"} onTake={takeControl} onStop={handBack} onDone={() => paneHold.set(false)} onCollapse={() => setMaximized(false)} />
+    {composer ? <div data-browser-composer="" className="pointer-events-auto w-full max-w-[640px]">{composer}</div> : null}
+  </div>;
   const framed = windowFramed(capabilities);
   // macOS: the traffic lights sit at 12-72px of a framed window's 28px bar, 16px in and down without the frame.
   const titleBar = capabilities.windowChrome === "mac-inset" ? framed ? "h-7 pl-20 pr-2" : "h-12 pl-[88px] pr-3"
@@ -437,7 +443,7 @@ export function LiveBrowser({ bot, signIn, page, fullView, composer }: { bot: Bo
         onRestart={restart}
       /></>}
     />
-    <div className={maximized ? "mx-1 flex min-h-0 flex-1 flex-col overflow-hidden border-x border-hairline/40 bg-card" : "contents"}>
+    <div className={maximized ? "flex min-h-0 flex-1 flex-col overflow-hidden rounded-t-xl border-t border-hairline/40 bg-card" : "contents"}>
     {(error || (notReaching && connected)) && <div role="alert" className="flex shrink-0 items-center justify-between gap-2 border-b border-hairline/30 px-3 py-2 text-[12px] text-danger"><span>{notReaching && connected ? t("browser.input.notReaching") : error}</span>{(!connected || notReaching) && <button className="shrink-0 underline" onClick={reconnect}>{t("browser.panel.reconnect")}</button>}</div>}
     {takeStatus === "stale" && <div role="status" className="shrink-0 border-b border-hairline/30 px-3 py-1.5 text-[12px] text-accent-text">{t("browser.control.stale", { name: bot.name })}</div>}
     {passkeyWall && passkeyDismissed !== nav.url && <PasskeyNotice wall={passkeyWall} botName={bot.name} onDismiss={() => setPasskeyDismissed(nav.url)} />}
@@ -480,9 +486,9 @@ export function LiveBrowser({ bot, signIn, page, fullView, composer }: { bot: Bo
             : gone ? <button type="button" className="rounded-lg border border-hairline px-3 py-1.5 text-[12px] text-ink hover:bg-inset" onClick={reconnect}>{t("browser.panel.reconnect")}</button> : null}
         </div>
       ) : null}
+      {maximized && !paneMode ? dock : null}
     </div>
-    {maximized && <BrowserViewerPill bot={bot} you={paneMode ? paneHold.held : you} pending={takeStatus === "pending" || takeStatus === "slow"} onTake={takeControl} onStop={handBack} onDone={() => paneHold.set(false)} onCollapse={() => setMaximized(false)} />}
-    {maximized && composer ? <div ref={composerHost} data-browser-composer="" className="flex shrink-0 justify-center px-4 pb-3"><div className="w-full max-w-[760px]">{composer}</div></div> : null}
+    {maximized && paneMode ? dock : null}
     </div>
     <dialog ref={profilesDialog} onClose={() => setShowProfiles(false)} onClick={(e) => { if (e.target === e.currentTarget) setShowProfiles(false); }} className="m-auto w-[min(420px,calc(100%-32px))] max-h-[80vh] overflow-auto rounded-2xl border border-hairline/50 bg-card p-5 text-ink shadow-2xl backdrop:bg-black/40">
       <div className="mb-4 flex items-center justify-between"><h2 className="text-[15px] font-medium">{t("browser.panel.profiles")}</h2><button className={button} aria-label={t("browser.panel.closeProfiles")} onClick={() => setShowProfiles(false)}><X size={16} /></button></div>
