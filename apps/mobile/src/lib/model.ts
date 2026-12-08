@@ -76,12 +76,12 @@ export function reduce(model: Model, action: Action): Model {
       const bots = action.bots.map(({ messages, hasMore, activeLeafId, ...bot }) => {
         if (activeLeafId !== undefined) leaves[bot.threadId] = activeLeafId;
         if (messages) {
-          const loaded = threads[bot.threadId];
-          // Keep older pages the phone already read; the fleet carries only the newest.
           const fresh = new Set(messages.map((message) => message.id));
-          const older = loaded ? loaded.filter((message) => !fresh.has(message.id)) : [];
-          threads[bot.threadId] = [...older, ...messages];
-          if (!loaded) more[bot.threadId] = hasMore === true;
+          const loaded = threads[bot.threadId];
+          const joins = loaded?.some((message) => fresh.has(message.id)) === true;
+          // Keep older pages the phone already read when the newest page joins them; after a gap, start over from it.
+          threads[bot.threadId] = joins ? [...loaded!.filter((message) => !fresh.has(message.id)), ...messages] : messages;
+          if (!joins) more[bot.threadId] = hasMore === true;
         }
         return bot as WireBot;
       });
@@ -218,13 +218,15 @@ export interface Ask {
   message: WireMessage & { card: OptionCardData };
 }
 
-/** Everything waiting on the person that the phone has loaded: each bot's open cards in its current thread, newest
- * first, then bots that say they need you without a loaded card (their chat shows why). */
+/** Everything waiting on the person that the phone has loaded: each bot's open cards in any of its loaded threads,
+ * newest first, then bots that say they need you without a loaded card (their chat shows why). */
 export function openAsks(model: Model): { asks: Ask[]; waiting: WireBot[] } {
   const asks: Ask[] = [];
   for (const bot of model.bots) {
-    for (const message of visibleMessages(model, bot.threadId) ?? []) {
-      if (cardOpen(message.card)) asks.push({ bot, threadId: bot.threadId, message: message as Ask["message"] });
+    for (const threadId of new Set([bot.threadId, ...(bot.tasks ?? []).map((task) => task.threadId)])) {
+      for (const message of visibleMessages(model, threadId) ?? []) {
+        if (cardOpen(message.card) && !message.helperIntro) asks.push({ bot, threadId, message: message as Ask["message"] });
+      }
     }
   }
   asks.sort((a, b) => (b.message.at ?? 0) - (a.message.at ?? 0));

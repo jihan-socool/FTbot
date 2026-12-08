@@ -9,7 +9,8 @@ import type { ConnectionStatus } from "../core/connection.ts";
 import { connectionLine } from "./connection-line.ts";
 import { botStatus, cardNeedsComputer, cardOpen, messageText, workLine, type OptionCardData, type WireBot, type WireMessage } from "../lib/model.ts";
 import { isPlanetBody, planetForColor, type PlanetBodyId } from "../../../../packages/phone-protocol/src/planet-bodies.ts";
-import { widgetActions, widgetFields, widgetScope, widgetToText } from "../../../../packages/phone-protocol/src/widget.ts";
+import { widgetActions, widgetFields, widgetInitialValues, widgetScope, widgetToText, type WidgetOther, type WidgetValues } from "../../../../packages/phone-protocol/src/widget.ts";
+import { WidgetForm } from "./widget-form.tsx";
 import { PlanetAvatar } from "./planet-avatar.tsx";
 import { botColor, type, useTheme, type Theme } from "./theme.ts";
 
@@ -145,34 +146,45 @@ function markdownStyles(theme: Theme, mine: boolean) {
 
 type WidgetTree = Parameters<typeof widgetToText>[0];
 
-const withoutButtons = <T extends { children?: unknown }>(node: T): T =>
-  Array.isArray(node.children)
-    ? {
-        ...node,
-        children: node.children
-          .filter((child: { type?: unknown }) => child?.type !== "Button")
-          .map((child: { children?: unknown }) => withoutButtons(child)),
-      }
-    : node;
+const FIELD_TYPES = new Set(["Select", "DatePicker", "TimePicker", "DayPicker", "Checkbox", "RadioGroup", "Input", "Textarea"]);
+const isControl = (node: { type?: unknown; fieldName?: unknown }) =>
+  node?.type === "Button" || FIELD_TYPES.has(String(node?.type)) || (node?.type === "Label" && typeof node.fieldName === "string");
 
-/** A widget's text without its buttons: the buttons are drawn under it. */
-export const widgetBody = (root: WidgetTree): string =>
-  widgetToText(withoutButtons(root)).replace(/\n{3,}/g, "\n\n").trim();
+const withoutControls = <T extends { type?: unknown; name?: unknown; children?: unknown }>(node: T): T =>
+  node.type === "ListView" && typeof node.name === "string"
+    ? { ...node, children: [] }
+    : Array.isArray(node.children)
+      ? {
+          ...node,
+          children: node.children
+            .filter((child: { type?: unknown; fieldName?: unknown }) => !isControl(child))
+            .map((child: { children?: unknown }) => withoutControls(child)),
+        }
+      : node;
 
-/** A bot's widget: its readable text and its buttons. Buttons that need fields filled in are answered on the computer. */
-function WidgetView({ message, onPress }: { message: WireMessage; onPress?(ref: string): Promise<void> }) {
+/** A widget's text without its buttons and fields: those are drawn under it. */
+export const widgetBody = ({ confirm: _confirm, cancel: _cancel, ...root }: WidgetTree): string =>
+  widgetToText(withoutControls(root as WidgetTree)).replace(/\n{3,}/g, "\n\n").trim();
+
+/** A bot's widget: its readable text, its fields and its buttons. */
+function WidgetView({ message, onPress }: { message: WireMessage; onPress?(ref: string, values?: WidgetValues, other?: WidgetOther): Promise<void> }) {
   const theme = useTheme();
   const [pending, setPending] = useState<string | null>(null);
   const widget = message.widget!;
-  const all = widgetActions(widget.root).filter((action) => !action.client);
-  const actions = all.filter((action) => action.tone === "cancel" || widgetFields(widgetScope(widget.root, action.ref), widget.root).length === 0);
-  const someOnComputer = actions.length < all.length;
+  const actions = widgetActions(widget.root).filter((action) => !action.client);
+  const fields = widgetFields(widget.root);
+  const [values, setValues] = useState<WidgetValues>(() => widgetInitialValues(widget.root));
+  const [other, setOther] = useState<WidgetOther>({});
   const press = async (ref: string) => {
     if (pending || !onPress) return;
+    const action = actions.find((one) => one.ref === ref);
+    const names = action?.tone === "cancel" ? [] : widgetFields(widgetScope(widget.root, ref), widget.root).map((field) => field.name);
+    const sent = Object.fromEntries(names.filter((name) => name in values).map((name) => [name, values[name]!]));
+    const typed = Object.fromEntries(names.filter((name) => other[name] !== undefined).map((name) => [name, other[name]!]));
     setPending(ref);
     void Haptics.selectionAsync();
     try {
-      await onPress(ref);
+      await onPress(ref, names.length ? sent : undefined, Object.keys(typed).length ? typed : undefined);
     } catch (error) {
       Alert.alert("Not sent", error instanceof Error ? error.message : String(error));
     } finally {
@@ -187,7 +199,21 @@ function WidgetView({ message, onPress }: { message: WireMessage; onPress?(ref: 
           <Text style={[type.footnote, { color: theme.muted }]}>Answered: {widget.settled.label}</Text>
         ) : !onPress ? null : (
           <View style={{ gap: 8, marginTop: 4 }}>
-            {someOnComputer ? <Text style={[type.footnote, { color: theme.muted }]}>Some answers need a form: give those on the computer.</Text> : null}
+            {fields.length ? (
+              <WidgetForm
+                fields={fields}
+                values={values}
+                other={other}
+                disabled={!!pending}
+                onValue={(name, value) => setValues((now) => ({ ...now, [name]: value }))}
+                onOther={(name, text) => setOther((now) => {
+                  const next = { ...now };
+                  if (text === undefined) delete next[name];
+                  else next[name] = text;
+                  return next;
+                })}
+              />
+            ) : null}
             {actions.map((action, index) => {
               const primary = index === 0 && action.tone !== "cancel";
               return (
@@ -210,9 +236,9 @@ function WidgetView({ message, onPress }: { message: WireMessage; onPress?(ref: 
   );
 }
 
-export function MessageBubble({ message, onAnswer, onPress }: { message: WireMessage; onAnswer?(answer: string): Promise<void>; onPress?(ref: string): Promise<void> }) {
+export function MessageBubble({ message, onAnswer, onPress }: { message: WireMessage; onAnswer?(answer: string): Promise<void>; onPress?(ref: string, values?: WidgetValues, other?: WidgetOther): Promise<void> }) {
   const theme = useTheme();
-  if (message.kind === "widget" && message.widget?.root) return <WidgetView message={message} onPress={onPress} />;
+  if (message.kind === "widget" && message.widget?.root) return <WidgetView key={message.widget.rev ?? 0} message={message} onPress={onPress} />;
   if (message.card) {
     return (
       <View style={{ paddingHorizontal: 12, paddingVertical: 6 }}>
