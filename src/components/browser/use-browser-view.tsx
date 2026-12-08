@@ -11,7 +11,7 @@ export function useBrowserView(threadBot: Bot, profileBot: Bot) {
   return {
     page,
     fullView,
-    composer: canWrite === false ? undefined : <Composer key={profileBot.threadId} bot={profileBot} />,
+    composer: canWrite === false ? undefined : <Composer key={profileBot.threadId} bot={profileBot} floating />,
     open(request?: PanelPage) {
       setFullView((value) => value + 1);
       if (request) setPage(request);

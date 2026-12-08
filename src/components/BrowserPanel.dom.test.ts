@@ -109,11 +109,14 @@ describe("the browser panel's Maximize", () => {
     expect(maximizeButton()?.getAttribute("aria-label")).toBe("Maximize");
   });
 
-  it("opens over the whole window when asked, with the bot's message box under the page", async () => {
+  it("opens over the whole window when asked, with the bot's message box floating over the page", async () => {
     flushSync(() => root.render(createElement(LiveBrowser, { bot, fullView: 1, composer: createElement("textarea", { "aria-label": "Message" }) })));
     await settle();
     expect(skyward()).toBe(true);
-    expect(host.querySelector("[data-browser-composer] textarea")).not.toBeNull();
+    const dock = host.querySelector("[data-browser-dock]")!;
+    expect(dock.className.split(" ")).toEqual(expect.arrayContaining(["absolute", "bottom-4"]));
+    expect(dock.querySelector("[data-viewer-pill-row]")).not.toBeNull();
+    expect(dock.querySelector("[data-browser-composer] textarea")).not.toBeNull();
 
     click(host.querySelector("[data-browser-back-to-chat]"));
     await settle();
