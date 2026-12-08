@@ -38,6 +38,15 @@ jobs:
     runs-on: [self-hosted, macOS, ARM64]
     timeout-minutes: 5
     steps:
+      - name: Report which signing this Mac can use
+        env:
+          MAC_CERT_P12_BASE64: ${{ secrets.MAC_CERT_P12_BASE64 }}
+          MAC_CERT_PASSWORD: ${{ secrets.MAC_CERT_PASSWORD }}
+        run: |
+          [ -n "$MAC_CERT_P12_BASE64" ] && echo "MAC_CERT_P12_BASE64: set" || echo "MAC_CERT_P12_BASE64: not set"
+          [ -n "$MAC_CERT_PASSWORD" ] && echo "MAC_CERT_PASSWORD: set" || echo "MAC_CERT_PASSWORD: not set"
+          security find-identity -v -p codesigning | grep -E "Developer ID|Apple Development|Apple Distribution|valid identities" || true
+          codesign -dv /Applications/FTbot.app 2>&1 | grep -E "^(Authority|TeamIdentifier)=" || true
       - run: |
           defaults read /Applications/FTbot.app/Contents/Info.plist CFBundleShortVersionString
           ps -axo pid,etime,command | grep "[/]Applications/FTbot.app/Contents/MacOS/FTbot" || true
