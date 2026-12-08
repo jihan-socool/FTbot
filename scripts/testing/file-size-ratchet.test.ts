@@ -18,7 +18,7 @@ const LISTED_FROM = 1000;
 const LINES: Record<string, number> = {
   "server/index.ts": 15271, // FTbot: the main-bot rule (server/ftbot-main-bot.ts)
   "src/state/store.tsx": 3262, // FTbot: +2 to ignore the Cloud checkout
-  "electron/main.mjs": 3125, // FTbot: +1 for the MausBot Cloud switch
+  "electron/main.mjs": 3125, // FTbot: +1 for the FTbot Cloud switch
   "server/store.ts": 2256,
   "packages/phone-protocol/src/wire.ts": 1002, // FTbot: which bots control this computer
   "src/components/Sidebar.tsx": 1657,

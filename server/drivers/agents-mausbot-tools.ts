@@ -1,6 +1,6 @@
-// MausBot's notification tools: read the unread notifications, then mark finished work read. The catalog shows them
-// only to a MausBot; the internal route (server/routes/mausbot-notifications.ts) refuses every other bot regardless.
-// The guidance lives in their results, so the descriptions that ride every MausBot turn stay short.
+// FTbot's notification tools: read the unread notifications, then mark finished work read. The catalog shows them
+// only to an FTbot; the internal route (server/routes/mausbot-notifications.ts) refuses every other bot regardless.
+// The guidance lives in their results, so the descriptions that ride every FTbot turn stay short.
 import type { ToolCallContext, ToolCallResult } from "./agents-call.ts";
 import type { Json } from "./agents-client.ts";
 import { agentToolAnnotations } from "../agent-tool-policy.ts";

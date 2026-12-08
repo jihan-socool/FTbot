@@ -311,7 +311,7 @@ describe("Settings → Engines → setup cards", () => {
 
     vi.stubGlobal("window", { ogb: { remoteClient: { active: true } } });
     const remote = renderToStaticMarkup(createElement(EnginesSettings));
-    expect(remote).toContain("open Settings → AI on the computer running MausBot");
+    expect(remote).toContain("open Settings → AI on the computer running FTbot");
     expect(remote).not.toContain("data-key-row");
 
     vi.stubGlobal("window", {});

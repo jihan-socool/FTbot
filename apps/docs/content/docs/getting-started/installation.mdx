@@ -1,6 +1,6 @@
 ---
 title: Installation
-description: Install MausBot on macOS, Windows, or Ubuntu.
+description: Install FTbot on macOS, Windows, or Ubuntu.
 icon: Download
 ---
 
@@ -26,18 +26,18 @@ Choose your computer below. Each link always downloads the latest published buil
 
 ## Install an agent CLI
 
-MausBot needs at least one supported agent engine installed and signed in. Claude and Codex are the most common starting points.
+FTbot needs at least one supported agent engine installed and signed in. Claude and Codex are the most common starting points.
 
 1. Install the CLI from its official provider.
 2. Run it once in a terminal and complete sign-in.
-3. Restart MausBot.
+3. Restart FTbot.
 4. Open the model picker. Available engines appear normally; unavailable engines explain what is missing.
 
 See [Agent engines](../providers/index.mdx) for the complete list and explicit path overrides.
 
-## Using MausBot at work
+## Using FTbot at work
 
-If your company uses OpenMaus Admin, you can sign in with your organization to use the AI models it provides, alongside your own. It is optional. See [Use MausBot at work](./organisation.mdx).
+If your company uses OpenMaus Admin, you can sign in with your organization to use the AI models it provides, alongside your own. It is optional. See [Use FTbot at work](./organisation.mdx).
 
 ## Build from source
 
@@ -60,4 +60,4 @@ pnpm dev:desktop
 
 ## Where data lives
 
-MausBot stores its application data under `~/.ftbot`. Workspaces you add are in `~/.ftbot-profiles/`; once this computer's bots have moved to My Cloud, This Mac's (or This PC's) is there too, as `default`, and `~/.ftbot` keeps the copy from before the move. On a server, see [Data and backups](/docs/self-hosting/data-and-backups) for the Docker and installer folders. Electron window and browser data use the normal per-platform application data directory.
+FTbot stores its application data under `~/.ftbot`. Workspaces you add are in `~/.ftbot-profiles/`; once this computer's bots have moved to My Cloud, This Mac's (or This PC's) is there too, as `default`, and `~/.ftbot` keeps the copy from before the move. On a server, see [Data and backups](/docs/self-hosting/data-and-backups) for the Docker and installer folders. Electron window and browser data use the normal per-platform application data directory.
