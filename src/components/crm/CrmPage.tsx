@@ -6,6 +6,7 @@ import { t } from "@/lib/i18n";
 import type { LocaleKey } from "@/locales";
 import { api, ApiError } from "@/state/api";
 import { useStoreDispatch } from "@/state/store-select";
+import { Select } from "../Select";
 import { TOOL_PAGE_TITLE, ToolPage, ToolPageHeader } from "../ToolPageShell";
 
 const FIELD = "h-9 w-full rounded-lg border border-hairline bg-control px-3 text-[14px] text-ink outline-none focus:border-accent";
@@ -62,10 +63,10 @@ export function CrmPage() {
         <div className="flex min-w-0 flex-1 flex-col overflow-y-auto p-4 sm:p-6" data-crm-customers={list ? list.customers.length : "loading"}>
           <div className="mb-3 flex flex-wrap gap-2">
             <input className={`${FIELD} max-w-xs`} type="search" value={query} maxLength={CRM_LIMITS.query} placeholder={t("crm.search")} aria-label={t("crm.search")} onChange={(e) => setQuery(e.target.value)} />
-            <select className={`${FIELD} w-auto`} value={status} aria-label={t("crm.field.status")} onChange={(e) => setStatus(e.target.value as CrmStatus | "")}>
+            <Select value={status} aria-label={t("crm.field.status")} onChange={(e) => setStatus(e.target.value as CrmStatus | "")}>
               <option value="">{t("crm.status.all")}</option>
               {CRM_STATUSES.map((one) => <option key={one} value={one}>{t(STATUS_LABEL[one])}</option>)}
-            </select>
+            </Select>
             <form className="ml-auto flex gap-2" onSubmit={(e) => void add(e)}>
               <input className={`${FIELD} w-56`} value={name} maxLength={CRM_LIMITS.name} placeholder={t("crm.newName")} aria-label={t("crm.newName")} onChange={(e) => setName(e.target.value)} />
               <button type="submit" className="ui-button ui-button-primary" disabled={!name.trim()}>{t("crm.add")}</button>
@@ -156,9 +157,9 @@ function CustomerPanel({ id, onChanged, onClosed }: { id: string; onChanged: () 
       </div>
       {error && <p role="alert" className="text-[13px] text-danger">{error}</p>}
       <label className="block text-[12px] text-ink-secondary">{t("crm.field.status")}
-        <select className={`${FIELD} mt-1`} value={customer.status} onChange={(e) => save({ status: e.target.value })}>
+        <Select className="mt-1 w-full" value={customer.status} onChange={(e) => save({ status: e.target.value })}>
           {CRM_STATUSES.map((one) => <option key={one} value={one}>{t(STATUS_LABEL[one])}</option>)}
-        </select>
+        </Select>
       </label>
       {text("name", CRM_LIMITS.name)}
       {text("email", CRM_LIMITS.field)}
