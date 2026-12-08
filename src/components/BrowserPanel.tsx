@@ -328,7 +328,12 @@ export function LiveBrowser({ bot, signIn, page, fullView, composer }: { bot: Bo
   useEffect(() => {
     if (!pageNotes.picking) return;
     const onKey = (event: KeyboardEvent) => {
-      if (event.key === "Escape") clientRef.current?.send({ type: "notesPick", on: false });
+      if (event.key !== "Escape") return;
+      if (!(event.target instanceof Node && composerHost.current?.contains(event.target))) {
+        event.preventDefault();
+        event.stopPropagation();
+      }
+      clientRef.current?.send({ type: "notesPick", on: false });
     };
     window.addEventListener("keydown", onKey, true);
     return () => window.removeEventListener("keydown", onKey, true);
