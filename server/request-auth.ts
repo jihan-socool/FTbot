@@ -402,6 +402,7 @@ export const CLIENT_ALLOW: ReadonlyArray<{ methods: readonly string[]; path: Reg
   { methods: ["POST"], path: /^\/api\/bots\/[\w-]+\/browser\/action$/ },
   { methods: ["GET"], path: /^\/api\/bots\/[\w-]+\/browser\/(?:stream|download\/[\w-]+)$/ },
   { methods: ["POST"], path: /^\/api\/bots\/[\w-]+\/browser\/upload$/ },
+  { methods: ["GET"], path: /^\/api\/bots\/[\w-]+\/browser\/tabs\/t\d{1,9}\/preview$/ },
   // A bot's Data, read-only as a phone shows it: the sheet and tables, a page of a table or card (a catalog lookup, never
   // SQL), a chart card's picture. Running, changing and exporting stay an admin's (data/routes.ts).
   { methods: ["GET"], path: /^\/api\/bots\/[\w-]+\/data$/ },
