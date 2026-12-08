@@ -563,7 +563,7 @@ export class ViewerHub {
   broadcast(output: ViewerOutput, { holderOnly = false }: { holderOnly?: boolean } = {}): void {
     for (const viewer of this.viewers) {
       if (holderOnly && !this.#hold.drives(viewer)) continue;
-      if (!holderOnly && this.#hold.hides(viewer) && (output.type === "tabs" || output.type === "url" || output.type === "nav" || output.type === "pointer")) continue;
+      if (!holderOnly && this.#hold.hides(viewer) && (output.type === "tabs" || output.type === "url" || output.type === "nav" || output.type === "pointer" || output.type === "notes")) continue;
       viewer.push(output);
     }
   }
