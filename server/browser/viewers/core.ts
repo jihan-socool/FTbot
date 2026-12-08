@@ -25,7 +25,7 @@ import type { Tab } from "../tabs.ts";
 import { ACCEPT_OF, chooseOption, cursorAt, editableAt, selectAt, type SelectPopup } from "./popups.ts";
 import { DrawnView, type FrameMetadata } from "./drawn-view.ts";
 import { ViewerHold } from "./hold.ts"; import { covered } from "./cover.ts";
-import { notesInput, type NotesOutput } from "./notes.ts";
+import { controlChangedNotes, notesInput, type NotesOutput } from "./notes.ts";
 import { fitsScreen, MIN_WINDOW_WIDTH, requestedSize, VIEWPORT_PRESETS, viewportFor, ZOOM_LIMITS, zoomedLayout, type ViewportSetting } from "./viewport.ts";
 
 /** Chromium keeps three frames unacknowledged, so acking 100 ms after arrival caps a viewer near 30 fps. */
@@ -596,7 +596,7 @@ export class ViewerHub {
     }
     void this.offerFileChooser();
     this.offerAuthPrompt();
-    if (!this.#hold.driver) for (const tab of this.host.tabs()) void tab.page.notes.stop();
+    controlChangedNotes(this.host.tabs(), [...this.viewers].filter((viewer) => !this.#hold.hides(viewer)), this.#hold.driver !== null);
   }
 
   /** The newest HTTP sign-in a tab waits on goes to the person holding the browser, named by tab and challenge, so their answer reaches that one only. */
