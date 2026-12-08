@@ -398,6 +398,7 @@ export function LiveBrowser({ bot, signIn, page, fullView, composer }: { bot: Bo
     ? "fixed inset-0 z-50 flex flex-col overflow-hidden bg-frame text-ink"
     : "flex min-h-0 flex-1 flex-col overflow-hidden rounded-2xl border border-hairline/40 bg-card text-ink"} data-browser-transport={stream ? "stream" : "live"}>
     <ChromeRow
+      key={bot.browserProfile ?? ""}
       ref={address}
       botName={bot.name}
       tabs={tabs}
