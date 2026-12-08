@@ -45,3 +45,12 @@ export async function checkRelayHosts(hosts, { connect = tlsConnect, timeoutMs =
   const unique = [...new Set((Array.isArray(hosts) ? hosts : []).filter((host) => typeof host === "string" && host.length > 0))].slice(0, MAX_HOSTS);
   return Promise.all(unique.map((host) => checkHost(host, { connect, timeoutMs, now })));
 }
+
+export async function relayTestReport({ e2e, ownHosts, state, check = checkRelayHosts }) {
+  await e2e?.prime();
+  const own = ownHosts();
+  const current = await state();
+  const node = typeof current?.e2e?.node === "string" ? [current.e2e.node] : [];
+  const hosts = own.length > 0 ? own : [...(e2e?.relayNodes ?? []), ...node];
+  return { own: own.length > 0, hosts: await check(hosts), state: current };
+}
