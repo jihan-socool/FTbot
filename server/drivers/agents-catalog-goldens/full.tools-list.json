@@ -1532,6 +1532,135 @@
       }
     },
     {
+      "name": "crm_find",
+      "description": "Find customers in the CRM by name, contact, country, channel, tag or #number; no query lists the latest.",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "query": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "lead",
+              "customer",
+              "former"
+            ]
+          },
+          "tag": {
+            "type": "string",
+            "maxLength": 40
+          },
+          "limit": {
+            "type": "integer",
+            "maximum": 100
+          }
+        }
+      }
+    },
+    {
+      "name": "crm_customer",
+      "description": "A CRM customer with payments and notes.",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "customerId": {
+            "type": "string",
+            "maxLength": 64
+          }
+        },
+        "required": [
+          "customerId"
+        ]
+      }
+    },
+    {
+      "name": "crm_save",
+      "description": "Add a CRM customer (no customerId) or change one: fields, tags (replace), a dated note, a payment. Find first to avoid duplicates.",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "customerId": {
+            "type": "string",
+            "maxLength": 64
+          },
+          "name": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "lead",
+              "customer",
+              "former"
+            ]
+          },
+          "email": {
+            "type": "string"
+          },
+          "phone": {
+            "type": "string"
+          },
+          "country": {
+            "type": "string"
+          },
+          "channel": {
+            "type": "string"
+          },
+          "notes": {
+            "type": "string"
+          },
+          "tags": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "maxLength": 40
+            },
+            "maxItems": 20
+          },
+          "note": {
+            "type": "string"
+          },
+          "payment": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "label": {
+                "type": "string"
+              },
+              "amount": {
+                "type": "string",
+                "pattern": "^\\d{1,12}(\\.\\d{1,2})?$"
+              },
+              "currency": {
+                "type": "string",
+                "pattern": "^[A-Za-z]{3}$"
+              },
+              "dueOn": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+              },
+              "paid": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "label",
+              "amount",
+              "currency"
+            ]
+          }
+        }
+      }
+    },
+    {
       "name": "report_bug",
       "description": "Send the person's bug report to the MausBot team (FTbot's developers) with the app's diagnostics. Only for a message that tags @devs, once. No passwords, keys, tokens or file contents.",
       "inputSchema": {
