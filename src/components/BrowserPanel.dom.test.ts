@@ -134,6 +134,21 @@ describe("the browser panel's Maximize", () => {
     expect(skyward()).toBe(true);
   });
 
+  it("shows tab previews in the side panel, and a preview opens its tab in full view", async () => {
+    flushSync(() => root.render(createElement(LiveBrowser, { bot })));
+    await settle();
+    flushSync(() => surface.props?.onConnectedChange?.(true));
+    flushSync(() => surface.props?.onMessage?.({ type: "tabs", tabs: [{ tabId: "t1", title: "Shop", url: "https://shop.example/", active: true }] }));
+    await settle();
+    click(host.querySelector("[aria-label='Show tab previews']"));
+    await settle();
+    expect(host.querySelector("[data-tab-previews] [data-tab-preview='t1']")).not.toBeNull();
+    click(host.querySelector("[data-tab-preview='t1'] button"));
+    await settle();
+    expect(skyward()).toBe(true);
+    expect(host.querySelector("[data-tab-previews]")).toBeNull();
+  });
+
   it("leaves the full view on Escape from the control pill above the message box", async () => {
     flushSync(() =>
       root.render(createElement(LiveBrowser, { bot, fullView: 1, composer: createElement("textarea", { "aria-label": "Message" }) })),

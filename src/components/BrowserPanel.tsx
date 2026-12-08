@@ -13,6 +13,7 @@ import { ExtensionsMenu, extensionsOf, type BrowserExtension } from "./browser/E
 import { MoreMenu } from "./browser/MoreMenu";
 import { PasskeyNotice } from "./browser/PasskeyNotice";
 import { StreamSurface, type StreamSurfaceHandle, type SurfaceConnect } from "./browser/StreamSurface";
+import { TabPreviews } from "./browser/TabPreviews";
 import { BrowserViewerPill, usePaneHold } from "./viewer-pill-host";
 import { createBrowserControl, startsInteraction, streamTransport, type BrowserControl, type BrowserTakeStatus } from "@/lib/browser-control";
 import { resolveAddressBarInput } from "@/lib/browser-address";
@@ -86,6 +87,7 @@ export function LiveBrowser({ bot, signIn, page, fullView, composer }: { bot: Bo
   const [masked, setMasked] = useState(false);
   const [fullscreen, setFullscreen] = useState(false);
   const [maximized, setMaximized] = useState(false);
+  const [previewing, setPreviewing] = useState(false);
   useEffect(() => { if (fullView) setMaximized(true); }, [fullView]);
   const [passkeyDismissed, setPasskeyDismissed] = useState("");
   const floating = useBrowserPictureInPicture();
@@ -343,7 +345,7 @@ export function LiveBrowser({ bot, signIn, page, fullView, composer }: { bot: Bo
   const importable = cookieImportAvailable(state.config) && bot.browserProfile !== "guest"
     && !(profile?.browser === "chrome" && state.config?.browserEngine?.myChrome === true);
   // A page's alert, confirm or prompt is answered in the panel's own card, under where the native pane would be.
-  const paneVisible = paneMode && shown && connected && !asleep && !heldElsewhere && !gone && !starting && !obscured && !control?.dialog;
+  const paneVisible = paneMode && shown && connected && !asleep && !heldElsewhere && !gone && !starting && !obscured && !control?.dialog && !(previewing && !maximized);
   const paneShown = useRef(paneVisible);
   const placePane = useRef<() => void>(() => {});
   // While the app shows the pane, the stream underneath sends no frames; it resumes as soon as the pane hides.
@@ -410,6 +412,7 @@ export function LiveBrowser({ bot, signIn, page, fullView, composer }: { bot: Bo
       maximized={maximized}
       pillBelow={maximized}
       fullView={maximized ? { titleBar, dragProps: captionChrome(capabilities.windowChrome).dragProps, onBack: toggleMaximize } : undefined}
+      previews={{ shown: previewing, onToggle: () => setPreviewing((value) => !value) }}
       onCommand={interact}
       onAddress={(text) => {
         const url = resolveAddressBarInput(text);
@@ -487,6 +490,15 @@ export function LiveBrowser({ bot, signIn, page, fullView, composer }: { bot: Bo
             : gone ? <button type="button" className="rounded-lg border border-hairline px-3 py-1.5 text-[12px] text-ink hover:bg-inset" onClick={reconnect}>{t("browser.panel.reconnect")}</button> : null}
         </div>
       ) : null}
+      {previewing && !maximized ? <TabPreviews
+        botId={bot.id}
+        tabs={tabs}
+        scope={scopedThread ? { threadId: scopedThread } : {}}
+        ready={commandsReady}
+        onOpen={(tabId) => { interact({ type: "tabSelect", tabId }); setPreviewing(false); setMaximized(true); }}
+        onClose={(tabId) => interact({ type: "tabClose", tabId })}
+        onNew={() => { interact({ type: "tabNew" }); setPreviewing(false); }}
+      /> : null}
       {maximized && !paneMode ? dock : null}
     </div>
     {maximized && paneMode ? dock : null}
