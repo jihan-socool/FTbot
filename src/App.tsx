@@ -185,13 +185,24 @@ function Shell({ viewer }: { viewer: WelcomeViewer | null }) {
   const bot = group || chiefStep ? undefined : (state.bots.find((b) => b.id === state.selectedId) ?? state.bots[0]);
   const chatBot = useMemo(() => bot && newChatBot(bot, state.newChat), [bot, state.newChat]);
   const [soloBotId] = useState(chatWindowBotId);
-  const soloBotKnown = soloBotId !== null && state.bots.some((b) => b.id === soloBotId);
+  const soloShown = useRef<string | null>(null);
+  const botsLoaded = state.hydrated === true && state.connected;
   useEffect(() => {
-    if (soloBotKnown && state.selectedId !== soloBotId) dispatch({ type: "select", id: soloBotId });
-  }, [soloBotKnown, soloBotId, state.selectedId, dispatch]);
+    if (!soloBotId || !botsLoaded) return;
+    const known = (id: string | null) => id !== null && state.bots.some((b) => b.id === id);
+    if (soloShown.current === null) {
+      if (!known(soloBotId)) return window.close();
+      soloShown.current = soloBotId;
+      if (state.selectedId !== soloBotId) dispatch({ type: "select", id: soloBotId });
+    } else if (!known(soloShown.current)) {
+      window.close();
+    } else if (known(state.selectedId)) {
+      soloShown.current = state.selectedId;
+    }
+  }, [soloBotId, botsLoaded, state.bots, state.selectedId, dispatch]);
   useEffect(() => {
-    if (soloBotId && bot?.id === soloBotId) document.title = bot.name;
-  }, [soloBotId, bot?.id, bot?.name]);
+    if (soloBotId && bot) document.title = bot.name;
+  }, [soloBotId, bot]);
   const { open: drawerOpen, show: openDrawer, hide: hideDrawer, noteAction: noteDrawerAction, back: drawerBack, backSteps: drawerBackSteps } = useBotListDrawer({ selectedId: state.selectedId, botThread: chatBot?.threadId, groupThread: group?.threadId,
     view: state.activeView, pluginsOpen: state.pluginsOpen, settingsOpen: state.settingsOpen });
   const closeDrawer = useCallback(() => { hideDrawer(); menuButtonRef.current?.focus(); }, [hideDrawer]);
