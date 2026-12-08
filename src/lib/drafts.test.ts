@@ -581,6 +581,18 @@ describe("drafts saved by another window", () => {
     expect(getDraft(store, "bot:solo:thread")).toBe("");
   });
 
+  it("forgets a failed send's request once the other window edits the text", () => {
+    const store = memoryStorage();
+    Object.defineProperty(globalThis, "localStorage", { configurable: true, value: store });
+    const id = "bot:retry:thread";
+    recoverFailedComposerSend({ draftId: id, revision: draftRevision(id), sendId: "send-1", threadId: "thread", text: "old", requestText: "old", attachments: [] });
+    leavePage();
+    expect(restoredSendId(id)).toBe("send-1");
+    savedElsewhere(store, { [id]: "new" });
+    expect(restoredSendId(id)).toBeUndefined();
+    expect(restoredRequestText(id)).toBeUndefined();
+  });
+
   it("keeps an edit of this window that is not saved yet", () => {
     vi.useFakeTimers();
     try {

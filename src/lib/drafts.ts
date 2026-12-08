@@ -143,6 +143,7 @@ function followOtherWindow(event: StorageEvent): void {
     if (event.key === KEY) {
       const text = typeof after[id] === "string" ? after[id] as string : "";
       memoryFor(store, textDraftsByStore, fallbackTextDrafts).set(id, text);
+      markDraftEdited(id);
     } else {
       const files = Array.isArray(after[id]) ? (after[id] as unknown[]).filter(isAttachment) : [];
       memoryFor(store, attachmentDraftsByStore, fallbackAttachmentDrafts).set(id, files);
