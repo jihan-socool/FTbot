@@ -208,6 +208,13 @@ jobs:
           sleep 3
           pkill -9 -f "$app/Contents" || true
 
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: FTbot-mac-arm64
+          path: release/*.dmg
+          if-no-files-found: error
+          retention-days: 14
+
       - name: Install FTbot into Applications on this Mac and open it
         if: inputs.install && !cancelled() && steps.package.outcome == 'success'
         run: |
@@ -249,13 +256,6 @@ jobs:
           name: FTbot-installed-diagnostics
           path: ${{ runner.temp }}/diagnostics/
           if-no-files-found: warn
-          retention-days: 14
-
-      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
-        with:
-          name: FTbot-mac-arm64
-          path: release/*.dmg
-          if-no-files-found: error
           retention-days: 14
 
       - name: Remove the Developer ID keychain from this Mac
