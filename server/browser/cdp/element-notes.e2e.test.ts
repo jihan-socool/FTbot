@@ -10,7 +10,8 @@ const PAGE = `<!doctype html><meta charset="utf-8"><title>shop</title>
 <button id="buy" aria-label="Buy now" style="position:absolute;left:20px;top:20px;width:120px;height:40px" onclick="this.dataset.hit='yes'">Buy</button>
 <input type="password" style="position:absolute;left:20px;top:100px;width:120px;height:30px">
 <select id="size" style="position:absolute;left:20px;top:160px;width:120px;height:30px"><option>S</option><option>M</option></select>
-<iframe id="inner" srcdoc="<button onclick='parent.document.body.dataset.inner=1' style='width:100%;height:100%'>Inner</button>" style="position:absolute;left:200px;top:20px;width:160px;height:80px;border:0"></iframe>`;
+<iframe id="inner" srcdoc="<button onclick='parent.document.body.dataset.inner=1' style='width:100%;height:100%'>Inner</button>" style="position:absolute;left:200px;top:20px;width:160px;height:80px;border:0"></iframe>
+<div id="list" style="position:absolute;left:400px;top:20px;width:100px;height:60px;overflow:auto"><div style="height:600px">rows</div></div>`;
 
 const HIT = "document.querySelector('#buy').dataset.hit ?? null";
 
@@ -61,6 +62,9 @@ suite("element notes on real Chrome", () => {
     await until(() => page.notes.view().notes.length === 3);
     expect(page.notes.view().notes[2]).toMatchObject({ selector: "iframe#inner", label: "iframe" });
     expect(await page.evaluate("document.body.dataset.inner ?? null")).toBeNull();
+    await page.session.send("Input.dispatchMouseEvent", { type: "mouseWheel", x: 450, y: 50, deltaX: 0, deltaY: 120 });
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    expect(await page.evaluate("document.querySelector('#list').scrollTop")).toBeGreaterThan(0);
 
     await page.navigate(fx.page("/next", PAGE));
     await new Promise((resolve) => setTimeout(resolve, 300));

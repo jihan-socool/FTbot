@@ -73,9 +73,31 @@ const PICKER = `(() => {
     };
     const onKey = (event) => { if (event.isTrusted && event.key === "Escape") { hold(event); push({ kind: "stop" }); } };
     const onScroll = () => show(hovered);
+    const scrolls = (element, along, delta) => {
+      const style = getComputedStyle(element)[along === "y" ? "overflowY" : "overflowX"];
+      if (!/auto|scroll|overlay/.test(style)) return false;
+      const [position, size, view] = along === "y"
+        ? [element.scrollTop, element.scrollHeight, element.clientHeight]
+        : [element.scrollLeft, element.scrollWidth, element.clientWidth];
+      return delta < 0 ? position > 0 : position + view < size;
+    };
+    const onWheel = (event) => {
+      if (!event.isTrusted) return;
+      const unit = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? innerHeight : 1;
+      const dx = event.deltaX * unit, dy = event.deltaY * unit;
+      for (let element = elementOf(event); element && element !== document.documentElement && element !== document.body;
+        element = element.parentElement ?? element.getRootNode().host ?? null) {
+        if ((dy && scrolls(element, "y", dy)) || (dx && scrolls(element, "x", dx))) {
+          event.preventDefault();
+          element.scrollBy(dx, dy);
+          return;
+        }
+      }
+    };
     const listeners = [["pointermove", onMove], ["click", onClick], ["keydown", onKey], ["scroll", onScroll],
       ...["pointerdown", "pointerup", "mousedown", "mouseup", "dblclick", "auxclick", "contextmenu"].map((type) => [type, hold])];
     for (const [type, listener] of listeners) window.addEventListener(type, listener, true);
+    window.addEventListener("wheel", onWheel, { capture: true, passive: false });
     return {
       next: (waitMs) => {
         if (wake) wake();
@@ -87,6 +109,7 @@ const PICKER = `(() => {
       },
       stop: () => {
         for (const [type, listener] of listeners) window.removeEventListener(type, listener, true);
+        window.removeEventListener("wheel", onWheel, true);
         host.remove();
         delete window.__ftbotNotes;
         if (wake) wake();
