@@ -8583,6 +8583,8 @@
   "browser.previews.hide": "隐藏标签页预览",
   "browser.previews.label": "标签页预览",
   "browser.previews.open": "全窗口打开 {title}",
+  "browser.tabs.all": "所有标签页",
+  "browser.tabs.recentlyClosed": "最近关闭",
   "browser.panel.backToChat": "返回聊天",
   "browser.panel.maximize": "最大化",
   "brief.card.ideas": "想法",

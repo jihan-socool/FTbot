@@ -10079,6 +10079,8 @@
   "browser.previews.hide": "Nascondi anteprime schede",
   "browser.previews.label": "Anteprime schede",
   "browser.previews.open": "Apri {title} a schermo intero",
+  "browser.tabs.all": "Tutte le schede",
+  "browser.tabs.recentlyClosed": "Chiuse di recente",
   "browser.panel.backToChat": "Torna alla chat",
   "browser.panel.maximize": "Massimizzare",
   "brief.card.ideas": "Le idee",
