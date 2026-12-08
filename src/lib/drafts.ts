@@ -122,6 +122,37 @@ function saveDrafts(): void {
   }
 }
 
+function parsedValues(raw: string | null): Values {
+  try {
+    const parsed = raw ? JSON.parse(raw) : null;
+    return parsed && typeof parsed === "object" && !Array.isArray(parsed) ? (parsed as Values) : {};
+  } catch {
+    return {};
+  }
+}
+
+/** Another window of this app (a bot's own chat window) saved drafts: show its text and files here too, unless this
+ * window holds an unsaved edit of the same draft. */
+function followOtherWindow(event: StorageEvent): void {
+  const store = getStore();
+  if (!store || event.storageArea !== store || (event.key !== KEY && event.key !== ATTACHMENTS_KEY)) return;
+  const before = parsedValues(event.oldValue), after = parsedValues(event.newValue);
+  const unsaved = unsavedDrafts.get(store);
+  for (const id of new Set([...Object.keys(before), ...Object.keys(after)])) {
+    if (JSON.stringify(before[id]) === JSON.stringify(after[id]) || unsaved?.has(id)) continue;
+    if (event.key === KEY) {
+      const text = typeof after[id] === "string" ? after[id] as string : "";
+      memoryFor(store, textDraftsByStore, fallbackTextDrafts).set(id, text);
+    } else {
+      const files = Array.isArray(after[id]) ? (after[id] as unknown[]).filter(isAttachment) : [];
+      memoryFor(store, attachmentDraftsByStore, fallbackAttachmentDrafts).set(id, files);
+    }
+    const draft = { text: getDraft(store, id), attachments: getDraftAttachments(store, id) };
+    for (const listener of restoreListeners.get(id) ?? []) listener(draft);
+  }
+}
+page?.addEventListener?.("storage", followOtherWindow as EventListener);
+
 export function getDraftChannelMode(store: Store, id: string): ChannelMode {
   const memory = memoryFor(store, channelModesByStore, fallbackChannelModes);
   if (memory.has(id)) return memory.get(id)!;

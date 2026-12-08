@@ -560,3 +560,38 @@ describe("saving typed drafts", () => {
     expect(JSON.parse(writes[0])).toEqual({ "bot:other-window:thread": "theirs" });
   });
 });
+
+describe("drafts saved by another window", () => {
+  function savedElsewhere(store: Storage, drafts: Record<string, string>) {
+    const oldValue = store.getItem("omb-drafts");
+    const newValue = JSON.stringify(drafts);
+    store.setItem("omb-drafts", newValue);
+    page.dispatchEvent(Object.assign(new Event("storage"), { key: "omb-drafts", storageArea: store, oldValue, newValue }));
+  }
+
+  it("shows the other window's text, so typing here does not save over it", () => {
+    const store = memoryStorage();
+    Object.defineProperty(globalThis, "localStorage", { configurable: true, value: store });
+    setDraft(store, "bot:solo:thread", "first");
+    leavePage();
+    expect(getDraft(store, "bot:solo:thread")).toBe("first");
+    savedElsewhere(store, { "bot:solo:thread": "first, then more" });
+    expect(getDraft(store, "bot:solo:thread")).toBe("first, then more");
+    savedElsewhere(store, {});
+    expect(getDraft(store, "bot:solo:thread")).toBe("");
+  });
+
+  it("keeps an edit of this window that is not saved yet", () => {
+    vi.useFakeTimers();
+    try {
+      const store = memoryStorage();
+      Object.defineProperty(globalThis, "localStorage", { configurable: true, value: store });
+      setDraft(store, "bot:busy:thread", "typed here");
+      savedElsewhere(store, { "bot:busy:thread": "typed there" });
+      expect(getDraft(store, "bot:busy:thread")).toBe("typed here");
+    } finally {
+      leavePage();
+      vi.useRealTimers();
+    }
+  });
+});
