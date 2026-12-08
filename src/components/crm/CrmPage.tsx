@@ -140,7 +140,7 @@ function CustomerPanel({ id, onChanged, onClosed }: { id: string; onChanged: () 
   const save = (patch: Record<string, unknown>) => void send(`/api/crm/customers/${id}`, "PATCH", patch);
   const text = (field: "name" | "email" | "phone" | "country" | "channel", max: number) => (
     <label className="block text-[12px] text-ink-secondary">{t(`crm.field.${field}`)}
-      <input className={`${FIELD} mt-1`} defaultValue={customer[field]} maxLength={max}
+      <input key={customer[field]} className={`${FIELD} mt-1`} defaultValue={customer[field]} maxLength={max}
         onBlur={(e) => { const value = e.target.value.trim(); if (value !== customer[field] && (field !== "name" || value)) save({ [field]: value }); }} />
     </label>
   );
@@ -166,11 +166,11 @@ function CustomerPanel({ id, onChanged, onClosed }: { id: string; onChanged: () 
       {text("country", CRM_LIMITS.field)}
       {text("channel", CRM_LIMITS.field)}
       <label className="block text-[12px] text-ink-secondary">{t("crm.field.tags")}
-        <input className={`${FIELD} mt-1`} defaultValue={customer.tags.join(", ")} placeholder={t("crm.tagsHint")}
+        <input key={customer.tags.join("\n")} className={`${FIELD} mt-1`} defaultValue={customer.tags.join(", ")} placeholder={t("crm.tagsHint")}
           onBlur={(e) => { const tags = e.target.value.split(",").map((tag) => tag.trim()).filter(Boolean); if (tags.join(",") !== customer.tags.join(",")) save({ tags }); }} />
       </label>
       <label className="block text-[12px] text-ink-secondary">{t("crm.field.notes")}
-        <textarea className={`${FIELD} mt-1 h-20 py-2`} defaultValue={customer.notes} maxLength={CRM_LIMITS.notes}
+        <textarea key={customer.notes} className={`${FIELD} mt-1 h-20 py-2`} defaultValue={customer.notes} maxLength={CRM_LIMITS.notes}
           onBlur={(e) => { if (e.target.value !== customer.notes) save({ notes: e.target.value }); }} />
       </label>
 
