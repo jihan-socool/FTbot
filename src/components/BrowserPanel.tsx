@@ -525,7 +525,7 @@ export function LiveBrowser({ bot, signIn, page, fullView, composer }: { bot: Bo
       onWrite={(id, text) => setNoteTexts((all) => ({ ...all, [id]: text }))}
       onPick={(on) => clientRef.current?.send({ type: "notesPick", on })}
       onRemove={(id) => clientRef.current?.send({ type: "notesRemove", id })}
-      onSend={(text) => { appendComposerDraft(`bot:${bot.id}:${bot.threadId ?? ""}`, text); clientRef.current?.send({ type: "notesClear" }); setNoteTexts({}); }}
+      onSend={(text) => { appendComposerDraft(`bot:${bot.id}:${bot.threadId ?? ""}`, text); clientRef.current?.send({ type: "notesClear" }); setNoteTexts((all) => Object.fromEntries(Object.entries(all).filter(([id]) => !pageNotes.notes.some((note) => note.id === id)))); }}
     /> : null}
     {maximized && paneMode ? dock : null}
     </div>
