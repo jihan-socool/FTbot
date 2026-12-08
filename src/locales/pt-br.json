@@ -10021,6 +10021,8 @@
   "browser.previews.hide": "Ocultar prévias das abas",
   "browser.previews.label": "Prévias das abas",
   "browser.previews.open": "Abrir {title} em tela cheia",
+  "browser.tabs.all": "Todas as abas",
+  "browser.tabs.recentlyClosed": "Fechadas recentemente",
   "browser.panel.backToChat": "Voltar ao chat",
   "browser.panel.maximize": "Maximizar",
   "brief.card.ideas": "Ideias",

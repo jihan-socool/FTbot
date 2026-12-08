@@ -9044,6 +9044,8 @@
   "browser.previews.hide": "隱藏分頁預覽",
   "browser.previews.label": "分頁預覽",
   "browser.previews.open": "全視窗開啟 {title}",
+  "browser.tabs.all": "所有分頁",
+  "browser.tabs.recentlyClosed": "最近關閉",
   "browser.panel.backToChat": "返回聊天",
   "browser.panel.maximize": "最大化",
   "brief.card.ideas": "點子",
