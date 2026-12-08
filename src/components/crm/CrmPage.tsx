@@ -5,7 +5,7 @@ import { CRM_LIMITS, CRM_STATUSES, crmAmountText, type CrmCustomerDetail, type C
 import { t } from "@/lib/i18n";
 import type { LocaleKey } from "@/locales";
 import { api, ApiError } from "@/state/api";
-import { useStore } from "@/state/store";
+import { useStoreDispatch } from "@/state/store-select";
 import { TOOL_PAGE_TITLE, ToolPage, ToolPageHeader } from "../ToolPageShell";
 
 const FIELD = "h-9 w-full rounded-lg border border-hairline bg-control px-3 text-[14px] text-ink outline-none focus:border-accent";
@@ -15,7 +15,7 @@ const problem = (error: unknown) => (error instanceof ApiError && typeof error.b
 
 /** The shop's customers: who they are, their tags, notes and payments, kept by the person and their bots. */
 export function CrmPage() {
-  const { dispatch } = useStore();
+  const dispatch = useStoreDispatch();
   const back = useRef<HTMLButtonElement>(null);
   const [query, setQuery] = useState("");
   const [status, setStatus] = useState<CrmStatus | "">("");
