@@ -29,6 +29,9 @@ npx ftbot relay use relay.example.com
 It prints one line that starts with `RELAY_TOKEN_KEYS=`. Keep it for step 2. It is the public half of your Mac's key;
 it is safe to copy to the server. The private half stays in `~/.ftbot/own-relay-key.json` on the Mac.
 
+You can give up to 4 hostnames. Together they must fit in the pairing QR code, so FTbot refuses a list that is too
+long.
+
 `npx ftbot relay status` prints the line again. `npx ftbot relay off` stops using the relay; the key stays, so
 turning it back on keeps your paired phones.
 
