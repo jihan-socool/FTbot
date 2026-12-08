@@ -117,7 +117,7 @@ export const ChromeRow = forwardRef<HTMLInputElement, {
     <button type="button" className={`${button} rounded-xl bg-inset p-1.5`} title={t("browser.panel.profileTitle", { name: props.profileName })} aria-label={t("browser.panel.profiles")} onClick={props.onProfiles}><UserRound size={15} /></button>
   </>;
   return (
-    <div className={full ? "shrink-0" : "shrink-0 border-b border-hairline/40"}>
+    <div className={full ? "relative shrink-0" : "relative shrink-0 border-b border-hairline/40"}>
       <div {...full?.dragProps} data-browser-title-bar={full ? "" : undefined} className={full ? `flex shrink-0 items-center gap-1 ${full.titleBar}` : "flex min-h-10 items-center gap-1 px-2 pt-1"}>
         <div className="flex min-w-0 flex-1 items-center gap-1 overflow-x-auto" role="tablist" aria-label={t("browser.panel.tabs")}>
           {tabs.length ? tabs.map((tab) => (
@@ -130,9 +130,9 @@ export const ChromeRow = forwardRef<HTMLInputElement, {
           <button className={`${button} shrink-0`} disabled={!commandsReady} aria-label={t("browser.panel.newTab")} title={t("browser.panel.newTab")} onClick={() => props.onCommand({ type: "tabNew" })}><Plus size={16} /></button>
         </div>
         {tabs.length > 1 || closed.length ? (
-          <details ref={tabMenu} data-browser-tab-menu="" className="relative shrink-0">
+          <details ref={tabMenu} data-browser-tab-menu="" className="shrink-0">
             <summary className={`${button} list-none cursor-pointer [&::-webkit-details-marker]:hidden`} aria-label={t("browser.tabs.all")} title={t("browser.tabs.all")}><ChevronDown size={15} /></summary>
-            <div role="menu" className="absolute right-0 top-full z-40 mt-2 flex max-h-80 w-64 flex-col overflow-y-auto rounded-xl border border-hairline/50 bg-card p-1 text-[12px] text-ink shadow-xl">
+            <div role="menu" className="absolute right-2 top-full z-40 mt-1 flex max-h-80 w-64 max-w-[calc(100%-1rem)] flex-col overflow-y-auto rounded-xl border border-hairline/50 bg-card p-1 text-[12px] text-ink shadow-xl">
               {tabs.map((tab) => (
                 <button key={tab.tabId} type="button" role="menuitemradio" aria-checked={tab.active} disabled={!commandsReady} onClick={() => choose(tab.tabId)} className={`flex w-full items-center gap-2 rounded-md px-3 py-1.5 text-left hover:bg-inset disabled:opacity-40 ${tab.active ? "bg-inset" : ""}`} title={tab.url}>
                   <Globe size={13} className="shrink-0 opacity-60" aria-hidden="true" /><span className="truncate">{tab.title || t("browser.panel.newTab")}</span>

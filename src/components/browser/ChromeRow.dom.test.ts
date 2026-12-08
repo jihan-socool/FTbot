@@ -54,4 +54,11 @@ describe("the tab menu", () => {
     expect(onCommand).toHaveBeenLastCalledWith({ type: "tabNew", url: "https://www.tiktok.com/" });
     expect(host.querySelector("[data-browser-tab-menu]")).toBeNull();
   });
+
+  it("keeps the menu inside the panel", () => {
+    render(vi.fn());
+    const menu = host.querySelector("[data-browser-tab-menu] [role='menu']");
+    expect(menu?.className).toContain("max-w-[calc(100%-1rem)]");
+    expect(host.querySelector("[data-browser-tab-menu]")?.className).not.toContain("relative");
+  });
 });
