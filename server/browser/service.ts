@@ -236,6 +236,7 @@ export class BrowserService {
       profile.control.adopt(tab);
       page.auth.answerable = () => profile.hub.answersAuth();
       run.offs.push(page.auth.onChange(() => profile.hub.offerAuthPrompt()));
+      run.offs.push(page.notes.onChange(() => profile.hub.broadcast({ type: "notes", tabId: tab.id, ...page.notes.view() }, { holderOnly: true })));
       run.offs.push(page.dialogs.onOpen(() => profile.hub.broadcastControl()), page.dialogs.onClose(() => profile.hub.broadcastControl()));
       run.offs.push(page.frames.onChange((change) => { if (change.frameId === page.frames.mainFrameId) profile.hub.urlChanged(tab); }));
       run.offs.push(page.session.on("Page.navigatedWithinDocument", (params) => { if (params.frameId === page.frames.mainFrameId) profile.hub.urlChanged(tab); }));

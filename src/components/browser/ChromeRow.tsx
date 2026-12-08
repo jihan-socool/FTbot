@@ -1,7 +1,7 @@
 // The tab strip and address bar above a bot's browser. The address bar follows pingdotgg/t3code@00cdceb1
 // apps/web/src/components/preview/PreviewChromeRow.tsx, MIT License, Copyright (c) 2026 T3 Tools Inc. (full text in
 // third_party/t3-code/LICENSE); modified: FTbot's tabs, control pill and profile button.
-import { AppWindow, ArrowLeft, ArrowRight, ChevronDown, Globe, History, Hand, LayoutGrid, Loader2, Maximize, Minimize, Plus, RotateCw, Shrink, UserRound, X } from "lucide-react";
+import { AppWindow, ArrowLeft, ArrowRight, ChevronDown, Globe, History, Hand, LayoutGrid, Loader2, Maximize, Minimize, MousePointerClick, Plus, RotateCw, Shrink, UserRound, X } from "lucide-react";
 import { forwardRef, useRef, useState, type ReactNode } from "react";
 
 import type { PreviewStreamControl } from "@/lib/browser-stream-client";
@@ -78,6 +78,7 @@ export const ChromeRow = forwardRef<HTMLInputElement, {
    * Back to chat leaves it. */
   fullView?: { titleBar: string; dragProps: WindowDragProps; onBack: () => void };
   previews?: { shown: boolean; onToggle: () => void };
+  notes?: { picking: boolean; onToggle: () => void };
   menu: ReactNode;
   onCommand: (command: { type: "navigate"; url: string } | { type: "history"; delta: -1 | 1 } | { type: "reload" } | { type: "tabSelect"; tabId: string } | { type: "tabClose"; tabId: string } | { type: "tabNew"; url?: string }) => void;
   onAddress: (text: string) => void;
@@ -112,6 +113,7 @@ export const ChromeRow = forwardRef<HTMLInputElement, {
   const shown = nav.url === "about:blank" ? "" : nav.url;
   const full = props.fullView;
   const viewButtons = <>
+    {props.notes ? <button type="button" className={`${button} ${props.notes.picking ? "bg-inset text-ink" : ""}`} aria-pressed={props.notes.picking} title={t(props.notes.picking ? "browser.notes.stop" : "browser.notes.pick")} aria-label={t(props.notes.picking ? "browser.notes.stop" : "browser.notes.pick")} onClick={props.notes.onToggle}><MousePointerClick size={15} /></button> : null}
     {props.previews && !full ? <button type="button" className={`${button} ${props.previews.shown ? "bg-inset text-ink" : ""}`} aria-pressed={props.previews.shown} title={t(props.previews.shown ? "browser.previews.hide" : "browser.previews.show")} aria-label={t(props.previews.shown ? "browser.previews.hide" : "browser.previews.show")} onClick={props.previews.onToggle}><LayoutGrid size={15} /></button> : null}
     <button type="button" className={button} title={t(props.fullscreen ? "browser.panel.exitFullscreen" : "browser.panel.fullscreenHint")} aria-label={t(props.fullscreen ? "browser.panel.exitFullscreen" : "browser.panel.fullscreen")} onClick={props.onFullscreen}>{props.fullscreen ? <Minimize size={15} /> : <Maximize size={15} />}</button>
     <button type="button" className={`${button} rounded-xl bg-inset p-1.5`} title={t("browser.panel.profileTitle", { name: props.profileName })} aria-label={t("browser.panel.profiles")} onClick={props.onProfiles}><UserRound size={15} /></button>

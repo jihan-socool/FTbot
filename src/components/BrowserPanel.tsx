@@ -14,6 +14,9 @@ import { MoreMenu } from "./browser/MoreMenu";
 import { PasskeyNotice } from "./browser/PasskeyNotice";
 import { StreamSurface, type StreamSurfaceHandle, type SurfaceConnect } from "./browser/StreamSurface";
 import { TabPreviews } from "./browser/TabPreviews";
+import { ElementNotesTray } from "./browser/ElementNotesTray";
+import { appendComposerDraft } from "@/lib/drafts";
+import { browserNoteOf, type BrowserNotesView } from "../../shared/browser-notes";
 import { BrowserViewerPill, usePaneHold } from "./viewer-pill-host";
 import { createBrowserControl, startsInteraction, streamTransport, type BrowserControl, type BrowserTakeStatus } from "@/lib/browser-control";
 import { resolveAddressBarInput } from "@/lib/browser-address";
@@ -33,6 +36,7 @@ const button = "rounded-md p-1.5 text-ink-secondary hover:bg-inset hover:text-in
 const TAKE_TRIES = 3;
 const TAKE_RETRY_MS = 800;
 const NO_NAV: BrowserNav = { url: "", loading: false, canGoBack: false, canGoForward: false };
+const NO_NOTES: BrowserNotesView = { picking: false, notes: [] };
 
 /** `expand`: open the browser full size, as a handoff's Take over does. */
 export type BrowserSignIn = { url: string; site: string; nonce: number; expand?: boolean };
@@ -67,6 +71,7 @@ export function LiveBrowser({ bot, signIn, page, fullView, composer }: { bot: Bo
   const pageNotFromFrames = useRef(false);
   pageNotFromFrames.current = desktopView || paneMode;
   const [attempt, setAttempt] = useState(0);
+  const [notesByTab, setNotesByTab] = useState<Record<string, BrowserNotesView>>({});
   const [connected, setConnected] = useState(false);
   const [control, setControl] = useState<PreviewStreamControl | null>(null);
   const [tabs, setTabs] = useState<BrowserTab[]>([]);
@@ -219,6 +224,10 @@ export function LiveBrowser({ bot, signIn, page, fullView, composer }: { bot: Bo
       const next = message.setting as PreviewViewportSetting | undefined;
       if (next && (next.mode === "fill" || next.mode === "preset")) setSetting(next);
       if (typeof message.zoom === "number") setZoom(message.zoom);
+    } else if (message.type === "notes" && typeof message.tabId === "string") {
+      const tabId = message.tabId;
+      const notes = Array.isArray(message.notes) ? message.notes.map(browserNoteOf).filter((note) => note !== null) : [];
+      setNotesByTab((all) => ({ ...all, [tabId]: { picking: message.picking === true, notes } }));
     } else if (message.type === "inputHalted") {
       setNotReaching(message.halted === true);
     } else if (message.type === "starting") {
@@ -331,6 +340,9 @@ export function LiveBrowser({ bot, signIn, page, fullView, composer }: { bot: Bo
   const heldElsewhere = control?.controller === "another-viewer";
   const commandsReady = connected && !heldElsewhere;
   const you = control?.controller === "you";
+  const activeTabId = tabs.find((tab) => tab.active)?.tabId ?? "";
+  const pageNotes = notesByTab[activeTabId] ?? NO_NOTES;
+  const notesReady = stream && connected && you;
   // A page nobody can see keeps the stream off. A viewer holding the browser keeps it: their hold pauses the bot, so
   // closing the view to save frames would hand the browser over while nobody watches.
   const shown = pageVisible || you;
@@ -415,6 +427,7 @@ export function LiveBrowser({ bot, signIn, page, fullView, composer }: { bot: Bo
       pillBelow={maximized}
       fullView={maximized ? { titleBar, dragProps: captionChrome(capabilities.windowChrome).dragProps, onBack: toggleMaximize } : undefined}
       previews={{ shown: previewing, onToggle: () => setPreviewing((value) => !value) }}
+      notes={notesReady ? { picking: pageNotes.picking, onToggle: () => clientRef.current?.send({ type: "notesPick", on: !pageNotes.picking }) } : undefined}
       onCommand={interact}
       onAddress={(text) => {
         const url = resolveAddressBarInput(text);
@@ -504,6 +517,14 @@ export function LiveBrowser({ bot, signIn, page, fullView, composer }: { bot: Bo
       /> : null}
       {maximized && !paneMode ? dock : null}
     </div>
+    {notesReady ? <ElementNotesTray
+      key={activeTabId}
+      botName={bot.name}
+      view={pageNotes}
+      onPick={(on) => clientRef.current?.send({ type: "notesPick", on })}
+      onRemove={(id) => clientRef.current?.send({ type: "notesRemove", id })}
+      onSend={(text) => { appendComposerDraft(`bot:${bot.id}:${bot.threadId ?? ""}`, text); clientRef.current?.send({ type: "notesClear" }); }}
+    /> : null}
     {maximized && paneMode ? dock : null}
     </div>
     <dialog ref={profilesDialog} onClose={() => setShowProfiles(false)} onClick={(e) => { if (e.target === e.currentTarget) setShowProfiles(false); }} className="m-auto w-[min(420px,calc(100%-32px))] max-h-[80vh] overflow-auto rounded-2xl border border-hairline/50 bg-card p-5 text-ink shadow-2xl backdrop:bg-black/40">
