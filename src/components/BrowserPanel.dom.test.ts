@@ -134,6 +134,17 @@ describe("the browser panel's Maximize", () => {
     expect(skyward()).toBe(true);
   });
 
+  it("leaves the full view on Escape from the control pill above the message box", async () => {
+    flushSync(() =>
+      root.render(createElement(LiveBrowser, { bot, fullView: 1, composer: createElement("textarea", { "aria-label": "Message" }) })),
+    );
+    await settle();
+    const pill = host.querySelector<HTMLElement>("[data-browser-dock] [data-viewer-pill-row] button")!;
+    flushSync(() => pill.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })));
+    await settle();
+    expect(skyward()).toBe(false);
+  });
+
   it("keeps Enter in the address bar to the page, not the full view's window buttons beside it", async () => {
     flushSync(() => root.render(createElement(LiveBrowser, { bot, fullView: 1 })));
     await settle();
