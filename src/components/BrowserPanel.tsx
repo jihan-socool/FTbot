@@ -329,7 +329,7 @@ export function LiveBrowser({ bot, signIn, page, fullView, composer }: { bot: Bo
     if (!pageNotes.picking) return;
     const onKey = (event: KeyboardEvent) => {
       if (event.key !== "Escape") return;
-      if (!(event.target instanceof Node && composerHost.current?.contains(event.target))) {
+      if (!event.shiftKey && !(event.target instanceof Node && composerHost.current?.contains(event.target))) {
         event.preventDefault();
         event.stopPropagation();
       }
