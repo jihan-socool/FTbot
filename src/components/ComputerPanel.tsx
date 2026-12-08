@@ -1156,7 +1156,7 @@ export function ComputerPanel({
   );
 
   const chooseTab = (view: ComputerPanelView) => {
-    if (view === "browser") { setError(null); browserView.open(); }
+    if (view === "browser") setError(null);
     selectPanelView(view);
   };
 
