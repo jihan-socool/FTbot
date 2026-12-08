@@ -665,6 +665,22 @@ export class BrowserService {
     });
   }
 
+  /** One tab's picture for the panel's previews, with the same refusals as previewFrame. */
+  async previewTab(session: string, tabId: string): Promise<Buffer> {
+    const profile = this.#bySession(session);
+    const tab = profile?.run ? profile.tabs.get(tabId) : undefined;
+    if (!profile || !tab || tab.page.closed) throw new Error("no such tab");
+    if (profile.control.agents > 0 || this.#lanes.held(profile.key)) throw new Error("The browser is busy with an agent action.");
+    if (profile.control.owner !== null) throw new Error("a person holds the browser");
+    if (tab.page.dialogs.pending) throw new Error("a dialog is open on the page");
+    return profile.control.agent(tab, async () => {
+      if (tab.page.dialogs.pending) throw new Error("a dialog is open on the page");
+      if (await tab.page.secrets.present(tab.page.frames)) throw new Error("a filled secret is on the page");
+      const shot = await profile.hub.paused(tab, () => tab.page.screenshot({ format: "jpeg", quality: 60 }));
+      return shot.data;
+    });
+  }
+
   /**
    * Runs in the browser's lane, so no capture or read happens while a secret is typed; a hold it leaves is the typing
    * tab's. fill_login types into the tab in front, so the calling bot's own tab is brought there first.
