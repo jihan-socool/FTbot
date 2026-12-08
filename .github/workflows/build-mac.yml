@@ -102,6 +102,11 @@ jobs:
             ( umask 077 && printf '%s' "$MAC_CERT_P12_BASE64" | base64 --decode > "$p12" )
             security import "$p12" -k "$keychain" -P "$MAC_CERT_PASSWORD" -T /usr/bin/codesign
             rm -f "$p12"
+            ca="$RUNNER_TEMP/DeveloperIDG2CA.cer"
+            curl -fsSL --retry 3 -o "$ca" https://www.apple.com/certificateauthority/DeveloperIDG2CA.cer
+            echo "f16cd3c54c7f83cea4bf1a3e6a0819c8aaa8e4a1528fd144715f350643d2df3a  $ca" | shasum -a 256 -c -
+            security import "$ca" -k "$keychain"
+            rm -f "$ca"
             security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$pw" "$keychain" > /dev/null
             searched=()
             while IFS= read -r entry; do entry="${entry#"${entry%%[![:space:]]*}"}"; entry="${entry#\"}"; searched+=("${entry%\"}"); done < <(security list-keychains -d user)
