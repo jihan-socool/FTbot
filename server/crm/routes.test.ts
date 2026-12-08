@@ -70,6 +70,7 @@ describe("CRM routes", () => {
     const { body } = await call(route, "POST", "/api/crm/customers", { name: "A" });
     const pay = (value: object) => call(route, "POST", `/api/crm/customers/${body.customer.id}/payments`, { label: "x", amount: "1", currency: "USD", ...value });
     expect((await pay({ amount: "1.234" })).status).toBe(400);
+    expect((await call(route, "PATCH", `/api/crm/customers/${body.customer.id}`, { tags: ["B2B, retail"] })).status).toBe(400);
     expect((await pay({ amount: "1.5", currency: "JPY" })).status).toBe(400);
     expect((await pay({ amount: "120", currency: "jpy" })).body.payment).toMatchObject({ amount: 120, currency: "JPY" });
     expect((await pay({ amount: "1.234", currency: "KWD" })).body.payment).toMatchObject({ amount: 1234, currency: "KWD" });

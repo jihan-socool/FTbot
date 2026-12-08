@@ -17,7 +17,7 @@ const fieldSchema = {
   channel: text(CRM_LIMITS.field),
   notes: z.string().max(CRM_LIMITS.notes),
 };
-const tagsSchema = z.array(z.string().max(CRM_LIMITS.tag)).max(CRM_LIMITS.tags);
+const tagsSchema = z.array(z.string().max(CRM_LIMITS.tag).refine((tag) => !tag.includes(","), "A tag can't contain a comma: the desktop separates tags with commas.")).max(CRM_LIMITS.tags);
 const patchSchema = z.object({ ...Object.fromEntries(Object.entries(fieldSchema).map(([key, schema]) => [key, schema.optional()])), tags: tagsSchema.optional() }).strict();
 const createSchema = z.object({ ...fieldSchema, status: fieldSchema.status.default("lead"), email: fieldSchema.email.default(""), phone: fieldSchema.phone.default(""),
   country: fieldSchema.country.default(""), channel: fieldSchema.channel.default(""), notes: fieldSchema.notes.default(""), tags: tagsSchema.default([]) }).strict();
