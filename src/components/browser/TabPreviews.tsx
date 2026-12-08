@@ -1,5 +1,6 @@
 import { Globe, Plus, X } from "lucide-react";
 import { useEffect, useState } from "react";
+import { BACKGROUND_HEADER, cloudAsleep } from "@/lib/cloud-power";
 import { t } from "@/lib/i18n";
 import { usePageVisible } from "@/lib/page-visible";
 import { serverFetch } from "@/lib/relay-server";
@@ -24,17 +25,18 @@ function usePreview(botId: string, tabId: string, scope: Readonly<Record<string,
     let stopped = false;
     let shown: string | null = null;
     let timer: ReturnType<typeof setTimeout> | undefined;
-    const take = async () => {
+    const take = async (refresh: boolean) => {
       const path = withBrowserScope(`/api/bots/${encodeURIComponent(botId)}/browser/tabs/${encodeURIComponent(tabId)}/preview`, JSON.parse(scopeKey) as Record<string, string>);
-      const blob = await serverFetch(path).then((response) => (response.ok ? response.blob() : null), () => null);
+      const blob = refresh && cloudAsleep() ? null
+        : await serverFetch(path, refresh ? { headers: { [BACKGROUND_HEADER]: "1" } } : undefined).then((response) => (response.ok ? response.blob() : null), () => null);
       if (blob && !stopped) {
         if (shown) URL.revokeObjectURL(shown);
         shown = URL.createObjectURL(blob);
         setPicture(shown);
       }
-      if (!stopped) timer = setTimeout(() => void take(), PREVIEW_REFRESH_MS);
+      if (!stopped) timer = setTimeout(() => void take(true), PREVIEW_REFRESH_MS);
     };
-    void take();
+    void take(false);
     return () => {
       stopped = true;
       clearTimeout(timer);
