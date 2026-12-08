@@ -141,7 +141,7 @@ jobs:
             if curl -fsS --max-time 2 "http://127.0.0.1:$port/api/health" 2>/dev/null | grep -q '"app":"ftbot"'; then busy="$busy $port"; fi
           done
           test -z "$busy" || echo "Another FTbot already answers on:$busy (not counted)"
-          HOME="$home" OMB_DATA_DIR="$home/.ftbot" "$app/Contents/MacOS/FTbot" --user-data-dir="$home/user-data" > "$log" 2>&1 &
+          HOME="$home" OMB_DATA_DIR="$home/.ftbot" "$app/Contents/MacOS/FTbot" --user-data-dir="$home/user-data" --use-mock-keychain > "$log" 2>&1 &
           pid=$!
           show_logs() {
             echo "--- app output"; tail -n 80 "$log" || true
@@ -181,7 +181,7 @@ jobs:
           if [ -d /Applications/FTbot.app ]; then mv /Applications/FTbot.app /Applications/.FTbot.app.old; fi
           mv /Applications/.FTbot.app.new /Applications/FTbot.app
           rm -rf /Applications/.FTbot.app.old
-          open -a /Applications/FTbot.app
+          env -u RUNNER_TRACKING_ID open -a /Applications/FTbot.app
           answered=""
           for second in $(seq 1 600); do
             for port in 8799 18799 28799; do
