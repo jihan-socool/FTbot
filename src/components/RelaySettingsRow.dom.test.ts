@@ -78,6 +78,16 @@ it("says what failed and what to try while the relay can't be reached", () => {
   expect(q("[data-relay-settings]")?.textContent).toContain("Relay server");
 });
 
+it("shows the own relay the test found even before the account state catches up", async () => {
+  const testRelay = vi.fn(async () => ({ own: true, state: base, hosts: [{ host: "new.example.com", ok: true, ms: 5, problem: null }] }));
+  (globalThis as { ogb?: unknown }).ogb = { companion: { state: vi.fn(), testRelay } };
+  const act = vi.fn(async (call: (companion: unknown) => Promise<CompanionState>) => call({ testRelay }));
+  render(controller({ available: true, status: "ready" }, act), base);
+  expect(q("[data-relay-own]")).toBeNull();
+  (q("[data-relay-test]") as HTMLButtonElement).click();
+  await vi.waitFor(() => expect(q("[data-relay-own]")?.textContent).toContain("new.example.com"));
+});
+
 it("says the test could not run when the bridge throws", async () => {
   const testRelay = vi.fn(async () => { throw new Error("boom"); });
   (globalThis as { ogb?: unknown }).ogb = { companion: { state: vi.fn(), testRelay } };

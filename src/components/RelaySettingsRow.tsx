@@ -5,7 +5,7 @@ import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
 import { productName } from "@/lib/brand";
 import { diagnoseRemoteAccess } from "@/lib/remote-access-diagnosis";
-import type { CompanionState, RelayHostCheck } from "@/lib/companion-types";
+import type { CompanionState, RelayHostCheck, RelayTestResult } from "@/lib/companion-types";
 import { companionBridge, type PhoneSetupController } from "./PhoneSetupFlow";
 import { remoteAccessFacts } from "./RemoteAccessCheck";
 import { SettingsFoldRow } from "./SettingsPrimitives";
@@ -37,14 +37,14 @@ function HostResult({ check }: { check: RelayHostCheck }) {
 export function RelaySettingsRow({ c, state }: { c: PhoneSetupController; state: CompanionState }) {
   const [open, setOpen] = useState(false);
   const [testing, setTesting] = useState(false);
-  const [result, setResult] = useState<RelayHostCheck[] | null>(null);
+  const [result, setResult] = useState<RelayTestResult | null>(null);
   const [testFailed, setTestFailed] = useState(false);
   if (!companionBridge()?.testRelay) return null;
 
   const diagnosis = diagnoseRemoteAccess(remoteAccessFacts(c.account, state));
   const relayStep = diagnosis.steps.find((step) => step.id === "relay");
   const relayFailedFirst = diagnosis.steps.find((step) => step.result === "failed")?.id === "relay";
-  const own = c.account?.ownRelay ?? [];
+  const own = result ? (result.own ? result.hosts.map((check) => check.host) : []) : c.account?.ownRelay ?? [];
   const on = state.routes?.relay?.on === true;
   const connected = on && state.e2e?.enabled === true && state.e2e.relay === "connected";
   const node = connected ? state.e2e?.node : null;
@@ -55,7 +55,7 @@ export function RelaySettingsRow({ c, state }: { c: PhoneSetupController; state:
     setTestFailed(false);
     const next = await c.act(async (companion) => {
       const answer = await companion.testRelay!();
-      setResult(answer.hosts);
+      setResult(answer);
       return answer.state;
     });
     if (!next) setTestFailed(true);
@@ -93,10 +93,10 @@ export function RelaySettingsRow({ c, state }: { c: PhoneSetupController; state:
         </div>
         {result && (
           <div role="status" data-relay-test-result="">
-            {result.length === 0 ? (
+            {result.hosts.length === 0 ? (
               <span className="text-[12px] leading-4 text-ink-secondary">{t("relay.settings.noHosts")}</span>
             ) : (
-              <ul className="flex flex-col gap-2">{result.map((check) => <HostResult key={check.host} check={check} />)}</ul>
+              <ul className="flex flex-col gap-2">{result.hosts.map((check) => <HostResult key={check.host} check={check} />)}</ul>
             )}
           </div>
         )}
