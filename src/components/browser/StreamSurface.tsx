@@ -203,6 +203,8 @@ export function StreamSurface(props: {
   readonly onLeave?: () => void;
   /** The full view's message box floats over the page bottom: notices sit above it. */
   readonly noticesRaised?: boolean;
+  /** A site's HTTP sign-in is open for the person, so nothing native may cover this surface. */
+  readonly onSignInShown?: (shown: boolean) => void;
   readonly className?: string;
   readonly ref?: Ref<StreamSurfaceHandle>;
 }) {
@@ -683,6 +685,8 @@ export function StreamSurface(props: {
     ? mapToSurface(select.rect, { width: canvas.clientWidth, height: canvas.clientHeight }, canvas, viewportRef.current)
     : null;
   const you = control?.controller === "you";
+  const signInShown = Boolean(authPrompt && you);
+  useEffect(() => { propsRef.current.onSignInShown?.(signInShown); }, [signInShown]);
 
   return (
     <div className={`relative flex min-h-0 flex-1 flex-col overflow-hidden ${props.className ?? ""}`} data-browser-surface>

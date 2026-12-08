@@ -344,8 +344,9 @@ export function LiveBrowser({ bot, signIn, page, fullView, composer }: { bot: Bo
   const profile = state.config?.browserProfiles?.find((candidate) => candidate.id === bot.browserProfile);
   const importable = cookieImportAvailable(state.config) && bot.browserProfile !== "guest"
     && !(profile?.browser === "chrome" && state.config?.browserEngine?.myChrome === true);
-  // A page's alert, confirm or prompt is answered in the panel's own card, under where the native pane would be.
-  const paneVisible = paneMode && shown && connected && !asleep && !heldElsewhere && !gone && !starting && !obscured && !control?.dialog && !(previewing && !maximized);
+  // A page's alert, confirm or prompt, and a site's HTTP sign-in, are answered in the panel's own cards, under where the native pane would be.
+  const [signingIn, setSigningIn] = useState(false);
+  const paneVisible = paneMode && shown && connected && !asleep && !heldElsewhere && !gone && !starting && !obscured && !control?.dialog && !signingIn && !(previewing && !maximized);
   const paneShown = useRef(paneVisible);
   const placePane = useRef<() => void>(() => {});
   // While the app shows the pane, the stream underneath sends no frames; it resumes as soon as the pane hides.
@@ -469,6 +470,7 @@ export function LiveBrowser({ bot, signIn, page, fullView, composer }: { bot: Bo
           onClose={(code, reason) => { if (code === 1013 && reason) setError(reason); }}
           onLeave={() => address.current?.focus()}
           noticesRaised={maximized && Boolean(composer)}
+          onSignInShown={setSigningIn}
         />
       ) : null}
       {shown && desktopView && connected && !starting && !asleep && !gone && !heldElsewhere ? (
