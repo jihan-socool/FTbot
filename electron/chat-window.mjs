@@ -1,4 +1,6 @@
 const BOT_ID = /^[\w-]{1,64}$/;
+/** Security invariant: a saved server's page can ask without a click, so it can never open more than this many. */
+export const MAX_CHAT_WINDOWS = 8;
 export const CHAT_WINDOW_BOUNDS = Object.freeze({ width: 460, height: 760, minWidth: 380, minHeight: 520 });
 
 export function chatWindowUrl(page, botId) {
@@ -31,6 +33,7 @@ export function createChatWindows({ BrowserWindow, owner, windowOptions, secure,
         existing.focus();
         return { opened: false };
       }
+      if (live().length >= MAX_CHAT_WINDOWS) throw new Error("Too many chat windows are open");
       const win = new BrowserWindow({ ...windowOptions(), ...CHAT_WINDOW_BOUNDS, show: false });
       open.set(target, win);
       secure(win);
