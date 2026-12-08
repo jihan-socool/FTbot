@@ -48,9 +48,17 @@ describe("a relay of the person's own", () => {
   it("ignores a hand-edited settings file with a host that is not a plain hostname", () => {
     writeFileSync(join(dir, OWN_RELAY_FILE), JSON.stringify({ v: 1, hosts: ["relay.example.com", "evil.example.com:8443"] }));
     expect(readOwnRelayHosts(dir)).toEqual([]);
+  });
+
+  it("keeps the first hosts that fit the pairing QR from a list saved before the limit", () => {
     const long = ["w", "x", "y", "z"].map((first) => `${first}${"a".repeat(62)}.${"b".repeat(63)}.${"c".repeat(63)}.example.com`);
     writeFileSync(join(dir, OWN_RELAY_FILE), JSON.stringify({ v: 1, hosts: long }));
-    expect(readOwnRelayHosts(dir)).toEqual([]);
+    const kept = readOwnRelayHosts(dir);
+    expect(kept.length).toBeGreaterThan(0);
+    expect(kept.length).toBeLessThan(long.length);
+    expect(kept).toEqual(long.slice(0, kept.length));
+    expect(() => normalizeOwnRelayHosts(kept)).not.toThrow();
+    expect(ownRelayGrant(dir)?.nodes).toEqual(kept);
   });
 
   it("keeps one private signing key and host id, readable by this user only", () => {
