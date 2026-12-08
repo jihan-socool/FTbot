@@ -36,6 +36,7 @@ import {
 } from "@/lib/browser-stream-client";
 import { copyText } from "@/lib/copy-text";
 import { t } from "@/lib/i18n";
+import { cn } from "@/lib/cn";
 import { serverErrorText } from "@/lib/server-error";
 import { AgentCursor } from "./AgentCursor";
 import { AuthPrompt } from "./AuthPrompt";
@@ -200,6 +201,8 @@ export function StreamSurface(props: {
   readonly onClose?: (code: number, reason: string) => void;
   /** Shift+Escape: the person leaves the page for the app's own controls. */
   readonly onLeave?: () => void;
+  /** The full view's message box floats over the page bottom: notices sit above it. */
+  readonly noticesRaised?: boolean;
   readonly className?: string;
   readonly ref?: Ref<StreamSurfaceHandle>;
 }) {
@@ -799,7 +802,7 @@ export function StreamSurface(props: {
           />
         ) : null}
         {notices.length ? (
-          <div className="absolute inset-x-3 bottom-3 z-20 flex flex-col items-center gap-2" role="status">
+          <div className={cn("absolute inset-x-3 z-20 flex flex-col items-center gap-2", props.noticesRaised ? "bottom-36" : "bottom-3")} role="status">
             {notices.map((notice) => (
               <div key={notice.id} className="flex max-w-full items-center gap-2 rounded-xl border border-hairline/60 bg-card px-3 py-2 text-[12px] text-ink shadow-lg">
                 {notice.kind === "download" ? (

@@ -384,9 +384,9 @@ export function LiveBrowser({ bot, signIn, page, fullView, composer }: { bot: Bo
   const pipSupported = stream && supportsBrowserPictureInPicture();
   const passkeyWall = passkeyWallAt(nav.url);
   // Electron draws a WebContentsView above the page DOM, so with the native pane the dock sits under the page.
-  const dock = <div ref={composerHost} data-browser-dock="" className={cn("pointer-events-none z-20 flex flex-col items-center gap-2 px-6", paneMode ? "relative shrink-0 py-3" : "absolute inset-x-0 bottom-4")}>
+  const dock = <div data-browser-dock="" className={cn("pointer-events-none z-20 flex flex-col items-center gap-2 px-6", paneMode ? "relative shrink-0 py-3" : "absolute inset-x-0 bottom-4")}>
     <BrowserViewerPill bot={bot} you={paneMode ? paneHold.held : you} pending={takeStatus === "pending" || takeStatus === "slow"} onTake={takeControl} onStop={handBack} onDone={() => paneHold.set(false)} onCollapse={() => setMaximized(false)} />
-    {composer ? <div data-browser-composer="" className="pointer-events-auto w-full max-w-[640px]">{composer}</div> : null}
+    {composer ? <div ref={composerHost} data-browser-composer="" className="pointer-events-auto w-full max-w-[640px]">{composer}</div> : null}
   </div>;
   const framed = windowFramed(capabilities);
   // macOS: the traffic lights sit at 12-72px of a framed window's 28px bar, 16px in and down without the frame.
@@ -464,6 +464,7 @@ export function LiveBrowser({ bot, signIn, page, fullView, composer }: { bot: Bo
           onGone={() => setGone(true)}
           onClose={(code, reason) => { if (code === 1013 && reason) setError(reason); }}
           onLeave={() => address.current?.focus()}
+          noticesRaised={maximized && Boolean(composer)}
         />
       ) : null}
       {shown && desktopView && connected && !starting && !asleep && !gone && !heldElsewhere ? (
