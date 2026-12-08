@@ -309,8 +309,10 @@ export function LiveBrowser({ bot, signIn, page, fullView, composer }: { bot: Bo
   // The maximized panel swallows its Escape (defaultPrevented) so the same press cannot close a dialog beneath.
   // Capture: listeners registered before this panel must see the key already refused.
   const composerHost = useRef<HTMLDivElement>(null);
+  const activeTabId = tabs.find((tab) => tab.active)?.tabId ?? "";
+  const pageNotes = notesByTab[activeTabId] ?? NO_NOTES;
   useEffect(() => {
-    if (!maximized) return;
+    if (!maximized || pageNotes.picking) return;
     const onKey = (event: KeyboardEvent) => {
       if (event.key !== "Escape" || event.defaultPrevented) return;
       if (event.target instanceof Node && composerHost.current?.contains(event.target)) return;
@@ -322,7 +324,7 @@ export function LiveBrowser({ bot, signIn, page, fullView, composer }: { bot: Bo
     };
     window.addEventListener("keydown", onKey, true);
     return () => window.removeEventListener("keydown", onKey, true);
-  }, [maximized, fullscreen]);
+  }, [maximized, fullscreen, pageNotes.picking]);
 
   const restart = () => {
     if (!window.confirm(t("browser.panel.confirmRestart"))) return;
@@ -341,8 +343,6 @@ export function LiveBrowser({ bot, signIn, page, fullView, composer }: { bot: Bo
   const heldElsewhere = control?.controller === "another-viewer";
   const commandsReady = connected && !heldElsewhere;
   const you = control?.controller === "you";
-  const activeTabId = tabs.find((tab) => tab.active)?.tabId ?? "";
-  const pageNotes = notesByTab[activeTabId] ?? NO_NOTES;
   const notesReady = stream && connected && you;
   // A page nobody can see keeps the stream off. A viewer holding the browser keeps it: their hold pauses the bot, so
   // closing the view to save frames would hand the browser over while nobody watches.
