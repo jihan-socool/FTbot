@@ -181,7 +181,7 @@ function CustomerPanel({ id, onChanged, onClosed }: { id: string; onChanged: () 
             <li key={one.id} className="flex items-center gap-2 text-[13px]">
               <input type="checkbox" checked={one.paidAt !== null} aria-label={t("crm.paid")} onChange={(e) => void send(`/api/crm/payments/${one.id}`, "PATCH", { paid: e.target.checked })} />
               <span className="min-w-0 flex-1 truncate text-ink">{one.label}</span>
-              <span className="text-ink-secondary">{crmAmountText(one.amount)} {one.currency}</span>
+              <span className="text-ink-secondary">{crmAmountText(one.amount, one.currency)} {one.currency}</span>
               <span className="w-20 text-right text-[12px] text-ink-tertiary">{one.paidAt ? day(one.paidAt) : one.dueOn ?? ""}</span>
               <button type="button" className="ui-icon-button" aria-label={t("crm.deletePayment")} onClick={() => void send(`/api/crm/payments/${one.id}`, "DELETE")}><Trash2 size={14} /></button>
             </li>

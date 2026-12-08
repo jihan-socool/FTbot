@@ -19,7 +19,7 @@ function detailText(detail: CrmCustomerDetail): string {
   return [
     line(customer),
     customer.notes ? `notes: ${customer.notes}` : "",
-    ...payments.map((p) => `payment ${p.id}: ${p.label} ${crmAmountText(p.amount)} ${p.currency}${p.dueOn ? ` due ${p.dueOn}` : ""} ${p.paidAt ? `paid ${new Date(p.paidAt).toISOString().slice(0, 10)}` : "unpaid"}`),
+    ...payments.map((p) => `payment ${p.id}: ${p.label} ${crmAmountText(p.amount, p.currency)} ${p.currency}${p.dueOn ? ` due ${p.dueOn}` : ""} ${p.paidAt ? `paid ${new Date(p.paidAt).toISOString().slice(0, 10)}` : "unpaid"}`),
     ...notes.slice(0, 20).map((n) => `note ${new Date(n.at).toISOString().slice(0, 16)} by ${n.by.name || n.by.kind}: ${n.text}`),
   ].filter(Boolean).join("\n");
 }

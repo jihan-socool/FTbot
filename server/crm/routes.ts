@@ -24,11 +24,11 @@ const createSchema = z.object({ ...fieldSchema, status: fieldSchema.status.defau
 const noteSchema = z.object({ text: z.string().trim().min(1).max(CRM_LIMITS.note) }).strict();
 const paymentSchema = z.object({
   label: z.string().trim().min(1).max(CRM_LIMITS.paymentLabel),
-  amount: z.string().trim().refine((value) => crmMinorUnits(value) !== null, "Write the amount as a number, such as 120 or 99.50."),
+  amount: z.string().trim(),
   currency: z.string().trim().regex(CRM_CURRENCY, "Use a three-letter currency code, such as USD."),
   dueOn: z.string().regex(CRM_DATE, "Use YYYY-MM-DD.").nullable().default(null),
   paid: z.boolean().default(false),
-}).strict();
+}).strict().refine((input) => crmMinorUnits(input.amount, input.currency) !== null, { path: ["amount"], message: "Write the amount as a number with no more decimals than the currency has, such as 120 or 99.50." });
 const paidSchema = z.object({ paid: z.boolean() }).strict();
 const listSchema = z.object({
   query: z.string().max(CRM_LIMITS.query).optional(),
@@ -40,7 +40,7 @@ const listSchema = z.object({
 const problem = (error: z.ZodError) => error.issues[0] ? `${error.issues[0].path.join(".") || "body"}: ${error.issues[0].message}` : "Invalid request.";
 
 function newPayment(input: z.infer<typeof paymentSchema>, now: number) {
-  return { label: input.label, amount: crmMinorUnits(input.amount)!, currency: input.currency.toUpperCase(), dueOn: input.dueOn, paidAt: input.paid ? now : null };
+  return { label: input.label, amount: crmMinorUnits(input.amount, input.currency)!, currency: input.currency.toUpperCase(), dueOn: input.dueOn, paidAt: input.paid ? now : null };
 }
 
 export interface CrmRouteDeps {

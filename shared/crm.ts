@@ -78,17 +78,33 @@ export interface CrmList {
   more: boolean;
 }
 
-export const CRM_AMOUNT = /^\d{1,12}(?:\.\d{1,2})?$/;
+export const CRM_AMOUNT = /^\d{1,12}(?:\.\d{1,3})?$/;
 export const CRM_CURRENCY = /^[A-Za-z]{3}$/;
 export const CRM_DATE = /^\d{4}-\d{2}-\d{2}$/;
 
-/** "12.5" → 1250. Null for text that is not an amount. */
-export function crmMinorUnits(amount: string): number | null {
-  const text = amount.trim();
-  if (!CRM_AMOUNT.test(text)) return null;
-  const [whole, fraction = ""] = text.split(".");
-  return Number(whole) * 100 + Number(fraction.padEnd(2, "0"));
+/** The decimals of a currency's minor unit: 2 for USD, 0 for JPY, 3 for KWD. */
+export function crmCurrencyDigits(currency: string): number {
+  try {
+    return new Intl.NumberFormat("en", { style: "currency", currency }).resolvedOptions().maximumFractionDigits ?? 2;
+  } catch {
+    return 2;
+  }
 }
 
-/** 1250 → "12.50". */
-export const crmAmountText = (minor: number): string => `${Math.floor(minor / 100)}.${String(minor % 100).padStart(2, "0")}`;
+/** ("12.5", "USD") → 1250, ("120", "JPY") → 120. Null for text that is not an amount in that currency. */
+export function crmMinorUnits(amount: string, currency: string): number | null {
+  const text = amount.trim();
+  if (!CRM_AMOUNT.test(text)) return null;
+  const digits = crmCurrencyDigits(currency);
+  const [whole, fraction = ""] = text.split(".");
+  if (fraction.length > digits) return null;
+  return Number(whole) * 10 ** digits + Number(fraction.padEnd(digits, "0") || "0");
+}
+
+/** (1250, "USD") → "12.50", (120, "JPY") → "120". */
+export function crmAmountText(minor: number, currency: string): string {
+  const digits = crmCurrencyDigits(currency);
+  if (digits === 0) return String(minor);
+  const scale = 10 ** digits;
+  return `${Math.floor(minor / scale)}.${String(minor % scale).padStart(digits, "0")}`;
+}
