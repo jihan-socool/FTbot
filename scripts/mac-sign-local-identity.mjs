@@ -11,6 +11,9 @@ export default async function sign(options) {
     ...options,
     identity,
     keychain: process.env.FTBOT_MAC_SIGN_KEYCHAIN || options.keychain,
-    optionsForFile: (file) => ({ ...optionsForFile?.(file), timestamp: "none" }),
+    optionsForFile: (file) => ({
+      ...optionsForFile?.(file),
+      ...(process.env.FTBOT_MAC_SIGN_TIMESTAMP === "apple" ? {} : { timestamp: "none" }),
+    }),
   });
 }
