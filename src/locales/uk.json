@@ -986,6 +986,7 @@
   "chat.openProfileAria": "Відкрити профіль {name}",
   "chat.showConversations": "Показати розмови з {name}",
   "chat.find": "Знайти в розмові",
+  "chat.openInWindow": "Відкрити в новому вікні",
   "chat.findShortcut": "Знайти в розмові (⌘F)",
   "chat.stop": "Стоп",
   "chat.stopTurn": "Зупинити цей запит",

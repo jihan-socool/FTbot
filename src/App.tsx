@@ -100,6 +100,7 @@ import { FilePreviewPanel } from "@/components/FilePreviewPanel";
 import { refreshPublishedApps } from "@/lib/own-published-apps";
 import { serverFetch } from "@/lib/relay-server";
 import { replaceUrl } from "@/lib/replace-url";
+import { chatWindowBotId } from "@/lib/chat-window";
 
 function Shell({ viewer }: { viewer: WelcomeViewer | null }) {
   const { state, dispatch } = useStore();
@@ -183,6 +184,25 @@ function Shell({ viewer }: { viewer: WelcomeViewer | null }) {
   const chiefStep = useChiefStepOpen();
   const bot = group || chiefStep ? undefined : (state.bots.find((b) => b.id === state.selectedId) ?? state.bots[0]);
   const chatBot = useMemo(() => bot && newChatBot(bot, state.newChat), [bot, state.newChat]);
+  const [soloBotId] = useState(chatWindowBotId);
+  const soloShown = useRef<string | null>(null);
+  const botsLoaded = state.hydrated === true && state.connected;
+  useEffect(() => {
+    if (!soloBotId || !botsLoaded) return;
+    const known = (id: string | null) => id !== null && state.bots.some((b) => b.id === id);
+    if (soloShown.current === null) {
+      if (!known(soloBotId)) return window.close();
+      soloShown.current = soloBotId;
+      if (state.selectedId !== soloBotId) dispatch({ type: "select", id: soloBotId });
+    } else if (!known(soloShown.current)) {
+      window.close();
+    } else if (known(state.selectedId)) {
+      soloShown.current = state.selectedId;
+    }
+  }, [soloBotId, botsLoaded, state.bots, state.selectedId, dispatch]);
+  useEffect(() => {
+    if (soloBotId && bot) document.title = bot.name;
+  }, [soloBotId, bot]);
   const { open: drawerOpen, show: openDrawer, hide: hideDrawer, noteAction: noteDrawerAction, back: drawerBack, backSteps: drawerBackSteps } = useBotListDrawer({ selectedId: state.selectedId, botThread: chatBot?.threadId, groupThread: group?.threadId,
     view: state.activeView, pluginsOpen: state.pluginsOpen, settingsOpen: state.settingsOpen });
   const closeDrawer = useCallback(() => { hideDrawer(); menuButtonRef.current?.focus(); }, [hideDrawer]);
@@ -394,12 +414,12 @@ function Shell({ viewer }: { viewer: WelcomeViewer | null }) {
   </>;
   return (
     <div data-look="app" className={cn("flex h-full flex-col", framed && "bg-frame")} onClickCapture={drawerOpen ? noteDrawerAction : undefined} onKeyDownCapture={drawerOpen ? noteDrawerAction : undefined}>
-      <WindowFrameBar notifications={notificationTray} sidebarUpdate={!advanced && sidebarShown} />
+      {!soloBotId && <WindowFrameBar notifications={notificationTray} sidebarUpdate={!advanced && sidebarShown} />}
       <BotLimitPopup />
       <ConversationShareDialogs />
       {!framed && strips}
       <div className="relative flex min-h-0 flex-1 overflow-x-clip">
-      {!calendarFocus && <button
+      {!calendarFocus && !soloBotId && <button
         type="button"
         ref={menuButtonRef}
         aria-label={t("app.openBotList")}
@@ -417,7 +437,7 @@ function Shell({ viewer }: { viewer: WelcomeViewer | null }) {
           className="absolute inset-0 z-30 bg-black/50 md:hidden"
         />
       )}
-      {!calendarFocus && <PlacesRail />}
+      {!calendarFocus && !soloBotId && <PlacesRail />}
       <NewLocalFromMenu />
       {/* A framed window shows the app, its sidebar and the chat or page, in a rounded card under the top bar and beside
           the window's rail: its top corners and its bottom-left corner are round, and it runs to the window's right and
@@ -426,7 +446,7 @@ function Shell({ viewer }: { viewer: WelcomeViewer | null }) {
         data-look={framed ? "window" : undefined} className={framed ? "relative flex min-w-0 flex-1 flex-col overflow-hidden rounded-t-[12px] rounded-bl-[12px] bg-app" : "contents"}>
       {framed && strips}
       <div className={framed ? "relative flex min-h-0 flex-1 overflow-x-clip" : "contents"}>
-      {!calendarFocus && <Sidebar
+      {!calendarFocus && !soloBotId && <Sidebar
         collapseToIcons={collapseSidebar}
         besidePanel={sidebarBesidePanel}
         open={drawerOpen}

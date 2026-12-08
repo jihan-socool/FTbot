@@ -2518,6 +2518,7 @@
   "chat.openProfileAria": "打开 {name} 的资料",
   "chat.showConversations": "查看与 {name} 的对话",
   "chat.find": "在对话中查找",
+  "chat.openInWindow": "在新窗口中打开",
   "chat.findShortcut": "在对话中查找（⌘F）",
   "chat.stop": "停止",
   "chat.stopTurn": "停止本轮",

@@ -1881,6 +1881,7 @@
   "chat.openProfileAria": "Abrir el perfil de {name}",
   "chat.showConversations": "Ver las conversaciones con {name}",
   "chat.find": "Buscar en la conversación",
+  "chat.openInWindow": "Abrir en una ventana nueva",
   "chat.findShortcut": "Buscar en la conversación (⌘F)",
   "chat.stop": "Detener",
   "chat.stopTurn": "Detener este turno",
