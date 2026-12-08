@@ -73,25 +73,22 @@ const PICKER = `(() => {
     };
     const onKey = (event) => { if (event.isTrusted && event.key === "Escape") { hold(event); push({ kind: "stop" }); } };
     const onScroll = () => show(hovered);
-    const scrolls = (element, along, delta) => {
-      const style = getComputedStyle(element)[along === "y" ? "overflowY" : "overflowX"];
-      if (!/auto|scroll|overlay/.test(style)) return false;
-      const [position, size, view] = along === "y"
-        ? [element.scrollTop, element.scrollHeight, element.clientHeight]
-        : [element.scrollLeft, element.scrollWidth, element.clientWidth];
-      return delta < 0 ? position > 0 : position + view < size;
+    const scrollsAlong = (element) => {
+      const style = getComputedStyle(element);
+      const free = (overflow) => /auto|scroll|overlay/.test(overflow);
+      return { x: free(style.overflowX), y: free(style.overflowY) };
     };
     const onWheel = (event) => {
       if (!event.isTrusted) return;
       const unit = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? innerHeight : 1;
       const dx = event.deltaX * unit, dy = event.deltaY * unit;
-      for (let element = elementOf(event); element && element !== document.documentElement && element !== document.body;
+      for (let element = elementOf(event); element && element !== document.scrollingElement && element !== document.documentElement;
         element = element.parentElement ?? element.getRootNode().host ?? null) {
-        if ((dy && scrolls(element, "y", dy)) || (dx && scrolls(element, "x", dx))) {
-          event.preventDefault();
-          element.scrollBy(dx, dy);
-          return;
-        }
+        const along = scrollsAlong(element);
+        if (!(along.x && dx) && !(along.y && dy)) continue;
+        const before = [element.scrollLeft, element.scrollTop];
+        element.scrollBy({ left: along.x ? dx : 0, top: along.y ? dy : 0, behavior: "instant" });
+        if (element.scrollLeft !== before[0] || element.scrollTop !== before[1]) { event.preventDefault(); return; }
       }
     };
     const listeners = [["pointermove", onMove], ["click", onClick], ["keydown", onKey], ["scroll", onScroll],
