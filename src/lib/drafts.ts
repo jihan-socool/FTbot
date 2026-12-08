@@ -133,7 +133,9 @@ function parsedValues(raw: string | null): Values {
 
 /** Another window of this app (a bot's own chat window) saved drafts: show its text and files here too, unless this
  * window holds an unsaved edit of the same draft. */
-function followOtherWindow(event: StorageEvent): void {
+interface StorageChange { storageArea: unknown; key: string | null; oldValue: string | null; newValue: string | null }
+
+function followOtherWindow(event: StorageChange): void {
   const store = getStore();
   if (!store || event.storageArea !== store || (event.key !== KEY && event.key !== ATTACHMENTS_KEY)) return;
   const before = parsedValues(event.oldValue), after = parsedValues(event.newValue);
@@ -153,7 +155,7 @@ function followOtherWindow(event: StorageEvent): void {
     for (const listener of restoreListeners.get(id) ?? []) listener(draft);
   }
 }
-page?.addEventListener?.("storage", followOtherWindow as EventListener);
+page?.addEventListener?.("storage", (event) => followOtherWindow(event as unknown as StorageChange));
 
 export function getDraftChannelMode(store: Store, id: string): ChannelMode {
   const memory = memoryFor(store, channelModesByStore, fallbackChannelModes);
