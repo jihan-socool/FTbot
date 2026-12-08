@@ -34,7 +34,6 @@ function HostResult({ check }: { check: RelayHostCheck }) {
   );
 }
 
-/** Settings → Phone & devices: the relay phones use from any network, where it stands, and a connection test. */
 export function RelaySettingsRow({ c, state }: { c: PhoneSetupController; state: CompanionState }) {
   const [open, setOpen] = useState(false);
   const [testing, setTesting] = useState(false);
