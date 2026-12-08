@@ -6,7 +6,7 @@ import { Composer } from "../Composer";
 
 export function useBrowserView(threadBot: Bot, profileBot: Bot) {
   const canWrite = useCanWriteIn(threadBot.threadId, threadBot.yourAccess);
-  const [fullView, setFullView] = useState(1);
+  const [fullView, setFullView] = useState(0);
   const [page, setPage] = useState<PanelPage>();
   return {
     page,
