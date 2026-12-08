@@ -32,6 +32,7 @@ import {
   useDraft,
 } from "./drafts";
 import { citationAttachment, createCitationTextSelector } from "./citations";
+import type { Attachment } from "./composer-attachments";
 import { composeMessage } from "./composer-attachments";
 
 function memoryStorage(): Storage {
@@ -591,6 +592,19 @@ describe("drafts saved by another window", () => {
     savedElsewhere(store, { [id]: "new" });
     expect(restoredSendId(id)).toBeUndefined();
     expect(restoredRequestText(id)).toBeUndefined();
+  });
+
+  it("keeps a picture this window is still uploading when the other window saves files", () => {
+    const store = memoryStorage();
+    Object.defineProperty(globalThis, "localStorage", { configurable: true, value: store });
+    const id = "bot:files:thread";
+    const uploading = { kind: "image", id: "up", path: "", name: "a.png", size: 1, mime: "image/png", previewUrl: "blob:a", uploading: true } as Attachment;
+    setDraftAttachments(store, id, [uploading]);
+    const saved = { kind: "image", id: "done", path: "/f/b.png", name: "b.png", size: 1, mime: "image/png" };
+    const oldValue = store.getItem("omb-draft-attachments");
+    const newValue = JSON.stringify({ [id]: [saved] });
+    page.dispatchEvent(Object.assign(new Event("storage"), { key: "omb-draft-attachments", storageArea: store, oldValue, newValue }));
+    expect(getDraftAttachments(store, id).map((a) => a.id)).toEqual(["done", "up"]);
   });
 
   it("keeps an edit of this window that is not saved yet", () => {

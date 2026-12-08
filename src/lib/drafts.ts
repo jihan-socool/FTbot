@@ -146,7 +146,8 @@ function followOtherWindow(event: StorageEvent): void {
       markDraftEdited(id);
     } else {
       const files = Array.isArray(after[id]) ? (after[id] as unknown[]).filter(isAttachment) : [];
-      memoryFor(store, attachmentDraftsByStore, fallbackAttachmentDrafts).set(id, files);
+      const uploading = getDraftAttachments(store, id).filter((file) => file.kind === "image" && (file.uploading || !file.path));
+      memoryFor(store, attachmentDraftsByStore, fallbackAttachmentDrafts).set(id, [...files, ...uploading]);
     }
     const draft = { text: getDraft(store, id), attachments: getDraftAttachments(store, id) };
     for (const listener of restoreListeners.get(id) ?? []) listener(draft);
