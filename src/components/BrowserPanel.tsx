@@ -72,6 +72,7 @@ export function LiveBrowser({ bot, signIn, page, fullView, composer }: { bot: Bo
   pageNotFromFrames.current = desktopView || paneMode;
   const [attempt, setAttempt] = useState(0);
   const [notesByTab, setNotesByTab] = useState<Record<string, BrowserNotesView>>({});
+  const [noteTexts, setNoteTexts] = useState<Record<string, string>>({});
   const [connected, setConnected] = useState(false);
   const [control, setControl] = useState<PreviewStreamControl | null>(null);
   const [tabs, setTabs] = useState<BrowserTab[]>([]);
@@ -518,12 +519,13 @@ export function LiveBrowser({ bot, signIn, page, fullView, composer }: { bot: Bo
       {maximized && !paneMode ? dock : null}
     </div>
     {notesReady ? <ElementNotesTray
-      key={activeTabId}
       botName={bot.name}
       view={pageNotes}
+      written={noteTexts}
+      onWrite={(id, text) => setNoteTexts((all) => ({ ...all, [id]: text }))}
       onPick={(on) => clientRef.current?.send({ type: "notesPick", on })}
       onRemove={(id) => clientRef.current?.send({ type: "notesRemove", id })}
-      onSend={(text) => { appendComposerDraft(`bot:${bot.id}:${bot.threadId ?? ""}`, text); clientRef.current?.send({ type: "notesClear" }); }}
+      onSend={(text) => { appendComposerDraft(`bot:${bot.id}:${bot.threadId ?? ""}`, text); clientRef.current?.send({ type: "notesClear" }); setNoteTexts({}); }}
     /> : null}
     {maximized && paneMode ? dock : null}
     </div>

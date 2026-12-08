@@ -1,4 +1,3 @@
-import { useState } from "react";
 import { MousePointerClick, X } from "lucide-react";
 import { t } from "@/lib/i18n";
 import { BROWSER_NOTE_LIMITS, type BrowserElementNote, type BrowserNotesView } from "../../../shared/browser-notes";
@@ -14,14 +13,15 @@ export function notesMessage(notes: readonly BrowserElementNote[], written: Read
   return [...pages].map(([url, lines]) => `${t("browser.notes.heading", { url })}\n${lines.join("\n")}`).join("\n\n");
 }
 
-export function ElementNotesTray({ botName, view, onPick, onRemove, onSend }: {
+export function ElementNotesTray({ botName, view, written, onWrite, onPick, onRemove, onSend }: {
   botName: string;
   view: BrowserNotesView;
+  written: Readonly<Record<string, string>>;
+  onWrite: (id: string, text: string) => void;
   onPick: (on: boolean) => void;
   onRemove: (id: string) => void;
   onSend: (text: string) => void;
 }) {
-  const [written, setWritten] = useState<Record<string, string>>({});
   if (!view.picking && !view.notes.length) return null;
   return (
     <div data-browser-notes="" className="flex max-h-56 shrink-0 flex-col gap-2 overflow-y-auto border-t border-hairline/40 bg-card px-3 py-2 text-[12px]">
@@ -35,7 +35,7 @@ export function ElementNotesTray({ botName, view, onPick, onRemove, onSend }: {
           type="button"
           disabled={!view.notes.length}
           className="rounded-lg bg-accent px-3 py-1 text-accent-ink disabled:opacity-40"
-          onClick={() => { onSend(notesMessage(view.notes, written)); setWritten({}); }}
+          onClick={() => onSend(notesMessage(view.notes, written))}
         >
           {t("browser.notes.send")}
         </button>
@@ -56,7 +56,7 @@ export function ElementNotesTray({ botName, view, onPick, onRemove, onSend }: {
                   placeholder={t("browser.notes.placeholder", { name: botName })}
                   aria-label={t("browser.notes.field", { number: String(index + 1) })}
                   value={written[note.id] ?? ""}
-                  onChange={(event) => { const text = event.target.value; setWritten((all) => ({ ...all, [note.id]: text })); }}
+                  onChange={(event) => onWrite(note.id, event.target.value)}
                 />
               </div>
               <button type="button" className="mt-1 rounded p-0.5 text-ink-tertiary hover:bg-inset hover:text-ink" aria-label={t("browser.notes.remove")} onClick={() => onRemove(note.id)}>
