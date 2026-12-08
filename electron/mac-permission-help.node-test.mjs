@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { EventEmitter } from "node:events";
 import test from "node:test";
-import { applicationBundlePath, createMacPermissionHelp, installMacPermissionSettings, permissionHelpBounds, permissionHelpHtml, permissionHelpLabels } from "./mac-permission-help.mjs";
+import { applicationBundlePath, createMacPermissionHelp, installMacPermissionSettings, isPermissionHelpWindow, permissionHelpBounds, permissionHelpHtml, permissionHelpLabels } from "./mac-permission-help.mjs";
 import { macControlPermissions, openPrivacySettings } from "./privacy-settings.mjs";
 
 const flush = () => new Promise(resolve => setImmediate(resolve));
@@ -175,4 +175,13 @@ test("opens the help window after its settings pane opens, and serves the status
   assert.deepEqual(await handles.get("perm:control-status")({}), { accessibility: true, screen: false });
   assert.equal(await handles.get("perm:open-settings")({}, "screen"), true);
   assert.deepEqual(opened, ["screen"]);
+});
+
+test("the help window does not count as an app window", async () => {
+  const { help, made } = harness();
+  help.show("screen");
+  await flush();
+  assert.equal(made.length, 1);
+  assert.equal(isPermissionHelpWindow(made[0]), true);
+  assert.equal(isPermissionHelpWindow({}), false);
 });

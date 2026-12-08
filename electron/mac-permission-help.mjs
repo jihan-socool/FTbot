@@ -5,6 +5,8 @@ export const PERMISSION_HELP = Object.freeze({ width: 340, height: 330, margin: 
 const HELP_PERMISSIONS = Object.freeze(["accessibility", "screen"]);
 
 export const isHelpPermission = (value) => HELP_PERMISSIONS.includes(value);
+const helpWindows = new WeakSet();
+export const isPermissionHelpWindow = (win) => helpWindows.has(win);
 
 export function applicationBundlePath(executablePath, platform) {
   if (platform !== "darwin" || typeof executablePath !== "string") return null;
@@ -155,6 +157,7 @@ export function createMacPermissionHelp({ BrowserWindow, screen, ipcMain, shell,
         preload: fileURLToPath(new URL("./mac-permission-help-preload.cjs", import.meta.url)),
       },
     });
+    helpWindows.add(target);
     target.setAlwaysOnTop(true, "floating");
     target.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
     target.webContents.on("will-navigate", (event) => event.preventDefault());
