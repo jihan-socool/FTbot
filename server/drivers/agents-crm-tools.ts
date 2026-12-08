@@ -87,7 +87,7 @@ export const CRM_TOOL_DEFINITIONS = [
           additionalProperties: false,
           properties: {
             label: { type: "string", maxLength: CRM_LIMITS.paymentLabel },
-            amount: { type: "string", pattern: "^\\d{1,12}(\\.\\d{1,2})?$" },
+            amount: { type: "string", pattern: "^\\d{1,12}(\\.\\d{1,3})?$" },
             currency: { type: "string", pattern: "^[A-Za-z]{3}$" },
             dueOn: { type: ["string", "null"], pattern: "^\\d{4}-\\d{2}-\\d{2}$" },
             paid: { type: "boolean" },
