@@ -69,6 +69,23 @@ export interface CompanionState {
   error?: string;
 }
 
+export type RelayCheckProblem = "dns" | "refused" | "timeout" | "tls" | "failed";
+
+/** One relay hostname as the connection test found it: a TLS handshake on port 443, nothing sent. */
+export interface RelayHostCheck {
+  host: string;
+  ok: boolean;
+  ms: number | null;
+  problem: RelayCheckProblem | null;
+}
+
+export interface RelayTestResult {
+  /** The hostnames are the person's own relay (`ftbot relay use`). */
+  own: boolean;
+  hosts: RelayHostCheck[];
+  state: CompanionState;
+}
+
 export type CompanionBridge = {
   state: () => Promise<CompanionState>;
   /** Turns on `routes` (Same Wi-Fi and the relay when omitted) and starts the phone link. */
@@ -77,6 +94,8 @@ export type CompanionBridge = {
   keepAwake: (enabled: boolean) => Promise<CompanionState>;
   /** Check again: asks Tailscale for this computer's name while its route is on; starts nothing. */
   refreshTailscale: () => Promise<CompanionState>;
+  /** Asks for relay access again and checks each relay hostname. Absent on an app build before the relay settings. */
+  testRelay?: () => Promise<RelayTestResult>;
   /** The rest are absent on an app build before per-route switches. */
   setTailscale?: (on: boolean) => Promise<CompanionState>;
   /** Whether the person's other computers may open this one over Tailscale. */

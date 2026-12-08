@@ -24,6 +24,7 @@ import { PairedPhones } from "./PairedPhones";
 import { TailnetComputers } from "./TailnetComputers";
 import { AlwaysOnHomeSection } from "./AlwaysOnHomeSection";
 import { RemoteAccessCheckRow } from "./RemoteAccessCheck";
+import { RelaySettingsRow } from "./RelaySettingsRow";
 import { LearnMore, SettingRow, SettingsFoldRow, SettingsGroup, SettingsLinkRow, SettingsRows, Switch } from "./SettingsPrimitives";
 import { Layer } from "./Layer";
 import { DialogTitle } from "./settings/SettingsDialog";
@@ -491,6 +492,7 @@ export function PhoneDevicesSection({ profileEmail = "", focusRequest = 0, simpl
           <SettingsRows>
             <RouteRow c={c} state={state} route="wifi" blocked={managedBy} />
             <RouteRow c={c} state={state} route="relay" blocked={managedBy} onSignIn={() => setPairing("device")} />
+            <RelaySettingsRow c={c} state={state} />
             <SettingRow title={t("remote.keepAwake")} subtitle={t("phone.reach.awakeLine")} inert={!anyRoute ? t("remote.keepAwakeNeedsRoute") : undefined}>
               <Switch checked={state.keepAwake} aria-label={t("remote.keepAwakeAria")} disabled={c.busy || !anyRoute}
                 onClick={() => void c.act((companion) => companion.keepAwake(!state.keepAwake))} />

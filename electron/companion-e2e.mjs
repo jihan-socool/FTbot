@@ -23,8 +23,9 @@ export function relayNeed(state) {
 }
 
 /** The end-to-end connection for the desktop app: the transport key, the relay token, and what the sidecar is told.
- * The key is made the first time the control plane admits this computer to the relay, and from then on the encrypted
- * connection stays on, signed in or not, so phones that pinned it never lose Wi-Fi and Tailscale. */
+ * The key is made the first time a person pairs a phone or the relay admits this computer, and from then on the
+ * encrypted connection stays on, signed in or not, so phones that pinned it never lose Wi-Fi and Tailscale. Phones
+ * refuse a pairing QR without the key, so pairing on Wi-Fi or Tailscale must not wait for a relay. */
 export function createCompanionE2E({
   readCredentials,
   updateCredentials,
@@ -45,22 +46,35 @@ export function createCompanionE2E({
     post(companionE2EMessage(identity, tokens.grant));
   };
 
-  async function ensureIdentity() {
-    if (identity) return identity;
-    const existing = readE2EIdentity(readCredentials());
-    if (existing) return (identity = existing);
-    const created = createE2EIdentity();
-    await updateCredentials((credentials) => withE2EIdentity(credentials, created));
-    identity = created;
-    log("e2e: connection key created");
-    return identity;
+  let creating = null;
+  function ensureIdentity() {
+    if (identity) return Promise.resolve(identity);
+    creating ??= (async () => {
+      const existing = readE2EIdentity(readCredentials());
+      if (existing) return (identity = existing);
+      const created = createE2EIdentity();
+      await updateCredentials((credentials) => withE2EIdentity(credentials, created));
+      identity = created;
+      log("e2e: connection key created");
+      return identity;
+    })().finally(() => {
+      creating = null;
+    });
+    return creating;
+  }
+
+  const keyUnavailable = (error) => log(`e2e: connection key unavailable: ${error?.message ?? error}`);
+
+  async function ensureIdentityForPairing() {
+    if (identity) return;
+    await ensureIdentity().then(sync, keyUnavailable);
   }
 
   const tokens = createRelayTokenService({
     fetchGrant: () => fetchGrant(deviceCounts(lastState)),
     onGrant: (grant) => {
       if (!grant) return sync();
-      void ensureIdentity().then(sync, (error) => log(`e2e: connection key unavailable: ${error?.message ?? error}`));
+      void ensureIdentity().then(sync, keyUnavailable);
     },
     log,
     wakeAfterSignInFailure: true,
@@ -69,6 +83,7 @@ export function createCompanionE2E({
   async function reconcile() {
     lastState = await companionState().catch(() => null);
     onState(lastState);
+    if (lastState?.pairing) await ensureIdentityForPairing();
     const need = relayNeed(lastState);
     if (need === true) tokens.start();
     else if (need === false) tokens.stop();
@@ -85,6 +100,10 @@ export function createCompanionE2E({
     get relayToken() {
       return tokens.status;
     },
+    /** The relay hostnames of the current grant, for a connection check: never the token. */
+    get relayNodes() {
+      return tokens.grant?.nodes ?? [];
+    },
     /** For a new sidecar: null while the encrypted connection is off. */
     message: () => (identity ? companionE2EMessage(identity, tokens.grant) : null),
     start() {
@@ -99,13 +118,15 @@ export function createCompanionE2E({
     },
     /** A pairing window opened or a device changed: the relay may be needed now. */
     reconcile,
-    /** A person is about to pair, or this computer just got a new installation credential: with Anywhere on, ask for
-     * the relay token now instead of once a code is open, so the encrypted connection (and its key, the first time)
-     * is on before the code shows. The 30 s recheck stops the token again while nothing needs the relay. */
+    /** A person is about to pair, or this computer just got a new installation credential: the key is made now, and
+     * with Anywhere on the relay token is asked for now instead of once a code is open, so the encrypted connection is
+     * on before the code shows. The 30 s recheck stops the token again while nothing needs the relay. */
     async prime() {
       lastState = await companionState().catch(() => null);
       onState(lastState);
-      if (lastState?.enabled !== true || lastState.error || lastState.routes?.relay?.on !== true) return;
+      if (lastState?.enabled !== true || lastState.error) return;
+      await ensureIdentityForPairing();
+      if (lastState.routes?.relay?.on !== true) return;
       if (tokens.running) return tokens.refreshNow();
       tokens.start();
     },

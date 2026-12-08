@@ -194,13 +194,13 @@ export function shouldPrepareSecureAddress(
 
 export type RelayPairingSnapshot = PhoneSetupCompanionSnapshot & CompanionPairingRouteSource & {
   routes?: CompanionPairingRouteSource["routes"] & { relay?: { on: boolean } };
-  e2e?: { enabled: boolean };
+  e2e?: { enabled: boolean; descriptor?: { h?: string; r?: string[] } | null };
 };
 
 /** Automatic pairing goes through MausBot Relay instead of waiting on an HTTPS address only when the relay can carry
  * the phone and the code has a direct route to open on: the account is signed in, the phone link runs with Anywhere
- * on and the encrypted connection on (so the QR pins this computer's key and carries the relay), and Same Wi-Fi has
- * an address. Otherwise the pairing waits for the HTTPS address, as before: a plain Wi-Fi code is never opened
+ * on and the encrypted connection on with a relay grant (so the QR pins this computer's key and carries the relay: the
+ * key alone is made before any relay admits this computer), and Same Wi-Fi has an address. Otherwise the pairing waits for the HTTPS address, as before: a plain Wi-Fi code is never opened
  * without the person choosing Wi-Fi. */
 export function relayServesPairing(account: CompanionAccountState | null, companion: RelayPairingSnapshot | null): boolean {
   return account?.available === true
@@ -208,6 +208,7 @@ export function relayServesPairing(account: CompanionAccountState | null, compan
     && companion?.enabled === true
     && companion.routes?.relay?.on === true
     && companion.e2e?.enabled === true
+    && Boolean(companion.e2e.descriptor?.h && companion.e2e.descriptor.r?.length)
     && companionPairingRoute(companion, "local") !== null;
 }
 
