@@ -12,10 +12,10 @@ describe("ftbot-docs skill guide", () => {
     for (const text of [
       "Where does FTbot keep its bots?",
       "how do I change the approval level for one bot",
-      "Open MausBot 的配置文件在哪",
+      "Open FTbot 的配置文件在哪",
       "where are my bot's routines stored",
       "explain OMB settings for connected apps",
-      "MausBot 设置里记忆开关是什么意思",
+      "FTbot 设置里记忆开关是什么意思",
     ]) {
       expect(ids(text), text).toContain("ftbot-docs");
     }

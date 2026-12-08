@@ -12,7 +12,7 @@ type MainBotCandidate = { id: string; name: string; chiefOfStaff?: boolean; move
 
 export const FTBOT_MAIN_ONLY_CODE = "ftbot_main_bot_only";
 
-/** Test servers only: OpenMausBot's full-server tests drive this computer with ordinary bots, so they set
+/** Test servers only: FTbot's full-server tests drive this computer with ordinary bots, so they set
  * OMB_TEST_ANY_BOT_THIS_COMPUTER=1 to keep testing that machinery. The app never sets it. */
 export function anyBotUsesThisComputerForTests(): boolean {
   return process.env.OMB_TEST_ANY_BOT_THIS_COMPUTER === "1";

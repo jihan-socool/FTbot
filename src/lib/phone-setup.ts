@@ -197,7 +197,7 @@ export type RelayPairingSnapshot = PhoneSetupCompanionSnapshot & CompanionPairin
   e2e?: { enabled: boolean; descriptor?: { h?: string; r?: string[] } | null };
 };
 
-/** Automatic pairing goes through MausBot Relay instead of waiting on an HTTPS address only when the relay can carry
+/** Automatic pairing goes through FTbot Relay instead of waiting on an HTTPS address only when the relay can carry
  * the phone and the code has a direct route to open on: the account is signed in, the phone link runs with Anywhere
  * on and the encrypted connection on with a relay grant (so the QR pins this computer's key and carries the relay: the
  * key alone is made before any relay admits this computer), and Same Wi-Fi has an address. Otherwise the pairing waits for the HTTPS address, as before: a plain Wi-Fi code is never opened
