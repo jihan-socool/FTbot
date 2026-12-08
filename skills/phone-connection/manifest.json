@@ -7,7 +7,9 @@
   "triggerTerms": [
     "no route to your computer",
     "anywhere, through ftbot",
+    "anywhere, through mausbot",
     "anywhere through ftbot",
+    "anywhere through mausbot",
     "same wi-fi",
     "away from wi-fi",
     "away from my wi-fi",
@@ -30,6 +32,7 @@
     "phone app won't connect",
     "phone app can't connect",
     "ftbot app on my phone",
+    "mausbot app on my phone",
     "pair my phone",
     "pair the phone",
     "phone & devices",
