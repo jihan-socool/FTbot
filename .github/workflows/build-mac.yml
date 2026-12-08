@@ -1,8 +1,9 @@
 # FTbot: build an installable DMG for Apple silicon Macs on GitHub's macOS runners.
 #
-# No Apple Developer account is needed: the app is signed with a self-signed certificate kept in
-# ~/.ftbot-signing on the build Mac, not notarized. One certificate keeps the app's identity the same across
-# builds, so macOS keeps its Keychain "Always Allow" and its Accessibility and Screen Recording permissions.
+# With the MAC_CERT_P12_BASE64 and MAC_CERT_PASSWORD secrets, the app is signed with that Developer ID certificate.
+# Without them, it is signed with a self-signed certificate kept in ~/.ftbot-signing on the build Mac. The app is not
+# notarized. macOS 15 keys a Keychain "Always Allow" of an app without a Team ID to its code hash, so only a Developer
+# ID build keeps it across builds.
 # On another Mac, open the DMG, drag FTbot to Applications, then right-click it and choose Open the first time.
 #
 # Run it from the Actions tab (Build FTbot for Mac > Run workflow), or push a tag such as v0.1.0.
@@ -76,8 +77,33 @@ jobs:
           pnpm build:speech
           pnpm build:cua
 
-      - name: Set up the fixed self-signed signing certificate on this Mac
+      - name: Set up the signing certificate on this Mac
+        env:
+          MAC_CERT_P12_BASE64: ${{ secrets.MAC_CERT_P12_BASE64 }}
+          MAC_CERT_PASSWORD: ${{ secrets.MAC_CERT_PASSWORD }}
         run: |
+          if [ -n "$MAC_CERT_P12_BASE64" ]; then
+            keychain="$RUNNER_TEMP/developer-id.keychain-db"
+            pw=$(uuidgen)
+            security delete-keychain "$keychain" 2>/dev/null || true
+            security create-keychain -p "$pw" "$keychain"
+            security set-keychain-settings -lut 21600 "$keychain"
+            security unlock-keychain -p "$pw" "$keychain"
+            p12="$RUNNER_TEMP/developer-id.p12"
+            ( umask 077 && printf '%s' "$MAC_CERT_P12_BASE64" | base64 --decode > "$p12" )
+            security import "$p12" -k "$keychain" -P "$MAC_CERT_PASSWORD" -T /usr/bin/codesign
+            rm -f "$p12"
+            security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$pw" "$keychain" > /dev/null
+            searched=$(security list-keychains -d user | tr -d '" ')
+            security list-keychains -d user -s "$keychain" $searched
+            hash=$(security find-identity -v -p codesigning "$keychain" | awk '/"Developer ID Application/ {print $2; exit}')
+            test -n "$hash" || { echo "::error::MAC_CERT_P12_BASE64 has no Developer ID Application identity"; exit 1; }
+            echo "Signing with Developer ID ($hash)"
+            echo "FTBOT_MAC_SIGN_IDENTITY=$hash" >> "$GITHUB_ENV"
+            echo "FTBOT_MAC_SIGN_KEYCHAIN=$keychain" >> "$GITHUB_ENV"
+            echo "FTBOT_MAC_SIGN_TIMESTAMP=apple" >> "$GITHUB_ENV"
+            exit 0
+          fi
           dir="$HOME/.ftbot-signing"
           keychain="$dir/ftbot-signing.keychain-db"
           name="FTbot Local Signing"
@@ -108,7 +134,7 @@ jobs:
           echo "FTBOT_MAC_SIGN_IDENTITY=$hash" >> "$GITHUB_ENV"
           echo "FTBOT_MAC_SIGN_KEYCHAIN=$keychain" >> "$GITHUB_ENV"
 
-      - name: Package the DMG (Apple silicon, signed with the fixed certificate)
+      - name: Package the DMG (Apple silicon, signed)
         id: package
         env:
           NODE_OPTIONS: --max-old-space-size=4096
@@ -217,3 +243,7 @@ jobs:
           path: release/*.dmg
           if-no-files-found: error
           retention-days: 14
+
+      - name: Remove the Developer ID keychain from this Mac
+        if: always()
+        run: security delete-keychain "$RUNNER_TEMP/developer-id.keychain-db" 2>/dev/null || true
