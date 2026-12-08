@@ -103,7 +103,7 @@ jobs:
             security import "$p12" -k "$keychain" -P "$MAC_CERT_PASSWORD" -T /usr/bin/codesign
             rm -f "$p12"
             ca=.github/certs/DeveloperIDG2CA.cer
-            echo "f16cd3c54c7f83cea4bf1a3e6a0819c8aaa8e4a1528fd144715f350643d2df3a  $ca" | shasum -a 256 -c -
+            shasum -a 256 -c "$ca.sha256"
             security find-certificate -c "Developer ID Certification Authority" "$keychain" > /dev/null 2>&1 || security import "$ca" -k "$keychain"
             security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$pw" "$keychain" > /dev/null
             searched=()
