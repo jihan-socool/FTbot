@@ -68,7 +68,7 @@ function PreviewCard({ botId, tab, scope, live, ready, onOpen, onClose }: {
           <span className="truncate text-[11px] text-ink-tertiary">{hostOf(tab.url)}</span>
         </div>
       </button>
-      <button type="button" disabled={!ready} onClick={onClose} aria-label={t("browser.panel.closeTab", { title })} className="absolute right-1.5 top-1.5 rounded-md bg-card/90 p-1 text-ink-secondary opacity-0 shadow-sm hover:text-ink focus-visible:opacity-100 group-hover:opacity-100 disabled:hidden">
+      <button type="button" disabled={!ready} onClick={onClose} aria-label={t("browser.panel.closeTab", { title })} className="absolute right-1.5 top-1.5 rounded-md bg-card/90 p-1 text-ink-secondary opacity-0 shadow-sm hover:text-ink focus-visible:opacity-100 group-hover:opacity-100 touch:opacity-100 disabled:hidden">
         <X size={12} />
       </button>
     </div>
