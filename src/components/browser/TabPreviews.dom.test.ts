@@ -5,15 +5,17 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const fetched = vi.hoisted(() => [] as string[]);
+const marked = vi.hoisted(() => [] as (string | null)[]);
 vi.mock("@/lib/page-visible", () => ({ usePageVisible: () => true }));
 vi.mock("@/lib/relay-server", () => ({
-  serverFetch: async (path: string) => {
+  serverFetch: async (path: string, init?: RequestInit) => {
     fetched.push(path);
+    marked.push(new Headers(init?.headers).get("x-omb-background"));
     return new Response(new Blob(["jpeg"], { type: "image/jpeg" }), { status: 200 });
   },
 }));
 
-const { TabPreviews } = await import("./TabPreviews");
+const { PREVIEW_REFRESH_MS, TabPreviews } = await import("./TabPreviews");
 
 let host: HTMLDivElement;
 let root: Root;
@@ -21,6 +23,7 @@ const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
 
 beforeEach(() => {
   fetched.length = 0;
+  marked.length = 0;
   host = document.createElement("div");
   document.body.append(host);
   root = createRoot(host);
@@ -28,6 +31,7 @@ beforeEach(() => {
   URL.revokeObjectURL = vi.fn();
 });
 afterEach(() => {
+  vi.useRealTimers();
   flushSync(() => root.unmount());
   host.remove();
 });
@@ -66,5 +70,13 @@ describe("tab previews", () => {
     expect(onOpen).toHaveBeenCalledWith("t2");
     expect(onClose).toHaveBeenCalledWith("t2");
     expect(onNew).toHaveBeenCalledOnce();
+  });
+
+  it("marks the refreshes as background requests, so a Cloud home can still sleep", async () => {
+    vi.useFakeTimers();
+    flushSync(() => root.render(createElement(TabPreviews, { botId: "scout", tabs: [tabs[0]!], scope: {}, ready: true, onOpen: vi.fn(), onClose: vi.fn(), onNew: vi.fn() })));
+    await vi.advanceTimersByTimeAsync(0);
+    await vi.advanceTimersByTimeAsync(PREVIEW_REFRESH_MS);
+    expect(marked).toEqual([null, "1"]);
   });
 });
