@@ -31,6 +31,9 @@ describe("a relay of the person's own", () => {
     }
     expect(() => normalizeOwnRelayHosts([])).toThrow(/1 to 4/);
     expect(() => normalizeOwnRelayHosts(["a.example.com", "b.example.com", "c.example.com", "d.example.com", "e.example.com"])).toThrow(/1 to 4/);
+    const long = (first: string) => `${first}${"a".repeat(62)}.${"b".repeat(63)}.${"c".repeat(63)}.example.com`;
+    expect(() => normalizeOwnRelayHosts(["w", "x", "y", "z"].map(long))).toThrow(/pairing QR code/);
+    expect(normalizeOwnRelayHosts([long("w")])).toEqual([long("w")]);
   });
 
   it("is off until set up, and off again once removed", () => {
@@ -44,6 +47,9 @@ describe("a relay of the person's own", () => {
 
   it("ignores a hand-edited settings file with a host that is not a plain hostname", () => {
     writeFileSync(join(dir, OWN_RELAY_FILE), JSON.stringify({ v: 1, hosts: ["relay.example.com", "evil.example.com:8443"] }));
+    expect(readOwnRelayHosts(dir)).toEqual([]);
+    const long = ["w", "x", "y", "z"].map((first) => `${first}${"a".repeat(62)}.${"b".repeat(63)}.${"c".repeat(63)}.example.com`);
+    writeFileSync(join(dir, OWN_RELAY_FILE), JSON.stringify({ v: 1, hosts: long }));
     expect(readOwnRelayHosts(dir)).toEqual([]);
   });
 

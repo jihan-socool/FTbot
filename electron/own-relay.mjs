@@ -16,7 +16,13 @@ export const OWN_RELAY_REFRESH_AFTER_S = 60 * 60;
 /** A lowercase DNS name with a dot and a letter-only last label, so never an IP address, a port or a path. */
 export const RELAY_HOST = /^(?=.{4,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/;
 
+/** companion/src/e2e/descriptor.ts MAX_DESCRIPTOR_CHARS: phones refuse a pairing QR whose `e2e` value is longer. */
+const MAX_DESCRIPTOR_CHARS = 1024;
+
 const b64u = (bytes) => Buffer.from(bytes).toString("base64url");
+
+const fitsPairingQr = (hosts) =>
+  b64u(Buffer.from(JSON.stringify({ v: 1, k: "k".repeat(87), h: "h".repeat(22), r: hosts }), "utf8")).length <= MAX_DESCRIPTOR_CHARS;
 
 function writePrivate(file, text) {
   mkdirSync(path.dirname(file), { recursive: true, mode: 0o700 });
@@ -38,7 +44,7 @@ export function readOwnRelayHosts(dataDir) {
   const document = readJson(path.join(dataDir, OWN_RELAY_FILE));
   if (!document || document.v !== 1 || !Array.isArray(document.hosts)) return [];
   const hosts = document.hosts.filter((host) => typeof host === "string" && RELAY_HOST.test(host));
-  return hosts.length === document.hosts.length && hosts.length <= MAX_OWN_RELAY_HOSTS ? hosts : [];
+  return hosts.length === document.hosts.length && hosts.length <= MAX_OWN_RELAY_HOSTS && fitsPairingQr(hosts) ? hosts : [];
 }
 
 /** Lowercases and checks `hosts`; throws with a message for the person when one is not a plain hostname. */
@@ -47,6 +53,7 @@ export function normalizeOwnRelayHosts(hosts) {
   if (normalized.length < 1 || normalized.length > MAX_OWN_RELAY_HOSTS) throw new Error(`give 1 to ${MAX_OWN_RELAY_HOSTS} relay hostnames`);
   const bad = normalized.find((host) => !RELAY_HOST.test(host));
   if (bad !== undefined) throw new Error(`"${bad}" is not a hostname such as relay.example.com (no port, path or IP address)`);
+  if (!fitsPairingQr(normalized)) throw new Error("these relay hostnames are too long to fit in the pairing QR code; give fewer or shorter ones");
   return normalized;
 }
 
