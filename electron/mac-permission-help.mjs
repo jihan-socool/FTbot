@@ -212,3 +212,14 @@ export function createMacPermissionHelp({ BrowserWindow, screen, ipcMain, shell,
 
   return { show, close, isOpen: () => live() !== null };
 }
+
+export function installMacPermissionSettings({ ipcMain, localOnly, openSettings, status, help }) {
+  const helpWindow = help ? createMacPermissionHelp({ ...help, ipcMain, granted: (permission) => status()?.[permission] === true }) : null;
+  ipcMain.handle("perm:open-settings", localOnly("perm:open-settings", async (_event, pane) => {
+    const opened = await openSettings(pane);
+    if (opened !== false && isHelpPermission(pane)) helpWindow?.show(pane);
+    return opened;
+  }));
+  ipcMain.handle("perm:control-status", localOnly("perm:control-status", () => status()));
+  return helpWindow;
+}

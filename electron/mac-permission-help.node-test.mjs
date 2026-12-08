@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { EventEmitter } from "node:events";
 import test from "node:test";
-import { applicationBundlePath, createMacPermissionHelp, permissionHelpBounds, permissionHelpHtml, permissionHelpLabels } from "./mac-permission-help.mjs";
+import { applicationBundlePath, createMacPermissionHelp, installMacPermissionSettings, permissionHelpBounds, permissionHelpHtml, permissionHelpLabels } from "./mac-permission-help.mjs";
 import { macControlPermissions, openPrivacySettings } from "./privacy-settings.mjs";
 
 const flush = () => new Promise(resolve => setImmediate(resolve));
@@ -159,3 +159,20 @@ test("labels name the permission pane and the app", () => {
 function pick(object, keys) {
   return Object.fromEntries(keys.map(key => [key, object[key]]));
 }
+
+test("opens the help window after its settings pane opens, and serves the status only to local senders", async () => {
+  const handles = new Map();
+  const opened = [];
+  const localOnly = (channel, fn) => (...args) => fn(...args);
+  const help = installMacPermissionSettings({
+    ipcMain: { handle: (channel, fn) => handles.set(channel, fn), on: () => {} },
+    localOnly,
+    openSettings: async pane => { opened.push(pane); return pane !== "denied"; },
+    status: () => ({ accessibility: true, screen: false }),
+    help: null,
+  });
+  assert.equal(help, null);
+  assert.deepEqual(await handles.get("perm:control-status")({}), { accessibility: true, screen: false });
+  assert.equal(await handles.get("perm:open-settings")({}, "screen"), true);
+  assert.deepEqual(opened, ["screen"]);
+});
