@@ -115,6 +115,7 @@ export function openCrmStore(dataDir: string, now: () => number = Date.now) {
   const db = new DatabaseSync(file);
   db.exec("PRAGMA journal_mode = WAL");
   db.exec("PRAGMA foreign_keys = ON");
+  db.function("crm_fold", { deterministic: true }, (value) => String(value ?? "").toLowerCase());
   db.exec(SCHEMA);
 
   const transaction = <T>(work: () => T): T => {
@@ -184,8 +185,8 @@ export function openCrmStore(dataDir: string, now: () => number = Date.now) {
       const text = query.query?.trim();
       if (text) {
         const number = /^#?(\d{1,9})$/.exec(text);
-        where.push(`(${["name", "email", "phone", "country", "channel", "notes"].map((column) => `lower(c.${column}) LIKE ? ESCAPE '\\'`).join(" OR ")}
-          OR EXISTS (SELECT 1 FROM crm_tags t WHERE t.customer_id = c.id AND lower(t.tag) LIKE ? ESCAPE '\\')${number ? " OR c.number = ?" : ""})`);
+        where.push(`(${["name", "email", "phone", "country", "channel", "notes"].map((column) => `crm_fold(c.${column}) LIKE ? ESCAPE '\\'`).join(" OR ")}
+          OR EXISTS (SELECT 1 FROM crm_tags t WHERE t.customer_id = c.id AND crm_fold(t.tag) LIKE ? ESCAPE '\\')${number ? " OR c.number = ?" : ""})`);
         values.push(...Array(7).fill(likeText(text)));
         if (number) values.push(Number(number[1]));
       }

@@ -109,4 +109,11 @@ describe("CRM store", () => {
     expect(again.list().customers.map((c) => c.name).sort()).toEqual(["A", "B"]);
     again.close();
   });
+
+  it("finds a name with capital accented letters by the name itself", () => {
+    const crm = openCrmStore(freshDir());
+    crm.create({ name: "Élodie Ünal", status: "lead", email: "", phone: "", country: "", channel: "", notes: "" }, ["Édition"], { kind: "person", name: "" });
+    for (const query of ["Élodie", "élodie", "ÜNAL", "édition"]) expect(crm.list({ query }).customers.map((c) => c.name), query).toEqual(["Élodie Ünal"]);
+    crm.close();
+  });
 });
