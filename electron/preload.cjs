@@ -288,6 +288,7 @@ const bridge = {
     stop: () => ipcRenderer.invoke("companion:stop"),
     keepAwake: (enabled) => ipcRenderer.invoke("companion:keep-awake", enabled),
     refreshTailscale: () => ipcRenderer.invoke("companion:refresh-tailscale"),
+    testRelay: () => ipcRenderer.invoke("companion:relay-test"),
     setTailscale: (on) => ipcRenderer.invoke("companion:tailscale", on === true),
     setTailscaleComputers: (on) => ipcRenderer.invoke("companion:tailscale-computers", on === true),
     setRoute: (route, on) => ipcRenderer.invoke("companion:route", String(route), on === true),
