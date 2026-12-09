@@ -25,6 +25,7 @@ import type { Tab } from "../tabs.ts";
 import { ACCEPT_OF, chooseOption, cursorAt, editableAt, selectAt, type SelectPopup } from "./popups.ts";
 import { DrawnView, type FrameMetadata } from "./drawn-view.ts";
 import { ViewerHold } from "./hold.ts"; import { covered } from "./cover.ts";
+import { controlChangedNotes, notesInput, type NotesOutput } from "./notes.ts";
 import { fitsScreen, MIN_WINDOW_WIDTH, requestedSize, VIEWPORT_PRESETS, viewportFor, ZOOM_LIMITS, zoomedLayout, type ViewportSetting } from "./viewport.ts";
 
 /** Chromium keeps three frames unacknowledged, so acking 100 ms after arrival caps a viewer near 30 fps. */
@@ -65,6 +66,7 @@ export type ViewerOutput =
   | { type: "cursor"; shape: string }
   | { type: "authPrompt"; tabId: string; id: string; origin: string; realm: string }
   | { type: "authPromptClosed"; id: string }
+  | NotesOutput | { type: "notice"; message: string }
   | { type: "starting" }
   /** The browser closed unused and the view stays; "awake" when it starts again. */
   | { type: "asleep" | "awake" }
@@ -561,7 +563,7 @@ export class ViewerHub {
   broadcast(output: ViewerOutput, { holderOnly = false }: { holderOnly?: boolean } = {}): void {
     for (const viewer of this.viewers) {
       if (holderOnly && !this.#hold.drives(viewer)) continue;
-      if (!holderOnly && this.#hold.hides(viewer) && (output.type === "tabs" || output.type === "url" || output.type === "nav" || output.type === "pointer")) continue;
+      if (!holderOnly && this.#hold.hides(viewer) && (output.type === "tabs" || output.type === "url" || output.type === "nav" || output.type === "pointer" || output.type === "notes")) continue;
       viewer.push(output);
     }
   }
@@ -594,6 +596,7 @@ export class ViewerHub {
     }
     void this.offerFileChooser();
     this.offerAuthPrompt();
+    controlChangedNotes(this.host.tabs(), [...this.viewers].filter((viewer) => !this.#hold.hides(viewer)), this.#hold.driver !== null);
   }
 
   /** The newest HTTP sign-in a tab waits on goes to the person holding the browser, named by tab and challenge, so their answer reaches that one only. */
@@ -823,6 +826,7 @@ export class ViewerHub {
       return;
     }
     this.#hold.used();
+    if (await notesInput(tab, message, (text) => viewer.push({ type: "notice", message: text }))) return;
     switch (message.type) {
       case "dialog":
         if (typeof message.accept === "boolean") await tab.page.answerDialog({ accept: message.accept, ...(typeof message.promptText === "string" ? { promptText: message.promptText.slice(0, 4_000) } : {}) });

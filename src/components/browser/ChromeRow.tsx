@@ -1,11 +1,12 @@
 // The tab strip and address bar above a bot's browser. The address bar follows pingdotgg/t3code@00cdceb1
 // apps/web/src/components/preview/PreviewChromeRow.tsx, MIT License, Copyright (c) 2026 T3 Tools Inc. (full text in
 // third_party/t3-code/LICENSE); modified: FTbot's tabs, control pill and profile button.
-import { AppWindow, ArrowLeft, ArrowRight, Globe, Hand, Loader2, Maximize, Minimize, Plus, RotateCw, Shrink, UserRound, X } from "lucide-react";
-import { forwardRef, useState, type ReactNode } from "react";
+import { AppWindow, ArrowLeft, ArrowRight, ChevronDown, Globe, History, Hand, LayoutGrid, Loader2, Maximize, Minimize, MousePointerClick, Plus, RotateCw, Shrink, UserRound, X } from "lucide-react";
+import { forwardRef, useRef, useState, type ReactNode } from "react";
 
 import type { PreviewStreamControl } from "@/lib/browser-stream-client";
 import type { BrowserTakeStatus } from "@/lib/browser-control";
+import type { WindowDragProps } from "@/components/DesktopCapabilities";
 import { t } from "@/lib/i18n";
 
 export interface BrowserTab {
@@ -23,6 +24,13 @@ export interface BrowserNav {
 }
 
 const button = "rounded-md p-1.5 text-ink-secondary hover:bg-inset hover:text-ink disabled:cursor-not-allowed disabled:opacity-40";
+
+interface ClosedTab {
+  url: string;
+  title: string;
+}
+
+const CLOSED_TABS_KEPT = 10;
 
 export type PillState = "connecting" | "watching" | "bot" | "yours" | "held" | "elsewhere" | "taking" | "waiting";
 
@@ -66,8 +74,13 @@ export const ChromeRow = forwardRef<HTMLInputElement, {
   maximized: boolean;
   /** The full-size viewer's own pill, under the page, says who drives it; this row then shows no second one. */
   pillBelow?: boolean;
+  /** Full view: the tab strip is the window's title bar (`titleBar` sizes it around the window's own buttons) and
+   * Back to chat leaves it. */
+  fullView?: { titleBar: string; dragProps: WindowDragProps; onBack: () => void };
+  previews?: { shown: boolean; onToggle: () => void };
+  notes?: { picking: boolean; onToggle: () => void };
   menu: ReactNode;
-  onCommand: (command: { type: "navigate"; url: string } | { type: "history"; delta: -1 | 1 } | { type: "reload" } | { type: "tabSelect"; tabId: string } | { type: "tabClose"; tabId: string } | { type: "tabNew" }) => void;
+  onCommand: (command: { type: "navigate"; url: string } | { type: "history"; delta: -1 | 1 } | { type: "reload" } | { type: "tabSelect"; tabId: string } | { type: "tabClose"; tabId: string } | { type: "tabNew"; url?: string }) => void;
   onAddress: (text: string) => void;
   onTake: () => void;
   onHandBack: () => void;
@@ -78,24 +91,66 @@ export const ChromeRow = forwardRef<HTMLInputElement, {
   const { botName, tabs, nav, connected, control, takeStatus, commandsReady } = props;
   const [draft, setDraft] = useState("");
   const [editing, setEditing] = useState(false);
+  const [closed, setClosed] = useState<readonly ClosedTab[]>([]);
+  const tabMenu = useRef<HTMLDetailsElement>(null);
+  const closeTab = (tab: BrowserTab) => {
+    if (tab.url && tab.url !== "about:blank") setClosed((list) => [{ url: tab.url, title: tab.title }, ...list.filter((entry) => entry.url !== tab.url)].slice(0, CLOSED_TABS_KEPT));
+    props.onCommand({ type: "tabClose", tabId: tab.tabId });
+  };
+  const reopen = (entry: ClosedTab) => {
+    tabMenu.current?.removeAttribute("open");
+    setClosed((list) => list.filter((other) => other !== entry));
+    props.onCommand({ type: "tabNew", url: entry.url });
+  };
+  const choose = (tabId: string) => {
+    tabMenu.current?.removeAttribute("open");
+    props.onCommand({ type: "tabSelect", tabId });
+  };
   const pill = controlPill(connected, control, takeStatus);
   const yours = pill === "yours";
   // Whenever the person holds the browser, from this view or another, the pill hands it back.
   const handsBack = yours || pill === "held";
   const shown = nav.url === "about:blank" ? "" : nav.url;
+  const full = props.fullView;
+  const viewButtons = <>
+    {props.notes ? <button type="button" className={`${button} ${props.notes.picking ? "bg-inset text-ink" : ""}`} aria-pressed={props.notes.picking} title={t(props.notes.picking ? "browser.notes.stop" : "browser.notes.pick")} aria-label={t(props.notes.picking ? "browser.notes.stop" : "browser.notes.pick")} onClick={props.notes.onToggle}><MousePointerClick size={15} /></button> : null}
+    {props.previews && !full ? <button type="button" className={`${button} ${props.previews.shown ? "bg-inset text-ink" : ""}`} aria-pressed={props.previews.shown} title={t(props.previews.shown ? "browser.previews.hide" : "browser.previews.show")} aria-label={t(props.previews.shown ? "browser.previews.hide" : "browser.previews.show")} onClick={props.previews.onToggle}><LayoutGrid size={15} /></button> : null}
+    <button type="button" className={button} title={t(props.fullscreen ? "browser.panel.exitFullscreen" : "browser.panel.fullscreenHint")} aria-label={t(props.fullscreen ? "browser.panel.exitFullscreen" : "browser.panel.fullscreen")} onClick={props.onFullscreen}>{props.fullscreen ? <Minimize size={15} /> : <Maximize size={15} />}</button>
+    <button type="button" className={`${button} rounded-xl bg-inset p-1.5`} title={t("browser.panel.profileTitle", { name: props.profileName })} aria-label={t("browser.panel.profiles")} onClick={props.onProfiles}><UserRound size={15} /></button>
+  </>;
   return (
-    <div className="shrink-0 border-b border-hairline/40">
-      <div className="flex min-h-10 items-center gap-1 px-2 pt-1">
+    <div className={full ? "relative shrink-0" : "relative shrink-0 border-b border-hairline/40"}>
+      <div {...full?.dragProps} data-browser-title-bar={full ? "" : undefined} className={full ? `flex shrink-0 items-center gap-1 ${full.titleBar}` : "flex min-h-10 items-center gap-1 px-2 pt-1"}>
         <div className="flex min-w-0 flex-1 items-center gap-1 overflow-x-auto" role="tablist" aria-label={t("browser.panel.tabs")}>
           {tabs.length ? tabs.map((tab) => (
             <div key={tab.tabId} className={`flex max-w-52 shrink-0 items-center gap-1 rounded-xl px-1 text-[12px] ${tab.active ? "bg-inset text-ink" : "text-ink-secondary"}`}>
               <Globe size={13} className="ml-1.5 shrink-0 opacity-60" aria-hidden="true" />
-              <button role="tab" aria-selected={tab.active} className="truncate px-1 py-1.5 text-left disabled:cursor-default" disabled={!commandsReady} onClick={() => props.onCommand({ type: "tabSelect", tabId: tab.tabId })} title={tab.title || tab.url}>{tab.title || t("browser.panel.newTab")}</button>
-              <button className={button} aria-label={t("browser.panel.closeTab", { title: tab.title || t("browser.panel.tab") })} disabled={!commandsReady} onClick={() => props.onCommand({ type: "tabClose", tabId: tab.tabId })}><X size={13} /></button>
+              <button role="tab" aria-selected={tab.active} className={`truncate px-1 text-left ${full ? "py-1" : "py-1.5"} disabled:cursor-default`} disabled={!commandsReady} onClick={() => props.onCommand({ type: "tabSelect", tabId: tab.tabId })} title={tab.title || tab.url}>{tab.title || t("browser.panel.newTab")}</button>
+              <button className={button} aria-label={t("browser.panel.closeTab", { title: tab.title || t("browser.panel.tab") })} disabled={!commandsReady} onClick={() => closeTab(tab)}><X size={13} /></button>
             </div>
           )) : <div className="flex items-center gap-2 rounded-xl bg-inset px-3 py-1.5 text-[12px] text-ink-secondary"><Globe size={13} aria-hidden="true" />{t("browser.panel.newTab")}</div>}
           <button className={`${button} shrink-0`} disabled={!commandsReady} aria-label={t("browser.panel.newTab")} title={t("browser.panel.newTab")} onClick={() => props.onCommand({ type: "tabNew" })}><Plus size={16} /></button>
         </div>
+        {tabs.length > 1 || closed.length ? (
+          <details ref={tabMenu} data-browser-tab-menu="" className="shrink-0">
+            <summary className={`${button} list-none cursor-pointer [&::-webkit-details-marker]:hidden`} aria-label={t("browser.tabs.all")} title={t("browser.tabs.all")}><ChevronDown size={15} /></summary>
+            <div role="menu" className="absolute right-2 top-full z-40 mt-1 flex max-h-80 w-64 max-w-[calc(100%-1rem)] flex-col overflow-y-auto rounded-xl border border-hairline/50 bg-card p-1 text-[12px] text-ink shadow-xl">
+              {tabs.map((tab) => (
+                <button key={tab.tabId} type="button" role="menuitemradio" aria-checked={tab.active} disabled={!commandsReady} onClick={() => choose(tab.tabId)} className={`flex w-full items-center gap-2 rounded-md px-3 py-1.5 text-left hover:bg-inset disabled:opacity-40 ${tab.active ? "bg-inset" : ""}`} title={tab.url}>
+                  <Globe size={13} className="shrink-0 opacity-60" aria-hidden="true" /><span className="truncate">{tab.title || t("browser.panel.newTab")}</span>
+                </button>
+              ))}
+              {closed.length ? <>
+                <div className="mt-1 border-t border-hairline/40 px-3 pb-1 pt-2 text-[11px] text-ink-tertiary">{t("browser.tabs.recentlyClosed")}</div>
+                {closed.map((entry) => (
+                  <button key={entry.url} type="button" role="menuitem" disabled={!commandsReady} onClick={() => reopen(entry)} className="flex w-full items-center gap-2 rounded-md px-3 py-1.5 text-left hover:bg-inset disabled:opacity-40" title={entry.url}>
+                    <History size={13} className="shrink-0 opacity-60" aria-hidden="true" /><span className="truncate">{entry.title || entry.url}</span>
+                  </button>
+                ))}
+              </> : null}
+            </div>
+          </details>
+        ) : null}
         {!props.pillBelow && <button
           type="button"
           aria-pressed={handsBack}
@@ -111,12 +166,17 @@ export const ChromeRow = forwardRef<HTMLInputElement, {
           <span className="truncate">{PILL_TEXT[pill](botName)}</span>
           {pill === "bot" || pill === "watching" ? <span className="shrink-0 text-ink">· {t("browser.control.take")}</span> : handsBack ? <span className="shrink-0">· {t("browser.control.handBack")}</span> : null}
         </button>}
-        <button className={button} title={t(props.maximized ? "browser.panel.restore" : "browser.panel.maximizeHint")} aria-label={t(props.maximized ? "browser.panel.restore" : "browser.panel.maximize")} onClick={props.onMaximize}>{props.maximized ? <Shrink size={15} /> : <AppWindow size={15} />}</button>
-        <button className={button} title={t(props.fullscreen ? "browser.panel.exitFullscreen" : "browser.panel.fullscreenHint")} aria-label={t(props.fullscreen ? "browser.panel.exitFullscreen" : "browser.panel.fullscreen")} onClick={props.onFullscreen}>{props.fullscreen ? <Minimize size={15} /> : <Maximize size={15} />}</button>
-        <button className={`${button} rounded-xl bg-inset p-1.5`} title={t("browser.panel.profileTitle", { name: props.profileName })} aria-label={t("browser.panel.profiles")} onClick={props.onProfiles}><UserRound size={15} /></button>
+        {full ? (
+          <button type="button" data-browser-back-to-chat="" className="ml-2 flex shrink-0 items-center gap-1.5 rounded-lg bg-inset px-2.5 py-1 text-[12px] font-medium text-ink hover:bg-ink/[0.09]" onClick={full.onBack}>
+            <ArrowLeft size={14} aria-hidden="true" />{t("browser.panel.backToChat")}
+          </button>
+        ) : <>
+          <button className={button} title={t(props.maximized ? "browser.panel.restore" : "browser.panel.maximizeHint")} aria-label={t(props.maximized ? "browser.panel.restore" : "browser.panel.maximize")} onClick={props.onMaximize}>{props.maximized ? <Shrink size={15} /> : <AppWindow size={15} />}</button>
+          {viewButtons}
+        </>}
       </div>
       <form
-        className="relative flex h-10 items-center gap-1 px-2"
+        className={full ? "relative mx-1 flex h-10 items-center gap-1 rounded-t-xl border border-b-0 border-hairline/40 bg-card px-2" : "relative flex h-10 items-center gap-1 px-2"}
         onSubmit={(event) => {
           event.preventDefault();
           props.onAddress(draft);
@@ -153,6 +213,7 @@ export const ChromeRow = forwardRef<HTMLInputElement, {
           className="mx-1 min-w-0 flex-1 rounded-lg bg-transparent px-2 py-1.5 text-center text-[12px] outline-none placeholder:text-ink-secondary focus:bg-inset focus:text-left"
         />
         {props.menu}
+        {full && viewButtons}
         <div aria-hidden="true" data-loading={nav.loading} className={`pointer-events-none absolute bottom-0 left-0 h-0.5 bg-accent transition-[width,opacity] duration-500 ${nav.loading ? "w-2/3 opacity-100" : "w-full opacity-0"}`} />
       </form>
     </div>
