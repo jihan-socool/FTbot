@@ -105,8 +105,10 @@ describe("the sandbox a published site runs in", () => {
     const preferences = main.slice(main.indexOf('preload: path.join(__dirname, "preload.cjs")') - 200, main.indexOf('preload: path.join(__dirname, "preload.cjs")') + 600);
     expect(preferences).toContain("contextIsolation: true");
     for (const opening of ["nodeIntegrationInSubFrames", "webviewTag", "nodeIntegration: true", "contextIsolation: false", "webSecurity: false", "allowRunningInsecureContent"]) expect(main, opening).not.toContain(opening);
-    expect(main).toMatch(/will-frame-navigate[\s\S]{0,700}target === rendererOrigin\(\) \|\| allowedOrigins\(environmentsState, rendererOrigin\(\)\)\.has\(target\)[\s\S]{0,80}preventDefault/);
-    expect(main).toMatch(/setWindowOpenHandler\(\(\{ url \}\) => \{[\s\S]{0,300}return \{ action: "deny" \};/);
+    const guard = source("electron/app-contents-guard.mjs");
+    expect(guard).toMatch(/will-frame-navigate[\s\S]{0,500}if \(appServer\(target\)\) \{\s*details\.preventDefault\(\)/);
+    expect(main).toMatch(/appServer: \(origin\) => origin === rendererOrigin\(\) \|\| allowedOrigins\(environmentsState, rendererOrigin\(\)\)\.has\(origin\)/);
+    expect(guard).toMatch(/setWindowOpenHandler\(\(\{ url \}\) => \{[\s\S]{0,300}return \{ action: "deny" \};/);
   });
 
   it("is the rule the app's pinned web pages already use", () => {

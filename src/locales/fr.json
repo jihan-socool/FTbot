@@ -843,6 +843,7 @@
   "chat.openProfileAria": "Ouvrir le profil de {name}",
   "chat.showConversations": "Voir les conversations avec {name}",
   "chat.find": "Rechercher dans la conversation",
+  "chat.openInWindow": "Ouvrir dans une nouvelle fenêtre",
   "chat.findShortcut": "Rechercher dans la conversation (⌘F)",
   "chat.stop": "Arrêter",
   "chat.stopTurn": "Arrêter ce tour",

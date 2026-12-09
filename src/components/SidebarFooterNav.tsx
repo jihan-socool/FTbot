@@ -1,4 +1,4 @@
-import { AppWindow, FolderOpen, FolderTree, Globe, Puzzle, Rocket, UsersRound, Zap } from "lucide-react";
+import { AppWindow, Contact, FolderOpen, FolderTree, Globe, Puzzle, Rocket, UsersRound, Zap } from "lucide-react";
 import { useMemo, type ReactNode } from "react";
 
 import { useAppTriggers } from "@/lib/app-triggers";
@@ -175,6 +175,14 @@ export function SidebarFooterNav({
         />
       )}
       {filesRow}
+      <NavRow
+        id="crm"
+        label={t("sidebar.nav.crm")}
+        iconsOnly={iconsOnly || toolbar}
+        active={state.activeView === "crm"}
+        icon={(active) => <Contact size={iconSize} className={tone(active)} />}
+        onClick={() => dispatch({ type: "showCrm" })}
+      />
       <NavRow
         id="published-apps"
         label={t("sidebar.nav.publishedApps")}

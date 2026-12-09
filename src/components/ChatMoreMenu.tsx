@@ -1,9 +1,10 @@
 import { useMemo, useState, type JSX } from "react";
-import { Bug, Copy, Cpu, Download, Gauge, LayoutTemplate, ListChecks, MessagesSquare, Monitor, MoreHorizontal, RotateCcw, Search, Share, SquarePen, UserPlus, UserRound, Users } from "lucide-react";
+import { AppWindow, Bug, Copy, Cpu, Download, Gauge, LayoutTemplate, ListChecks, MessagesSquare, Monitor, MoreHorizontal, RotateCcw, Search, Share, SquarePen, UserPlus, UserRound, Users } from "lucide-react";
 import { currentTaskBot, openBotThread, visibleMessages, type Bot } from "@/state/store";
 import { useAdvancedMode } from "@/lib/interface-mode";
 import { useShowThreads } from "@/lib/thread-preferences";
 import { requestChatFind, useChatFindOpen } from "@/lib/chat-find";
+import { chatWindowOffered, openChatWindow } from "@/lib/chat-window";
 import { usageSummary } from "@/lib/chat-usage-summary";
 import {
   copyTranscriptToClipboard,
@@ -97,6 +98,12 @@ export function useChatMoreItems(profile: Bot, phoneHeader = false): { items: Si
       trailing: <ShortcutHint id="find-conversation" />,
       onSelect: () => requestChatFind(bot.threadId),
     },
+    ...(chatWindowOffered() ? [{
+      key: "open-window",
+      label: t("chat.openInWindow"),
+      icon: <AppWindow size={16} />,
+      onSelect: () => openChatWindow(profile.id),
+    } satisfies SidebarMenuItem] : []),
     ...phoneScreen,
     ...(showThreads || side === "team" ? [] : [{
       key: "new-thread",

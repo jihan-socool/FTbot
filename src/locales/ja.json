@@ -2274,6 +2274,7 @@
   "chat.openProfileAria": "{name} のプロフィールを開く",
   "chat.showConversations": "{name} との会話を表示",
   "chat.find": "会話内を検索",
+  "chat.openInWindow": "新しいウィンドウで開く",
   "chat.findShortcut": "会話内を検索（⌘F）",
   "chat.stop": "停止",
   "chat.stopTurn": "このターンを停止",
