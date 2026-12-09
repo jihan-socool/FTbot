@@ -56,6 +56,14 @@ jobs:
         run: |
           tccutil reset Accessibility com.ftbot.app
           tccutil reset ScreenCapture com.ftbot.app
+      - name: Report which FTbot features the installed app has
+        run: |
+          app=/Applications/FTbot.app/Contents/Resources
+          stat -f "installed %Sm" /Applications/FTbot.app/Contents/Info.plist
+          for marker in crm_find notesPick companion:relay-test permission-help; do
+            printf '%s: ' "$marker"; grep -rlF "$marker" "$app/server" "$app/app.asar" 2>/dev/null | wc -l | tr -d ' '
+          done
+          printf 'GET /api/crm/customers: '; curl -s -o /dev/null -w '%{http_code}\n' --max-time 5 http://127.0.0.1:8799/api/crm/customers || true
       - name: Report what macOS privacy permissions see of the installed FTbot
         run: |
           codesign -dr - /Applications/FTbot.app 2>&1 || true
