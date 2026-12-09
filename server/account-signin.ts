@@ -67,8 +67,9 @@ export function createEmailSignIn(options: {
     client = createControlPlaneClient({ baseURL: url, fetchImpl: options.fetchImpl });
     return client;
   };
+  const codesSent = Boolean(options.client) || Boolean(resolveCompanionControlPlaneURL({ isPackaged: true, environment: env }));
   return {
-    enabled: () => signInEnabled(allow()),
+    enabled: () => codesSent && signInEnabled(allow()),
     async start(rawEmail) {
       const email = normalizeAccountEmail(rawEmail);
       if (!email) return { ok: false, status: 400, ...userError("serverError.email.invalid") };

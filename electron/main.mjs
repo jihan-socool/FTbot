@@ -635,6 +635,9 @@ function reconcileCompanionAdvertisement(
 }
 
 async function startManagedCompanionConnection({ waitForVerification = true } = {}) {
+  if (!resolveCompanionControlPlaneURL({ isPackaged: app.isPackaged, environment: process.env })) {
+    return publicManagedCompanionState();
+  }
   if (companionAccountCleanupPending(secureCredentials)) {
     return publicManagedCompanionState();
   }
