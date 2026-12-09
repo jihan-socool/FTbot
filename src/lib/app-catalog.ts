@@ -71,7 +71,6 @@ const CONNECTOR_COPY: Record<string, string> = {
   gmail: "gmail",
   discord: "discord",
   "google drive": "googleDrive",
-  posthog: "posthog",
   "x (twitter)": "xTwitter",
   reddit: "reddit",
   zapier: "zapier",

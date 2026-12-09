@@ -16,14 +16,26 @@ const { MacLocalControl } = await import("./MacLocalControl");
 afterAll(() => vi.unstubAllGlobals());
 
 describe("Mac local computer status", () => {
-  it("shows the recorded Accessibility failure and its matching recovery actions", () => {
+  it("shows the recorded Accessibility failure as its own row, apart from Screen Recording", () => {
     const markup = renderToStaticMarkup(createElement(MacLocalControl));
     expect(markup).toContain("Accessibility is required for MausBot");
-    expect(markup).toContain("Open Accessibility Settings");
-    expect(markup).toContain("Relaunch MausBot");
-    expect(markup).not.toContain("Open Screen Recording Settings");
+    expect(markup).toMatch(/data-permission="accessibility" data-state="missing"/);
+    expect(markup).toMatch(/data-permission="screen" data-state="allowed"/);
+    expect(markup).toContain('aria-label="Allow Accessibility"');
+    expect(markup).not.toContain('aria-label="Allow Screen Recording"');
+    expect(markup).not.toContain("Relaunch MausBot");
     expect(markup).toContain("Driver detail");
     expect(markup).toContain(">Not now</button>");
+  });
+
+  it("tells a missing permission from one that needs a restart", async () => {
+    const { macPermissionRowState } = await import("./MacLocalControl");
+    expect(macPermissionRowState("accessibility", undefined, ["accessibility"])).toBe("missing");
+    expect(macPermissionRowState("accessibility", { accessibility: false, screen: true }, [])).toBe("missing");
+    expect(macPermissionRowState("accessibility", { accessibility: true, screen: false }, ["accessibility"])).toBe("restart");
+    expect(macPermissionRowState("screen", { accessibility: true, screen: true }, ["screen"])).toBe("restart");
+    expect(macPermissionRowState("screen", { accessibility: true, screen: true }, [])).toBe("allowed");
+    expect(macPermissionRowState("screen", null, [])).toBe("allowed");
   });
 
   it("does not turn a missing reason into a claimed permission diagnosis", () => {

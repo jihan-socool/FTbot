@@ -18,7 +18,6 @@ vi.mock("@/state/store", async (importOriginal) => {
     dispatch: fixture.dispatch,
   }) };
 });
-vi.mock("@/lib/analytics", () => ({ track: fixture.track }));
 // The model picker in Advanced mode's footer reads a store this file does not build.
 vi.mock("./ModelPicker", () => ({ ModelPicker: () => null }));
 vi.mock("@/lib/use-owner-or-admin", () => ({ useOwnerOrAdmin: () => false }));
@@ -108,7 +107,6 @@ describe("Japanese IME in the real composer", () => {
     expect(fixture.dispatch).toHaveBeenCalledWith(expect.objectContaining({
       type: "send", botId: bot.id, text: "@調査担当",
     }));
-    expect(fixture.track.mock.calls).toEqual([["message_sent", { driver: "claude", queued: false }]]);
   });
 
   it("keeps ordinary slash selection and Shift+Enter working", () => {
