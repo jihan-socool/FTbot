@@ -21,6 +21,10 @@ on:
         description: Only check that the FTbot installed on the build Mac answers, without building
         type: boolean
         default: false
+      reset_permissions:
+        description: With check, forget FTbot's Accessibility and Screen Recording entries, so the person can grant them again
+        type: boolean
+        default: false
   push:
     tags: ["v*"]
 
@@ -47,6 +51,11 @@ jobs:
           [ -n "$MAC_CERT_PASSWORD" ] && echo "MAC_CERT_PASSWORD: set" || echo "MAC_CERT_PASSWORD: not set"
           security find-identity -v -p codesigning | grep -E "Developer ID|Apple Development|Apple Distribution|valid identities" || true
           codesign -dv /Applications/FTbot.app 2>&1 | grep -E "^(Authority|TeamIdentifier)=" || true
+      - name: Forget FTbot's macOS privacy entries
+        if: inputs.reset_permissions
+        run: |
+          tccutil reset Accessibility com.ftbot.app
+          tccutil reset ScreenCapture com.ftbot.app
       - name: Report what macOS privacy permissions see of the installed FTbot
         run: |
           codesign -dr - /Applications/FTbot.app 2>&1 || true
