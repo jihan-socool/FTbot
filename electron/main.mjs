@@ -635,10 +635,7 @@ function reconcileCompanionAdvertisement(
 }
 
 async function startManagedCompanionConnection({ waitForVerification = true } = {}) {
-  if (!resolveCompanionControlPlaneURL({ isPackaged: app.isPackaged, environment: process.env })) {
-    return publicManagedCompanionState();
-  }
-  if (companionAccountCleanupPending(secureCredentials)) {
+  if (!resolveCompanionControlPlaneURL({ isPackaged: app.isPackaged, environment: process.env }) || companionAccountCleanupPending(secureCredentials)) {
     return publicManagedCompanionState();
   }
   const access = companionRouteOn("https") ? managedCompanionTunnelAccess(secureCredentials) : null;
