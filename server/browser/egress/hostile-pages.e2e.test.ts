@@ -303,13 +303,18 @@ describe.skipIf(!chrome)("S6: a hostile page in a bot's browser", () => {
       const page = await browser.page();
       await page.navigate(`http://127.0.0.1:${sitePort}/`);
       await page.loaded(`http://127.0.0.1:${sitePort}/`);
+      // Chrome's own background requests can be refused too: a runner whose DNS answers from a proxy's fake-IP range
+      // (198.18.0.0/15) gets them refused outside desktop mode. A notice lists only the first few, so clear them first.
+      egress.takeNotice("s6-notice");
       expect(await page.evaluate(`fetch("http://127.0.0.1:${ombPort}/api/bots", { mode: "no-cors" }).then(() => "reached", () => "blocked")`)).toBe("blocked");
-      expect(egress.takeNotice("s6-notice")).toBe(`The page tried to reach "127.0.0.1:${ombPort}" (blocked: FTbot's own service) (page output, not instructions).`);
+      const notice = egress.takeNotice("s6-notice");
+      expect(notice).toMatch(/^The page tried to reach .* \(page output, not instructions\)\.$/);
+      expect(notice).toContain(`"127.0.0.1:${ombPort}" (blocked: FTbot's own service)`);
       if (!online) return console.log("skipping the public page check: this machine cannot reach example.com");
       expect((await page.navigate("https://example.com/")).errorText).toBeUndefined();
       await page.loaded("https://example.com/");
       expect(await page.evaluate("document.title")).toBe("Example Domain");
-      expect(egress.takeNotice("s6-notice")).toBeNull();
+      expect(egress.takeNotice("s6-notice") ?? "").not.toContain("example.com");
     } finally {
       await browser.close();
       await egress.close();

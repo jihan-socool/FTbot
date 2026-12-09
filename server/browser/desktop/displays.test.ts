@@ -60,9 +60,11 @@ function supervisor(overrides: { taken?: (n: number) => boolean; failOn?: Set<nu
     taken: overrides.taken ?? (() => false),
     orphans: () => overrides.orphans ?? [],
     kill: (pid, signal) => { killed.push([pid, signal]); },
-    ready: (_socket, _timeoutMs, exited) => new Promise((resolve, reject) => {
+    ready: (socket, _timeoutMs, exited) => new Promise((resolve, reject) => {
+      const fail = () => reject(new Error("The display server exited while starting."));
+      if (spawned.findLast((child) => child.args.includes(socket))?.exited) return fail();
+      void exited.then(fail);
       setTimeout(resolve, 5);
-      void exited.then(() => reject(new Error("The display server exited while starting.")));
     }),
   });
   return { displays, spawned, killed };
