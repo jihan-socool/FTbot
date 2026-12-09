@@ -47,6 +47,15 @@ jobs:
           [ -n "$MAC_CERT_PASSWORD" ] && echo "MAC_CERT_PASSWORD: set" || echo "MAC_CERT_PASSWORD: not set"
           security find-identity -v -p codesigning | grep -E "Developer ID|Apple Development|Apple Distribution|valid identities" || true
           codesign -dv /Applications/FTbot.app 2>&1 | grep -E "^(Authority|TeamIdentifier)=" || true
+      - name: Report what macOS privacy permissions see of the installed FTbot
+        run: |
+          codesign -dr - /Applications/FTbot.app 2>&1 || true
+          codesign -dv /Applications/FTbot.app/Contents/Resources/cua-driver 2>&1 | grep -E "^(Identifier|Authority|TeamIdentifier)=" || true
+          for db in "$HOME/Library/Application Support/com.apple.TCC/TCC.db" "/Library/Application Support/com.apple.TCC/TCC.db"; do
+            echo "== $db"
+            sqlite3 "$db" "select service, client, client_type, auth_value, auth_reason, length(csreq), datetime(last_modified,'unixepoch') from access where client like '%ftbot%' or client like '%trycua%' or client like '%FTbot%';" 2>&1 || true
+          done
+          log show --last 6h --style compact --predicate 'subsystem == "com.apple.TCC" AND (eventMessage CONTAINS[c] "ftbot" OR eventMessage CONTAINS[c] "trycua")' 2>/dev/null | grep -iE "AUTHREQ_RESULT|csreq|requirement|denied|kTCCService(Accessibility|ScreenCapture)" | tail -60 || true
       - run: |
           defaults read /Applications/FTbot.app/Contents/Info.plist CFBundleShortVersionString
           ps -axo pid,etime,command | grep "[/]Applications/FTbot.app/Contents/MacOS/FTbot" || true
