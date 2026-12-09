@@ -121,7 +121,7 @@ void load();
 
 /** The small window beside System Settings that shows which app to turn on, and lets the person drag its icon into the
  * permission list. Its IPC answers only this window's own page. */
-export function createMacPermissionHelp({ BrowserWindow, screen, ipcMain, shell, getFileIcon, fallbackIcon, executablePath, platform, t, appName, granted }) {
+export function createMacPermissionHelp({ BrowserWindow, screen, ipcMain, shell, appIcon, executablePath, platform, t, appName, granted }) {
   let win = null;
   let permission = "accessibility";
   const page = `data:text/html;charset=utf-8,${encodeURIComponent(permissionHelpHtml())}`;
@@ -131,11 +131,6 @@ export function createMacPermissionHelp({ BrowserWindow, screen, ipcMain, shell,
     return current !== null && event?.sender === current.webContents;
   };
   const bundle = () => applicationBundlePath(executablePath(), platform);
-
-  async function icon(bundlePath) {
-    const image = await getFileIcon(bundlePath).catch(() => null);
-    return image && !image.isEmpty() ? image : fallbackIcon();
-  }
 
   function create() {
     const area = screen.getDisplayNearestPoint(screen.getCursorScreenPoint()).workArea;
@@ -171,7 +166,8 @@ export function createMacPermissionHelp({ BrowserWindow, screen, ipcMain, shell,
     if (!fromHelp(event)) return null;
     const bundlePath = bundle();
     const name = bundlePath ? applicationBundleName(bundlePath) : appName;
-    const image = bundlePath ? await icon(bundlePath) : null;
+    // FTbot's own icon file. Not app.getFileIcon: on macOS that crashes the packaged app (SIGTRAP on a worker thread).
+    const image = bundlePath ? appIcon() : null;
     return {
       permission,
       granted: granted(permission) === true,
@@ -189,9 +185,7 @@ export function createMacPermissionHelp({ BrowserWindow, screen, ipcMain, shell,
   ipcMain.on("perm-help:drag", (event) => {
     const bundlePath = fromHelp(event) ? bundle() : null;
     if (!bundlePath) return;
-    void icon(bundlePath).then((image) => {
-      if (fromHelp(event)) event.sender.startDrag({ file: bundlePath, icon: image.resize({ width: 32, height: 32 }) });
-    });
+    event.sender.startDrag({ file: bundlePath, icon: appIcon().resize({ width: 32, height: 32 }) });
   });
   ipcMain.on("perm-help:close", (event) => {
     if (fromHelp(event)) close();

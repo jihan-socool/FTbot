@@ -8,7 +8,7 @@ const flush = () => new Promise(resolve => setImmediate(resolve));
 const BUNDLE = "/Applications/FTbot.app";
 const image = name => ({ name, isEmpty: () => false, toDataURL: () => `data:image/png;base64,${name}`, resize: size => ({ name, size }) });
 
-function harness({ exe = `${BUNDLE}/Contents/MacOS/FTbot`, granted = () => false, fileIcon = async () => image("file") } = {}) {
+function harness({ exe = `${BUNDLE}/Contents/MacOS/FTbot`, granted = () => false } = {}) {
   const made = [];
   const handles = new Map();
   const listeners = new Map();
@@ -41,8 +41,7 @@ function harness({ exe = `${BUNDLE}/Contents/MacOS/FTbot`, granted = () => false
     screen: { getCursorScreenPoint: () => ({ x: 0, y: 0 }), getDisplayNearestPoint: () => ({ workArea: { x: 0, y: 25, width: 1440, height: 875 } }) },
     ipcMain: { handle: (channel, fn) => handles.set(channel, fn), on: (channel, fn) => listeners.set(channel, fn) },
     shell: { showItemInFolder: path => revealed.push(path) },
-    getFileIcon: fileIcon,
-    fallbackIcon: () => image("fallback"),
+    appIcon: () => image("app"),
     executablePath: () => exe,
     platform: "darwin",
     t: (key, params) => `${key}${params ? JSON.stringify(params) : ""}`,
@@ -110,15 +109,14 @@ test("answers only its own page: the app name, icon, grant, drag and Finder", as
   const view = await handles.get("perm-help:view")(own);
   assert.equal(view.permission, "accessibility");
   assert.equal(view.granted, true);
-  assert.deepEqual(view.app, { name: "FTbot", icon: "data:image/png;base64,file" });
+  assert.deepEqual(view.app, { name: "FTbot", icon: "data:image/png;base64,app" });
   assert.equal(view.labels.stepRestart, null);
   assert.equal(await handles.get("perm-help:view")(other), null);
   assert.equal(await handles.get("perm-help:granted")(other), false);
 
   listeners.get("perm-help:drag")(own);
   listeners.get("perm-help:drag")(other);
-  await flush();
-  assert.deepEqual(made[0].webContents.drags, [{ file: BUNDLE, icon: { name: "file", size: { width: 32, height: 32 } } }]);
+  assert.deepEqual(made[0].webContents.drags, [{ file: BUNDLE, icon: { name: "app", size: { width: 32, height: 32 } } }]);
 
   assert.equal(handles.get("perm-help:reveal")(own), true);
   assert.throws(() => handles.get("perm-help:reveal")(other));
@@ -131,12 +129,12 @@ test("answers only its own page: the app name, icon, grant, drag and Finder", as
   assert.equal(await handles.get("perm-help:view")(own), null);
 });
 
-test("falls back to the app icon, and offers no drag outside an app bundle", async () => {
-  const fallback = harness({ fileIcon: async () => { throw new Error("no icon"); } });
-  fallback.help.show("screen");
+test("shows the restart step for Screen Recording, and offers no drag outside an app bundle", async () => {
+  const screen = harness();
+  screen.help.show("screen");
   await flush();
-  const view = await fallback.handles.get("perm-help:view")({ sender: fallback.made[0].webContents });
-  assert.equal(view.app.icon, "data:image/png;base64,fallback");
+  const view = await screen.handles.get("perm-help:view")({ sender: screen.made[0].webContents });
+  assert.equal(view.app.icon, "data:image/png;base64,app");
   assert.match(view.labels.stepRestart, /native\.permissionHelp\.stepRestart/);
 
   const loose = harness({ exe: "/usr/local/bin/ftbot" });

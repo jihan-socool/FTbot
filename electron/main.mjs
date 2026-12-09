@@ -2336,7 +2336,7 @@ ipcMain.handle("perm:status", (event) => ({
 }));
 ipcMain.handle("perm:request-mic", localOnly("perm:request-mic", () => askForMicrophone({ available: nativeActions.appleMediaPermissions, systemPreferences })));
 const privacySettings = pane => openPrivacySettings(pane, { available: nativeActions.applePrivacySettings, openExternal: url => shell.openExternal(url) });
-installMacPermissionSettings({ ipcMain, localOnly, openSettings: privacySettings, status: () => macControlPermissions({ available: nativeActions.applePrivacySettings, systemPreferences }), help: nativeActions.applePrivacySettings && { BrowserWindow, screen, shell, platform: process.platform, appName: app.name, t: nativeT, executablePath: () => app.getPath("exe"), getFileIcon: bundlePath => app.getFileIcon(bundlePath, { size: "large" }), fallbackIcon: () => nativeImage.createFromPath(APP_ICON) } });
+installMacPermissionSettings({ ipcMain, localOnly, openSettings: privacySettings, status: () => macControlPermissions({ available: nativeActions.applePrivacySettings, systemPreferences }), help: nativeActions.applePrivacySettings && { BrowserWindow, screen, shell, platform: process.platform, appName: app.name, t: nativeT, executablePath: () => app.getPath("exe"), appIcon: () => nativeImage.createFromPath(APP_ICON) } });
 
 ipcMain.handle("desktop:relaunch", localOnly("desktop:relaunch", (event) => {
   requireMainWindowSender(event);
