@@ -75,9 +75,10 @@ not update itself yet: to update, download the newest build and drag it to Appli
 
 ## Use it from your iPhone
 
-Your iPhone reaches the Mac from any network through a relay server of your own: see
-[Phones through a relay of your own](docs/own-relay.md). Until the iPhone app is ready, you can also
-[install the phone web app](docs/phone-web-app.md).
+The iPhone app is in [`apps/mobile`](apps/mobile/README.md): build it with Xcode and pair it by scanning a QR code on
+the Mac. It reaches the Mac from any network through a relay server of your own, with step-by-step setup in
+[Phones through a relay of your own](docs/own-relay.md), and directly on the same Wi-Fi or Tailscale. Without Xcode,
+you can also [install the phone web app](docs/phone-web-app.md).
 
 ## Build from source
 

@@ -6,9 +6,9 @@ import { AppState } from "react-native";
 import type { ConnectionStatus } from "../core/connection.ts";
 import { ApiError, FtbotClient } from "../lib/client.ts";
 import { busyThread, cardAnswerRequests, emptyModel, liveTurnId, reduce, unreadThreads, type Model, type OptionCardData, type ServerFrame, type WireBot, type WireMessage } from "../lib/model.ts";
+import { modelChangeRequest, type InstancesResponse, type ModelSelection, type WireInstance } from "../lib/models.ts";
 import { clearPairing, loadPairing, savePairing, type Pairing } from "../lib/pairing-store.ts";
 import { nativeSocketFactory } from "../../modules/ftbot-socket/index.ts";
-import type { WidgetOther, WidgetValues } from "../../../../packages/phone-protocol/src/widget.ts";
 
 const PAGE = 50;
 /** Newest messages of each bot's current thread, read with the bot list: enough to find what waits on the person. */
@@ -19,6 +19,9 @@ interface FtbotContext {
   pairing: Pairing | null | undefined;
   status: ConnectionStatus | null;
   model: Model;
+  /** The computer's AI engines and their models; null until read, or when this phone may not read them (paired for
+   * chat only). */
+  engines: WireInstance[] | null;
   error: string | null;
   paired(pairing: Pairing): Promise<void>;
   unpair(): Promise<void>;
@@ -38,7 +41,11 @@ interface FtbotContext {
   /** Selects one of the bot's conversations (on the computer too, as on the desktop). */
   switchChat(bot: WireBot, threadId: string): Promise<void>;
   /** Presses a button of a bot's widget, as the desktop sends it: the server turns it into the person's answer. */
-  press(bot: WireBot, threadId: string, message: WireMessage, ref: string, values?: WidgetValues, other?: WidgetOther): Promise<void>;
+  press(bot: WireBot, threadId: string, message: WireMessage, ref: string): Promise<void>;
+  /** Reads the computer's engines again. */
+  loadEngines(): Promise<WireInstance[] | null>;
+  /** Runs the conversation on another of the computer's models; `forBot` also makes it the bot's model. */
+  chooseModel(bot: WireBot, threadId: string, selection: ModelSelection, forBot: boolean): Promise<void>;
 }
 
 const Context = createContext<FtbotContext | null>(null);
@@ -60,7 +67,23 @@ export function FtbotProvider({ children }: { children: ReactNode }) {
   const [status, setStatus] = useState<ConnectionStatus | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [model, dispatch] = useReducer(reduce, undefined, emptyModel);
+  const [engines, setEngines] = useState<WireInstance[] | null>(null);
   const clientRef = useRef<FtbotClient | null>(null);
+
+  const readEngines = useCallback(async (client: FtbotClient) => {
+    try {
+      const reply = await client.api<InstancesResponse>("GET", "/api/instances");
+      const next = Array.isArray(reply?.instances) ? reply.instances : [];
+      setEngines(next);
+      return next;
+    } catch (cause) {
+      if (isRefused(cause)) {
+        setEngines(null);
+        return null;
+      }
+      throw cause;
+    }
+  }, []);
 
   useEffect(() => {
     loadPairing().then(setPairing, () => setPairing(null));
@@ -87,6 +110,8 @@ export function FtbotProvider({ children }: { children: ReactNode }) {
       } catch (cause) {
         if (!closed) setError(describe(cause));
       }
+      // The engine list only names models: a failure here leaves the chats working.
+      readEngines(client).catch(() => {});
       try {
         for await (const event of followed.events) {
           if (closed) break;
@@ -112,8 +137,9 @@ export function FtbotProvider({ children }: { children: ReactNode }) {
       client.stop();
       if (clientRef.current === client) clientRef.current = null;
       dispatch({ type: "reset" });
+      setEngines(null);
     };
-  }, [pairing, loadAll]);
+  }, [pairing, loadAll, readEngines]);
 
   // Removed on the computer: this pairing is dead, so forget it and go back to pairing. A plain refusal keeps the
   // pairing until a new one works, since anyone on the Wi-Fi could fake that close (see README).
@@ -150,15 +176,12 @@ export function FtbotProvider({ children }: { children: ReactNode }) {
     if (!client) return;
     for (const [threadId, leaf] of Object.entries(model.leaves)) {
       const messages = model.threads[threadId];
-      const key = `${threadId}:${leaf}:${messages?.[0]?.id}:${messages?.at(-1)?.id}`;
+      const key = `${threadId}:${leaf}:${messages[0]?.id}:${messages.at(-1)?.id}`;
       if (!leaf || !messages || messages.some((message) => message.id === leaf) || fetchedLeaves.current.has(key)) continue;
       fetchedLeaves.current.add(key);
       client.api<{ messages: WireMessage[]; hasMore?: boolean; activeLeafId?: string | null }>(
         "GET", `/api/threads/${encodeURIComponent(threadId)}/messages?limit=${PAGE}&around=${encodeURIComponent(leaf)}`)
-        .then((page) => {
-          dispatch({ type: "thread", threadId, messages: page.messages, more: page.hasMore === true, leaf: page.activeLeafId });
-          if (page.messages.some((message) => message.id === leaf)) fetchedLeaves.current.delete(key);
-        })
+        .then((page) => dispatch({ type: "thread", threadId, messages: page.messages, more: page.hasMore === true, leaf: page.activeLeafId }))
         .catch(() => {});
     }
   }, [model.leaves, model.threads]);
@@ -179,6 +202,7 @@ export function FtbotProvider({ children }: { children: ReactNode }) {
     pairing,
     status,
     model,
+    engines,
     error,
     async paired(next) {
       await savePairing(next);
@@ -227,11 +251,11 @@ export function FtbotProvider({ children }: { children: ReactNode }) {
       if (!bot.unread) return;
       clientRef.current?.api("POST", `/api/bots/${encodeURIComponent(bot.id)}/read`, { threadId: bot.threadId }).catch(() => {});
     },
-    async press(bot, threadId, message, ref, values, other) {
+    async press(bot, threadId, message, ref) {
       const sendId = `ios-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
       const reply = await client().api<{ message?: WireMessage; threadId?: string }>(
         "POST", `/api/bots/${encodeURIComponent(bot.id)}/messages`,
-        { threadId, sendId, widgetAction: { messageId: message.id, ref, ...(message.widget?.rev !== undefined ? { rev: message.widget.rev } : {}), ...(values ? { values } : {}), ...(other ? { other } : {}) } });
+        { threadId, sendId, widgetAction: { messageId: message.id, ref, ...(message.widget?.rev !== undefined ? { rev: message.widget.rev } : {}) } });
       if (reply?.message) dispatch({ type: "sent", threadId: reply.threadId ?? threadId, message: reply.message });
     },
     async createBot(name) {
@@ -253,12 +277,20 @@ export function FtbotProvider({ children }: { children: ReactNode }) {
       const reply = await client().api<{ bot?: WireBot }>("POST", `/api/bots/${encodeURIComponent(bot.id)}/tasks/${encodeURIComponent(threadId)}?messages=0`, {});
       if (reply?.bot) dispatch({ type: "frame", frame: { kind: "bot", bot: reply.bot } });
     },
+    loadEngines() {
+      return readEngines(client());
+    },
+    async chooseModel(bot, threadId, selection, forBot) {
+      const step = modelChangeRequest(bot.id, threadId, selection, forBot);
+      const reply = await client().api<{ bot?: WireBot }>(step.method, step.path, step.json);
+      if (reply?.bot) dispatch({ type: "frame", frame: { kind: "bot", bot: reply.bot } });
+    },
     markAllRead(bot) {
       for (const threadId of unreadThreads(bot)) {
         clientRef.current?.api("POST", `/api/bots/${encodeURIComponent(bot.id)}/read`, { threadId }).catch(() => {});
       }
     },
-  }), [pairing, status, model, error, loadAll]);
+  }), [pairing, status, model, engines, error, loadAll, readEngines]);
 
   return <Context.Provider value={value}>{children}</Context.Provider>;
 }

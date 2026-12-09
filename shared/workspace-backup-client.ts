@@ -15,7 +15,6 @@ export const WORKSPACE_BACKUP_CLIENT_KEYS = [
   "ftbot.sidebarToolsLayout",
   "ftbot.sidebarCollapsedSections.v1",
   "ftbot.sidebarSectionOrder.v1",
-  "omb-analytics-opt-out",
   "ftbot.remote-voice.v1",
 ] as const;
 

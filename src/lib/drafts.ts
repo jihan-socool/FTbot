@@ -13,6 +13,9 @@ type ChannelMode = "chat" | "goal";
 type DraftRestore = { text: string; attachments: Attachment[]; channelMode?: ChannelMode };
 type DraftRestoreListener = (draft: DraftRestore) => void;
 const restoreListeners = new Map<string, Set<DraftRestoreListener>>();
+type DraftEdit = { text?: string; attachments?: Attachment[] };
+type DraftEditListener = (edit: DraftEdit) => void;
+const editListeners = new Map<string, Set<DraftEditListener>>();
 const channelModeListeners = new Map<string, Set<() => void>>();
 const attachmentPendingCounts = new Map<string, number>();
 const attachmentPendingListeners = new Map<string, Set<() => void>>();
@@ -392,6 +395,24 @@ export function useDraftAttachmentPending(id: string): boolean {
   return useSyncExternalStore(subscribe, snapshot, () => false);
 }
 
+function subscribeToDraftEdits(id: string, listener: DraftEditListener): () => void {
+  const listeners = editListeners.get(id) ?? new Set<DraftEditListener>();
+  listeners.add(listener);
+  editListeners.set(id, listeners);
+  return () => {
+    listeners.delete(listener);
+    if (listeners.size === 0) editListeners.delete(id);
+  };
+}
+
+function publishDraftEdit(id: string, from: DraftEditListener | undefined, edit: DraftEdit): void {
+  for (const listener of editListeners.get(id) ?? []) if (listener !== from) listener(edit);
+}
+
+function useDraftEdits(id: string, onEdit: DraftEditListener): void {
+  useEffect(() => subscribeToDraftEdits(id, onEdit), [id, onEdit]);
+}
+
 function subscribeToDraftRestores(id: string, listener: DraftRestoreListener): () => void {
   const listeners = restoreListeners.get(id) ?? new Set<DraftRestoreListener>();
   listeners.add(listener);
@@ -516,12 +537,15 @@ export function useDraft(id: string, legacyId?: string): [string, (next: string)
     setDraft(store, legacyId, "");
     return legacy;
   });
+  const onEdit = useCallback((edit: DraftEdit) => { if (edit.text !== undefined) setText(edit.text); }, []);
+  useDraftEdits(id, onEdit);
   const set = useCallback(
     (next: string) => {
       setText(next);
       setDraft(store, id, next);
+      publishDraftEdit(id, onEdit, { text: next });
     },
-    [store, id],
+    [store, id, onEdit],
   );
   useEffect(() => {
     const unsubscribe = subscribeToDraftRestores(id, (draft) => setText(draft.text));
@@ -560,21 +584,25 @@ export function useComposerDraft(
     setAttachmentState(getDraftAttachments(store, id));
     return unsubscribe;
   }, [id, store]);
+  const onEdit = useCallback((edit: DraftEdit) => { if (edit.attachments) setAttachmentState(edit.attachments); }, []);
+  useDraftEdits(id, onEdit);
   const setAttachments = useCallback(
     (next: SetStateAction<Attachment[]>) => {
       if (typeof next !== "function") {
         // Persist before rendering: this component may have unmounted while the request ran.
         setDraftAttachments(store, id, next);
         setAttachmentState(next);
+        publishDraftEdit(id, onEdit, { attachments: next });
         return;
       }
       setAttachmentState((previous) => {
         const value = next(previous);
         setDraftAttachments(store, id, value);
+        publishDraftEdit(id, onEdit, { attachments: value });
         return value;
       });
     },
-    [store, id],
+    [store, id, onEdit],
   );
   return [text, setText, attachments, setAttachments];
 }

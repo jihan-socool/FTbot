@@ -125,6 +125,7 @@ export default function RootLayout() {
             <Stack.Screen name="settings" options={{ title: "Settings", headerBackTitle: "Bots", headerShadowVisible: false, headerStyle: { backgroundColor: theme.background } }} />
             <Stack.Screen name="chat/[botId]" options={{ title: "", headerBackTitle: "Bots" }} />
             <Stack.Screen name="pair" options={{ title: "Pair with your computer", presentation: "modal" }} />
+            <Stack.Screen name="model" options={{ title: "Model", presentation: "modal" }} />
           </Stack>
         </LockGate>
       </FtbotProvider>

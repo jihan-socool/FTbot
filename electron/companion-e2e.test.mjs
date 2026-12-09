@@ -246,30 +246,29 @@ describe("the desktop's end-to-end connection", () => {
     relayOn = false;
     await e2e.prime();
     expect(fetchGrant).not.toHaveBeenCalled();
+    expect(e2e.enabled).toBe(true);
 
     // No installation credential yet: refused, and the token service waits its half hour.
     relayOn = true;
     await e2e.prime();
     await new Promise((resolve) => setImmediate(resolve));
     expect(fetchGrant).toHaveBeenCalledTimes(1);
-    expect(e2e.enabled).toBe(false);
 
-    // The account service stored a new credential: asked again at once, and the key is made.
+    // The account service stored a new credential: asked again at once.
     answer = grant();
     await e2e.prime();
     await new Promise((resolve) => setImmediate(resolve));
     expect(fetchGrant).toHaveBeenCalledTimes(2);
-    expect(e2e.enabled).toBe(true);
     e2e.stop();
   });
 
-  it("stays dark while the control plane never admits this computer", async () => {
+  it("stays dark while nothing pairs and the control plane never admits this computer", async () => {
     const posted = [];
     const e2e = createCompanionE2E({
       readCredentials: () => ({}),
       updateCredentials: async () => {},
       fetchGrant: async () => Promise.reject(Object.assign(new Error("off"), { code: "relay_unavailable" })),
-      companionState: async () => ({ enabled: true, routes: { relay: { on: true, since: 1 } }, devices: [], pairing: { token: "t" } }),
+      companionState: async () => ({ enabled: true, routes: { relay: { on: true, since: 1 } }, devices: [{ routes: "any" }], pairing: null }),
       post: (message) => posted.push(message),
       setTimer: () => 1,
       clearTimer: () => {},
@@ -278,6 +277,31 @@ describe("the desktop's end-to-end connection", () => {
     await new Promise((resolve) => setImmediate(resolve));
     expect(e2e.enabled).toBe(false);
     expect(posted).toEqual([]);
+    e2e.stop();
+  });
+
+  it("makes the key once when a pairing opens on Wi-Fi only, with no relay", async () => {
+    let document = {};
+    const posted = [];
+    const updates = vi.fn(async (derive) => {
+      document = derive(document);
+    });
+    const fetchGrant = vi.fn(async () => Promise.reject(Object.assign(new Error("signed out"), { code: "signed_out" })));
+    const e2e = createCompanionE2E({
+      readCredentials: () => document,
+      updateCredentials: updates,
+      fetchGrant,
+      companionState: async () => ({ enabled: true, routes: { wifi: { on: true, since: 1 }, relay: { on: false } }, devices: [], pairing: { token: "t" } }),
+      post: (message) => posted.push(message),
+      setTimer: () => 1,
+      clearTimer: () => {},
+    });
+    await Promise.all([e2e.start(), e2e.prime(), e2e.reconcile()]);
+    expect(updates).toHaveBeenCalledTimes(1);
+    expect(fetchGrant).not.toHaveBeenCalled();
+    expect(e2e.enabled).toBe(true);
+    expect(readE2EIdentity(document)?.publicKey).toBe(e2e.publicKey);
+    expect(posted.at(-1)).toEqual({ type: "ftbot:companion-e2e", transportKey: readE2EIdentity(document).privateKey, relay: null });
     e2e.stop();
   });
 });

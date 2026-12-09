@@ -23,7 +23,7 @@ export const PREVIEW_STREAM_LIBRARIES_COMMAND = "sudo ftbot browser install --wi
 /** What a container's operator sets to run its browser without Chrome's own sandbox. */
 export const PREVIEW_STREAM_SANDBOX_OFF = "OMB_BROWSER_SANDBOX=0";
 export const PREVIEW_STREAM_SANDBOX_STEPS_URL =
-  "https://github.com/milind-soni/OpenMausBot/blob/main/docs/deploy-vps.md#ubuntu-2404-browser-sandbox";
+  "https://github.com/jihan-socool/FTbot/blob/main/docs/deploy-vps.md#ubuntu-2404-browser-sandbox";
 
 export type PreviewViewportSetting =
   | { readonly mode: "fill" }
@@ -146,6 +146,10 @@ export type PreviewStreamInput =
       readonly modifiers: number;
     }
   | { readonly type: "text"; readonly text: string }
+  /** While `on`, the person's click on the page picks an element to note instead of reaching the page. */
+  | { readonly type: "notesPick"; readonly on: boolean }
+  | { readonly type: "notesRemove"; readonly id: string }
+  | { readonly type: "notesClear" }
   | { readonly type: "resize"; readonly width: number; readonly height: number }
   /** The viewer can show larger frames now: the screencast restarts at the new cap without reconnecting. */
   | { readonly type: "frameCap"; readonly maxWidth: number; readonly maxHeight: number }
