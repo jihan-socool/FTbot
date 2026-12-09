@@ -1,4 +1,7 @@
 // `ftbot relay use HOST… | status | off`: phones through a relay server of the person's own (docs/own-relay.md).
+import { homedir } from "node:os";
+import { join, resolve } from "node:path";
+
 import {
   ownRelayKey, ownRelayTokenKeys, readOwnRelayHosts, removeOwnRelayHosts, writeOwnRelayHosts,
 } from "../electron/own-relay.mjs";
@@ -51,4 +54,10 @@ export function runRelay(args: readonly string[], dataDir: string, io: RelayIo =
   io.log(`  ${keyLine()}`);
   io.log("then turn on Anywhere for phones in the app, or restart ftbot serve --relay, and pair the phone again");
   return 0;
+}
+
+// FTbot is not on npm, and this needs nothing installed: `node server/cli-own-relay.ts use relay.example.com` from a
+// checkout. The data folder is the desktop app's (electron/main.mjs desktopDataDir).
+if (process.argv[1] && resolve(process.argv[1]) === import.meta.filename) {
+  process.exitCode = runRelay(process.argv.slice(2), process.env.OMB_DATA_DIR || join(homedir(), ".ftbot"));
 }

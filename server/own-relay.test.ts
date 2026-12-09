@@ -1,6 +1,8 @@
+import { spawnSync } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import { verifyRelayToken } from "../companion/src/e2e/credentials.ts";
@@ -105,5 +107,19 @@ describe("a relay of the person's own", () => {
     const grant = mintOwnRelayGrant(ownRelayKey(dir), ["relay.example.com"]);
     const descriptor = descriptorFor(generateKeyPair().publicKey, { hostId: Buffer.from(grant.hostId, "base64url"), nodes: grant.nodes });
     expect(parseDescriptor(encodeDescriptor(descriptor))).toMatchObject({ outcome: "ok", descriptor: { h: grant.hostId, r: ["relay.example.com"] } });
+  });
+
+  it("runs straight from a checkout with plain node, in the desktop app's data folder", () => {
+    const script = fileURLToPath(new URL("./cli-own-relay.ts", import.meta.url));
+    const run = (...args: string[]) => spawnSync(process.execPath, ["--disable-warning=ExperimentalWarning", script, ...args], {
+      env: { PATH: process.env.PATH ?? "", OMB_DATA_DIR: dir }, encoding: "utf8",
+    });
+    const used = run("use", "relay.example.com");
+    expect(used.status).toBe(0);
+    expect(used.stdout).toContain(`RELAY_TOKEN_KEYS='${ownRelayTokenKeys(ownRelayKey(dir))}'`);
+    expect(readOwnRelayHosts(dir)).toEqual(["relay.example.com"]);
+    expect(run("use", "relay.example.com:443").status).toBe(2);
+    expect(run("off").status).toBe(0);
+    expect(run("status").status).toBe(1);
   });
 });

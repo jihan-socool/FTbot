@@ -12,7 +12,6 @@ export const APP_SITES: Readonly<Record<string, string>> = {
   "linear.app": "linear",
   "slack.com": "slack",
   "sentry.io": "sentry",
-  "posthog.com": "posthog",
   "discord.com": "discord",
   "reddit.com": "reddit",
   "zapier.com": "zapier",
