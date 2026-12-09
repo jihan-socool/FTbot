@@ -243,12 +243,6 @@ the list newest first and moves `updatedAt` forward. Read the diff, then merge i
   about email, and the usage-analytics switch only stops the counting. A person closes a card with Not now or the X, and
   never sees that card again.
 
-## Counting
-
-With usage analytics on, and only then (the same switch as every other event), each card sends one `announcement` event
-per step: `{ id, kind, action }`, `action` being `shown`, `primary`, `secondary` or `close` (the X, Escape or Not now).
-The `id` is the card's own id from this public file, the same for everyone. See [Usage analytics](analytics.md).
-
 ## Tests and previews
 
 Tests never download the live file: `server/testing/setup.ts` and the verification server

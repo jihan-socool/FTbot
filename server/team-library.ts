@@ -3,6 +3,7 @@ import { isBotPackage, parseBotPackage, parsePackageDocument, upgradeV1, type Pa
 import { PACKAGE_V1_VERSION } from "../shared/package-format.ts";
 import { fetchGithubFolder } from "./share-github.ts";
 import { parseTeamManifest, type ParsedTeamManifest } from "./team-manifest.ts";
+import { FTBOT_MAUSBOT_SERVICES } from "../electron/ftbot.mjs";
 
 export const TEAM_LIBRARY_REPOSITORY = "https://github.com/milind-soni/openmausbot-teams";
 export const TEAM_LIBRARY_RAW_ROOT = "https://raw.githubusercontent.com/milind-soni/openmausbot-teams/main";
@@ -38,6 +39,7 @@ export interface TeamCatalog {
 }
 
 type Fetcher = typeof fetch;
+const libraryFetch: Fetcher = FTBOT_MAUSBOT_SERVICES ? fetch : () => Promise.reject(new Error("FTbot has no team library"));
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   Boolean(value) && typeof value === "object" && !Array.isArray(value);
@@ -158,7 +160,7 @@ async function fetchText(url: string, maxBytes: number, fetcher: Fetcher): Promi
   return raw;
 }
 
-export async function fetchTeamCatalog(fetcher: Fetcher = fetch): Promise<TeamCatalog> {
+export async function fetchTeamCatalog(fetcher: Fetcher = libraryFetch): Promise<TeamCatalog> {
   return parseTeamCatalog(await fetchJson(TEAM_LIBRARY_CATALOG_URL, MAX_CATALOG_BYTES, fetcher));
 }
 
@@ -177,7 +179,7 @@ async function fetchShareable(url: string, fetcher: Fetcher): Promise<ParsedShar
     : parseShareable(await fetchJson(url, MAX_MANIFEST_BYTES, fetcher));
 }
 
-export async function fetchLibraryTeam(slug: string, fetcher: Fetcher = fetch): Promise<ParsedShareableTeam> {
+export async function fetchLibraryTeam(slug: string, fetcher: Fetcher = libraryFetch): Promise<ParsedShareableTeam> {
   if (!/^[a-z0-9][a-z0-9-]*$/.test(slug)) throw new Error("That team name is invalid");
   const catalog = await fetchTeamCatalog(fetcher);
   const entry = catalog.teams.find((team) => team.slug === slug);
@@ -213,7 +215,7 @@ function libraryRoles(team: ParsedShareableTeam): LibraryRole[] {
 
 /** Each ready-made team's name, one line and roles: enough for a Chief to create the team itself, one specialist at a
  * time. A team whose file cannot be read keeps its name and summary with no roles. */
-export async function libraryTeamRoles(fetcher: Fetcher = fetch): Promise<LibraryTeamRoles[]> {
+export async function libraryTeamRoles(fetcher: Fetcher = libraryFetch): Promise<LibraryTeamRoles[]> {
   const catalog = await fetchTeamCatalog(fetcher);
   return Promise.all(catalog.teams.slice(0, MAX_CHIEF_TEAMS).map(async (entry) => ({
     name: entry.name,

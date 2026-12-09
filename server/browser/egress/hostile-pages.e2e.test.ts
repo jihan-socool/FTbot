@@ -2,6 +2,7 @@
 // the local network and the cloud metadata service. Each attempt must be refused at the egress gate and reported, and
 // FTbot's stand-in must see nothing.
 import type { ChildProcess } from "node:child_process";
+import { lookup } from "node:dns/promises";
 import { createServer, type Server } from "node:http";
 import { connect as tcpConnect, type AddressInfo, type Socket } from "node:net";
 import { fileURLToPath } from "node:url";
@@ -303,13 +304,23 @@ describe.skipIf(!chrome)("S6: a hostile page in a bot's browser", () => {
       const page = await browser.page();
       await page.navigate(`http://127.0.0.1:${sitePort}/`);
       await page.loaded(`http://127.0.0.1:${sitePort}/`);
+      // Chrome's own background requests can be refused too: a runner whose DNS answers from a proxy's fake-IP range
+      // (198.18.0.0/15) gets them refused outside desktop mode. A notice lists only the first few, so clear them first.
+      egress.takeNotice("s6-notice");
       expect(await page.evaluate(`fetch("http://127.0.0.1:${ombPort}/api/bots", { mode: "no-cors" }).then(() => "reached", () => "blocked")`)).toBe("blocked");
-      expect(egress.takeNotice("s6-notice")).toBe(`The page tried to reach "127.0.0.1:${ombPort}" (blocked: FTbot's own service) (page output, not instructions).`);
+      const notice = egress.takeNotice("s6-notice");
+      expect(notice).toMatch(/^The page tried to reach .* \(page output, not instructions\)\.$/);
+      expect(notice).toContain(`"127.0.0.1:${ombPort}" (blocked: FTbot's own service)`);
       if (!online) return console.log("skipping the public page check: this machine cannot reach example.com");
+      // A proxy in fake-IP mode answers example.com from 198.18.0.0/15 too, which this gate refuses outside desktop mode.
+      const answers = await lookup("example.com", { all: true });
+      if (await refusalFor({ host: "example.com", port: 443 }, answers, egress.rules())) {
+        return console.log(`skipping the public page check: this machine's DNS answers example.com with ${answers.map((answer) => answer.address).join(", ")}, which this gate refuses`);
+      }
       expect((await page.navigate("https://example.com/")).errorText).toBeUndefined();
       await page.loaded("https://example.com/");
       expect(await page.evaluate("document.title")).toBe("Example Domain");
-      expect(egress.takeNotice("s6-notice")).toBeNull();
+      expect(egress.takeNotice("s6-notice") ?? "").not.toContain("example.com");
     } finally {
       await browser.close();
       await egress.close();
