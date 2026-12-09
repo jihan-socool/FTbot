@@ -376,6 +376,8 @@ const bridge = {
   permStatus: () => ipcRenderer.invoke("perm:status"),
   permRequestMic: () => ipcRenderer.invoke("perm:request-mic"),
   permOpenSettings: (pane) => ipcRenderer.invoke("perm:open-settings", pane),
+  /** Accessibility is live; macOS 15+ reports a Screen Recording grant only to a process started after it. */
+  permControlStatus: () => ipcRenderer.invoke("perm:control-status"),
   relaunch: () => ipcRenderer.invoke("desktop:relaunch"),
 
   openInstallTerminal: (command) => ipcRenderer.invoke("engine:open-terminal", command),
