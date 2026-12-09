@@ -9,6 +9,8 @@ import { setLocale } from "@/lib/i18n";
 import type { CompanionAccountState } from "../types/ogb";
 import { PhoneSetupFlowView, usePhoneSetupController, type CompanionState } from "./PhoneSetupFlow";
 
+const RELAY_DESCRIPTOR = { v: 1 as const, k: "key", h: "relay.example.com", r: ["relay.example.com"] };
+
 /** Settings' pairing panel: the flow with its own controller, as CompanionSection mounts it. */
 function PhoneSetupFlow() {
   return createElement(PhoneSetupFlowView, { controller: usePhoneSetupController() });
@@ -82,7 +84,7 @@ function desktop() {
     },
     /** The first relay token arrived: the encrypted connection is on from now. */
     keyOn() {
-      companion = { ...companion, e2e: { enabled: true, relay: "connected" as const, node: null, descriptor: null } };
+      companion = { ...companion, e2e: { enabled: true, relay: "connected" as const, node: null, descriptor: RELAY_DESCRIPTOR } };
     },
     staleAddress() {
       account = { ...account, endpoint: HOSTED };
@@ -97,7 +99,7 @@ function desktop() {
           tailscale: { on: false, since: null },
           https: { on: true, since: Date.now() },
         },
-        ...(e2e ? { e2e: { enabled: true, relay: "connected" as const, node: null, descriptor: null } } : {}),
+        ...(e2e ? { e2e: { enabled: true, relay: "connected" as const, node: null, descriptor: RELAY_DESCRIPTOR } } : {}),
       };
     },
     alreadyHosted() {
