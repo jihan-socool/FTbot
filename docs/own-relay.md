@@ -106,8 +106,12 @@ Logs: `journalctl -t omb-relay -f` for the relay and `journalctl -t omb-relay-ca
    artifact, open the DMG and drag FTbot to Applications. The app is not notarized: the first time, right-click it
    and choose **Open**.
 2. Quit FTbot and open it again, so it reads the relay you set up in step 2.
-3. Open **Settings → Devices**. On **Anywhere, through FTbot**, choose **Turn on**.
-4. Choose **Add a device → Phone**. Under the QR code, the relay row (labelled **MausBot Relay**) should say
+3. Open **Settings → Phone & devices**. If no phone is paired yet, choose **How your phone reaches this computer**
+   to open the list. Turn on **Anywhere, through MausBot**. The app still uses the name MausBot in this label.
+4. In the same list, open **Relay**. **Relay server** should show your domain, with *Your own relay*. Choose
+   **Test connection**. It should say **Reached in** a number of milliseconds. If it shows a problem, see the table
+   below.
+5. Choose **Pair a phone**. Under the QR code, the relay row (labelled **MausBot Relay**) should say
    **from anywhere**. If it says *not available right now*, see the table below.
 
 ## 5. Pair the iPhone
@@ -123,7 +127,7 @@ To check, turn off Wi-Fi on the iPhone and open the app: **Settings → Connecti
 - **Update the relay:** on the server, `cd FTbot && git pull && cd relay && docker build -t ftbot-relay .`, then
   `cd deploy && RELAY_IMAGE=ftbot-relay RELAY_DOMAIN=relay.example.com docker compose up -d`.
 - **Restart it:** `docker compose restart` in `relay/deploy`. Docker starts it again after the server reboots.
-- **The Mac must be on and awake** for the phone to reach it. In **Settings → Devices**, **Keep this computer awake**
+- **The Mac must be on and awake** for the phone to reach it. In **Settings → Phone & devices**, **Keep this computer awake**
   stops the Mac sleeping while FTbot runs.
 
 ## If something is wrong
@@ -131,7 +135,10 @@ To check, turn off Wi-Fi on the iPhone and open the app: **Settings → Connecti
 | What you see | What to do |
 | --- | --- |
 | `curl https://relay.example.com/healthz` fails | Check `dig +short relay.example.com` shows the server, ports 80 and 443 are open in the provider's firewall and in `ufw status`, and `journalctl -t omb-relay-caddy` for a certificate error. |
-| The QR code's relay row says *not available right now* | Check that the `RELAY_TOKEN_KEYS` line in `relay.env` is exactly the one `node server/cli-own-relay.ts status` prints on this Mac, then `docker compose up -d` again. Quit and reopen FTbot. Check **Anywhere, through FTbot** is on. |
+| The QR code's relay row says *not available right now* | Check that the `RELAY_TOKEN_KEYS` line in `relay.env` is exactly the one `node server/cli-own-relay.ts status` prints on this Mac, then `docker compose up -d` again. Quit and reopen FTbot. Check **Anywhere, through MausBot** is on. |
+| **Test connection** says *This address doesn't resolve.* | The domain has no DNS record yet, or it has a typo. Check `dig +short relay.example.com`, and the domain in `node server/cli-own-relay.ts status`. If your Mac uses a proxy that answers every name with its own address (a "fake IP" mode), you see *The connection was refused* instead. |
+| **Test connection** says *The connection was refused, or the network can't reach it.* or *No answer in 6 seconds.* | Check that ports 80 and 443 are open in the provider's firewall and in `ufw status`, and that `docker compose ps` in `relay/deploy` shows the relay and Caddy running. |
+| **Test connection** says *The secure connection failed.* | Caddy has no certificate for the domain yet. Check `journalctl -t omb-relay-caddy` for a certificate error. |
 | The QR code has no relay row, or Settings asks you to sign in for Anywhere | The desktop app is older than the relay of your own: install a new build (step 4). |
 | The phone connects at home but not away | The phone was paired before the relay was set up: pair it again (step 5). |
 | You moved FTbot to a new Mac | Run step 2 there, put its new `RELAY_TOKEN_KEYS` line in `relay.env`, run `docker compose up -d`, and pair the phone again. |
