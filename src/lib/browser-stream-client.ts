@@ -146,6 +146,10 @@ export type PreviewStreamInput =
       readonly modifiers: number;
     }
   | { readonly type: "text"; readonly text: string }
+  /** While `on`, the person's click on the page picks an element to note instead of reaching the page. */
+  | { readonly type: "notesPick"; readonly on: boolean }
+  | { readonly type: "notesRemove"; readonly id: string }
+  | { readonly type: "notesClear" }
   | { readonly type: "resize"; readonly width: number; readonly height: number }
   /** The viewer can show larger frames now: the screencast restarts at the new cap without reconnecting. */
   | { readonly type: "frameCap"; readonly maxWidth: number; readonly maxHeight: number }

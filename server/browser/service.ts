@@ -236,6 +236,7 @@ export class BrowserService {
       profile.control.adopt(tab);
       page.auth.answerable = () => profile.hub.answersAuth();
       run.offs.push(page.auth.onChange(() => profile.hub.offerAuthPrompt()));
+      run.offs.push(page.notes.onChange(() => profile.hub.broadcast({ type: "notes", tabId: tab.id, ...page.notes.view() })));
       run.offs.push(page.dialogs.onOpen(() => profile.hub.broadcastControl()), page.dialogs.onClose(() => profile.hub.broadcastControl()));
       run.offs.push(page.frames.onChange((change) => { if (change.frameId === page.frames.mainFrameId) profile.hub.urlChanged(tab); }));
       run.offs.push(page.session.on("Page.navigatedWithinDocument", (params) => { if (params.frameId === page.frames.mainFrameId) profile.hub.urlChanged(tab); }));
@@ -662,6 +663,22 @@ export class BrowserService {
       if (await tab.page.secrets.present(tab.page.frames)) throw new Error("a filled secret is on the page");
       const shot = await profile.hub.paused(tab, () => tab.page.screenshot({ format: "jpeg", quality: 80 }));
       return { png: shot.data.toString("base64"), format: "jpeg" as const };
+    });
+  }
+
+  /** One tab's picture for the panel's previews, with the same refusals as previewFrame. */
+  async previewTab(session: string, tabId: string): Promise<Buffer> {
+    const profile = this.#bySession(session);
+    const tab = profile?.run ? profile.tabs.get(tabId) : undefined;
+    if (!profile || !tab || tab.page.closed) throw new Error("no such tab");
+    if (profile.control.agents > 0 || this.#lanes.held(profile.key)) throw new Error("The browser is busy with an agent action.");
+    if (profile.control.owner !== null) throw new Error("a person holds the browser");
+    if (tab.page.dialogs.pending) throw new Error("a dialog is open on the page");
+    return profile.control.agent(tab, async () => {
+      if (tab.page.dialogs.pending) throw new Error("a dialog is open on the page");
+      if (await tab.page.secrets.present(tab.page.frames)) throw new Error("a filled secret is on the page");
+      const shot = await profile.hub.paused(tab, () => tab.page.screenshot({ format: "jpeg", quality: 60 }));
+      return shot.data;
     });
   }
 

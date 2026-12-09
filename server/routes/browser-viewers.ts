@@ -3,7 +3,8 @@
 // web UI's, on the new engine only: a page's file picker is answered by POST …/browser/upload and a finished download
 // is fetched from GET …/browser/download/:id. GET …/browser/desktop (a WebSocket) is the remote-desktop view of a browser
 // whose window is on a private display, beside the v2 stream. In the desktop app, POST …/browser/hold takes a pane tab,
-// named by its id, from the bot or hands it back. Never mix login frames into the general events feed, which every device
+// named by its id, from the bot or hands it back. GET …/browser/tabs/:tabId/preview is a JPEG of one tab for the panel's
+// previews. Never mix login frames into the general events feed, which every device
 // reads.
 import { createReadStream, rmSync } from "node:fs";
 import type { IncomingMessage } from "node:http";
@@ -27,6 +28,7 @@ const STREAM = /^\/api\/bots\/([\w-]+)\/browser\/(stream|desktop)$/;
 const UPLOAD = /^\/api\/bots\/([\w-]+)\/browser\/upload$/;
 const DOWNLOAD = /^\/api\/bots\/([\w-]+)\/browser\/download\/([\w-]{1,64})$/;
 const HOLD = /^\/api\/bots\/([\w-]+)\/browser\/hold$/;
+const TAB_PREVIEW = /^\/api\/bots\/([\w-]+)\/browser\/tabs\/(t\d{1,9})\/preview$/;
 const TAB_ID = /^t\d{1,9}$/;
 const CHOOSER = /^[\w-]{1,64}$/;
 const UPLOAD_MAX_FILES = 20;
@@ -37,7 +39,7 @@ type Failure = { status: number; error: string };
 
 export interface BrowserViewerRouteDeps {
   upgrades: Upgrades;
-  viewers: Pick<LiveRouter, "open" | "action" | "stream" | "desktop" | "fileChooserOffered" | "answerFileChooser" | "download"> & Partial<Pick<LiveRouter, "hold">>;
+  viewers: Pick<LiveRouter, "open" | "action" | "stream" | "desktop" | "fileChooserOffered" | "answerFileChooser" | "download"> & Partial<Pick<LiveRouter, "hold" | "previewTab">>;
   /** Who is watching, as a hold of the browser knows them: every view and device of one person shares their hold. */
   person(auth: RequestAuth): string;
   /** Whose browser of the bot this person's view shows (`threadId` names the conversation they look at); null when
@@ -119,7 +121,8 @@ export function createBrowserViewerRoutes(deps: BrowserViewerRouteDeps): RouteHa
     const upload = live || stream ? null : UPLOAD.exec(path);
     const download = live || stream || upload ? null : DOWNLOAD.exec(path);
     const hold = live || stream || upload || download ? null : HOLD.exec(path);
-    const botId = (live ?? stream ?? upload ?? download ?? hold)?.[1];
+    const preview = live || stream || upload || download || hold ? null : TAB_PREVIEW.exec(path);
+    const botId = (live ?? stream ?? upload ?? download ?? hold ?? preview)?.[1];
     if (!botId) return PASS;
     res.setHeader("cache-control", "no-store");
     const pending = stream ? deps.upgrades.pending(req) : undefined;
@@ -232,6 +235,18 @@ export function createBrowserViewerRoutes(deps: BrowserViewerRouteDeps): RouteHa
       // The rest of a refused body is never read.
       if (unanswered.unread) res.setHeader("connection", "close");
       return json(res, unanswered.status, { error: unanswered.error });
+    }
+
+    if (preview) {
+      if (method !== "GET") return json(res, 405, { error: "method not allowed" });
+      if (!isCurrent()) return json(res, 409, { error: "This browser session changed. Reopen the browser panel." });
+      let picture: Buffer | null | undefined;
+      try { picture = await deps.viewers.previewTab?.(browser, preview[2]!); }
+      catch (error) { return json(res, 409, { error: error instanceof Error ? error.message : "no picture of that tab now" }); }
+      if (!picture) return json(res, 409, { error: "This browser has no tab pictures." });
+      res.writeHead(200, { "content-type": "image/jpeg", "content-length": String(picture.length), "x-content-type-options": "nosniff" });
+      res.end(picture);
+      return;
     }
 
     if (method !== "GET") return json(res, 405, { error: "method not allowed" });
