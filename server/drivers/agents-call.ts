@@ -32,7 +32,7 @@ import { callMeetingTool, MEETING_TOOL_NAMES } from "./agents-meeting-tools.ts";
 import { callMausBotTool, MAUSBOT_TOOL_NAMES } from "./agents-mausbot-tools.ts";
 import { callPageTool, PAGE_TOOL_NAMES } from "./agents-pages-tools.ts";
 import { callShareTool, SHARE_TOOL_NAMES } from "./agents-share-tool.ts";
-import { callPersonTool, PERSON_TOOL_NAMES } from "./agents-person-tools.ts";
+import { callPersonTool, PERSON_TOOL_NAMES } from "./agents-person-tools.ts"; import { callCrmTool, CRM_TOOL_NAMES } from "./agents-crm-tools.ts";
 import { callDevsTool, DEVS_TOOL_NAMES } from "./agents-devs-tools.ts";
 
 export interface ToolCallContext {
@@ -255,7 +255,7 @@ export async function callTool(called: string, input: Json, context: ToolCallCon
   if (MAUSBOT_TOOL_NAMES.has(name)) return callMausBotTool(name, args, context);
   if (PAGE_TOOL_NAMES.has(name)) return callPageTool(name, args, context);
   if (SHARE_TOOL_NAMES.has(name)) return callShareTool(args, context);
-  if (PERSON_TOOL_NAMES.has(name)) return callPersonTool(name, args, context);
+  if (PERSON_TOOL_NAMES.has(name)) return callPersonTool(name, args, context); if (CRM_TOOL_NAMES.has(name)) return callCrmTool(name, args, context);
   if (DEVS_TOOL_NAMES.has(name)) return callDevsTool(name, args, context);
   if (TRIGGER_TOOL_NAMES.has(name)) return callTriggerTool(name, args, context);
   if (WAIT_TOOL_NAMES.has(name)) return callWaitTool(name, args, context); if (CHECK_BACK_TOOL_NAMES.has(name)) return callCheckBackTool(args, context);
