@@ -1583,6 +1583,7 @@
   "chat.openProfileAria": "{name} profilini aç",
   "chat.showConversations": "{name} ile sohbetleri göster",
   "chat.find": "Sohbette bul",
+  "chat.openInWindow": "Yeni pencerede aç",
   "chat.findShortcut": "Sohbette bul (⌘F)",
   "chat.stop": "Durdur",
   "chat.stopTurn": "Bu turu durdur",
