@@ -142,8 +142,8 @@ export const fixedLine = (version: string, language?: string) => serverLine(lang
 /** Rides on the bot's next turn in that chat, once, so an answer to the line above makes sense to it. */
 const fixedNote = (entry: Tracked, version: string) => `\n\n[From FTbot, not the person: the problem they reported with @devs on ${new Date(entry.at).toISOString().slice(0, 10)}${
   entry.words ? ` ("${entry.words}")` : ""} is fixed in ${version}, which this app now runs. The chat told them so and asked whether they want to try again; if their message answers that, help them try it again.]`;
-/** A failure line names MausBot in every language: a bot reply that does has passed it on. */
-const FAILED_MARKER = "MausBot";
+/** A failure line names FTbot in every language: a bot reply that does has passed it on. */
+const FAILED_MARKER = "FTbot";
 
 /** The person's own words: the text outside quotes and each quote's comment. Only a @devs there tags the message,
  * never one inside a message they quoted. */
@@ -170,7 +170,7 @@ function withoutPastes(message: string): string {
 }
 
 /** Rides on the turn that answers a @devs message. */
-const TURN_NOTE = "\n\n[From FTbot, not the person: this message tags @devs, so it is a bug report for the MausBot team, FTbot's developers. Call report_bug once, first: what the person says went wrong; what you saw yourself in this conversation (errors, failed tools, stuck steps), or that you saw nothing unusual; and steps to reproduce. Leave out passwords, keys, tokens and file contents; FTbot adds the app's own diagnostics. Then tell the person, word for word, the line report_bug returns, and help with the problem if you can.]";
+const TURN_NOTE = "\n\n[From FTbot, not the person: this message tags @devs, so it is a bug report for the FTbot team, FTbot's developers. Call report_bug once, first: what the person says went wrong; what you saw yourself in this conversation (errors, failed tools, stuck steps), or that you saw nothing unusual; and steps to reproduce. Leave out passwords, keys, tokens and file contents; FTbot adds the app's own diagnostics. Then tell the person, word for word, the line report_bug returns, and help with the problem if you can.]";
 
 const iso = (at: number) => new Date(at).toISOString();
 /** The report goes out even when the timings fail: their lines, or one saying they are missing. */
