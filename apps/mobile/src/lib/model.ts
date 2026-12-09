@@ -79,7 +79,9 @@ export function reduce(model: Model, action: Action): Model {
           const loaded = threads[bot.threadId];
           // Keep older pages the phone already read; the fleet carries only the newest.
           const fresh = new Set(messages.map((message) => message.id));
-          const joins = loaded !== undefined && (messages.length === 0 || loaded.some((message) => fresh.has(message.id)));
+          const leaf = leaves[bot.threadId];
+          const leafLoaded = leaf != null && !fresh.has(leaf) && loaded?.some((message) => message.id === leaf) === true;
+          const joins = loaded !== undefined && (messages.length === 0 || leafLoaded || loaded.some((message) => fresh.has(message.id)));
           const older = joins ? loaded.filter((message) => !fresh.has(message.id)) : [];
           threads[bot.threadId] = [...older, ...messages];
           if (!joins) more[bot.threadId] = hasMore === true;
