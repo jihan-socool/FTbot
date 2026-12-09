@@ -2,7 +2,6 @@
 // the preference's setter, and every setter reports the current values back so a bot can read them. Some live behind the
 // desktop app's bridge; where that bridge is absent they read as undefined, which the server takes as "not here".
 import { WINDOW_PREFS, type WindowPrefFrame, type WindowPrefId, type WindowPrefValue } from "../../shared/app-settings";
-import { analyticsEnabled, setAnalyticsEnabled } from "./analytics";
 import { applyChatWidth, readChatWidth } from "./chat-width";
 import { companionBridge, pageIsThisComputer } from "./companion-bridge";
 import type { CompanionRoute } from "./companion-types";
@@ -36,7 +35,10 @@ const route = (name: CompanionRoute): { read(): unknown; write(on: boolean): unk
 });
 
 // Called, never referenced at load: many tests mock these modules with only the exports they use.
-const PREFS: { [I in WindowPrefId]: Pref<I> } = {
+// The phone protocol's schema (packages/phone-protocol/src/app-settings.ts, shared with the iPhone app) still names the
+// usage-analytics switch this app no longer has.
+type PrefId = Exclude<WindowPrefId, "general.analytics">;
+const PREFS: { [I in PrefId]: Pref<I> } = {
   "appearance.skin": { read: () => readSkinChoice(), write: (choice) => applySkinChoice(choice) },
   "appearance.advanced": { read: () => readAdvancedMode(), write: (on) => setAdvancedMode(on) },
   "appearance.font": { read: () => readFont(), write: (font) => applyFont(font) },
@@ -81,7 +83,6 @@ const PREFS: { [I in WindowPrefId]: Pref<I> } = {
     write: async (on) => { if (!on) return setFinishedNotifications(false); if ((await requestNotificationPermission()) === "granted") setFinishedNotifications(true); },
   },
   "general.notificationFeed": { read: () => notificationFeedEnabled(), write: (on) => setNotificationFeed(on) },
-  "general.analytics": { read: () => analyticsEnabled(), write: (on) => setAnalyticsEnabled(on) },
   "general.openAtLogin": { read: async () => { const state = await ogb()?.openAtLogin?.state(); return state?.available ? state.on : undefined; }, write: (on) => ogb()?.openAtLogin?.set(on) },
   "general.talkShortcut": {
     read: async () => { const state = await ogb()?.talkShortcut?.state(); return state?.available ? { enabled: state.enabled, key: state.key } : undefined; },
@@ -99,12 +100,12 @@ const PREFS: { [I in WindowPrefId]: Pref<I> } = {
 
 export function applyWindowPref(frame: WindowPrefFrame): void {
   const parsed = WINDOW_PREFS[frame.id]?.safeParse(frame.value);
-  if (!parsed?.success) return;
-  void Promise.resolve((PREFS[frame.id] as Pref<WindowPrefId>).write(parsed.data as never)).catch(() => undefined).finally(reportWindowPrefs);
+  if (!parsed?.success || !Object.hasOwn(PREFS, frame.id)) return;
+  void Promise.resolve((PREFS[frame.id as PrefId] as Pref<PrefId>).write(parsed.data as never)).catch(() => undefined).finally(reportWindowPrefs);
 }
 
 export async function windowPrefValues(): Promise<Partial<Record<WindowPrefId, unknown>>> {
-  const ids = Object.keys(PREFS) as WindowPrefId[];
+  const ids = Object.keys(PREFS) as PrefId[];
   const values = await Promise.all(ids.map((id) => Promise.resolve().then(() => PREFS[id].read()).catch(() => undefined)));
   return Object.fromEntries(ids.flatMap((id, index) => (values[index] === undefined ? [] : [[id, values[index]]])));
 }
