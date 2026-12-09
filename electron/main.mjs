@@ -45,7 +45,7 @@ let desktopTray = null, linuxTray = null; // Linux: an Open/Quit icon the window
 import { collisionFreeDownloadPath, defaultSaveName, openFolder, openHtmlCopy, openLogsFolder, revealDownloadWhenDone, revealInFolder, withSavableFile } from "./save-file.mjs";
 import { desktopViewerPermissionAllowed } from "./desktop-viewer-permissions.mjs";
 import { appPermissionHandlers, externalLinkUrl } from "./app-permissions.mjs";
-import { appFrameNavigationAllowed } from "./app-frame-guard.mjs";
+import { createChatWindows } from "./chat-window.mjs"; import { guardAppContents } from "./app-contents-guard.mjs";
 import { writeClipboardText } from "./clipboard-write.mjs";
 import {
   managedComposioAccess,
@@ -1930,6 +1930,20 @@ function showContextMenu(win, params) {
 const mediaDownloads = createMediaDownloads({ dialog, shell, t: (...args) => nativeT(...args), log: slog,
   openDir: () => path.join(app.getPath("temp"), "ftbot-open-media"), downloadsDir: () => app.getPath("downloads") });
 
+function appWebPreferences() {
+  return {
+    contextIsolation: true,
+    preload: path.join(__dirname, "preload.cjs"),
+    additionalArguments: [...desktopCompanionRendererArguments(rendererOrigin(), desktopRemoteAccess),
+      ...(FTBOT_MAUSBOT_CLOUD && app.isPackaged && !desktopRemoteAccess ? ["--omb-company-desktop=1"] : []), `--omb-app-version=${app.getVersion()}`, ...(linuxSoftwareRendering ? [SOFTWARE_RENDERING_ARG] : [])],
+  };
+}
+
+const secureAppContents = (win) => guardAppContents(win, { shell, log: slog, navigationAllowed: (url) => workspaceNavigationAllowed(url, environmentsState, rendererOrigin()),
+  appServer: (origin) => origin === rendererOrigin() || allowedOrigins(environmentsState, rendererOrigin()).has(origin) });
+const chatWindows = createChatWindows({ BrowserWindow, owner: () => mainWindow, secure: secureAppContents, navigationAllowed: (url) => workspaceNavigationAllowed(url, environmentsState, rendererOrigin()),
+  windowOptions: () => ({ icon: APP_ICON, backgroundColor: windowBackground(nativeTheme.shouldUseDarkColors), autoHideMenuBar: process.platform !== "darwin", webPreferences: appWebPreferences() }) });
+
 function createWindow({ deferNavigation = false } = {}) {
   const waitsForSkinSync = process.platform === "win32";
   const primary = screen.getPrimaryDisplay();
@@ -1944,12 +1958,7 @@ function createWindow({ deferNavigation = false } = {}) {
     backgroundColor: windowBackground(nativeTheme.shouldUseDarkColors),
     autoHideMenuBar: process.platform !== "darwin",
     ...windowChromeOptions(process.platform, windowFrameMade = desktopPrefs?.windowFrame() !== false),
-    webPreferences: {
-      contextIsolation: true,
-      preload: path.join(__dirname, "preload.cjs"),
-      additionalArguments: [...desktopCompanionRendererArguments(rendererOrigin(), desktopRemoteAccess),
-        ...(FTBOT_MAUSBOT_CLOUD && app.isPackaged && !desktopRemoteAccess ? ["--omb-company-desktop=1"] : []), `--omb-app-version=${app.getVersion()}`, ...(linuxSoftwareRendering ? [SOFTWARE_RENDERING_ARG] : [])],
-    },
+    webPreferences: appWebPreferences(),
   });
   mainWindow = win; hiddenStart = false; chromeRail.attach(win);
   win.on("show", () => desktopTray?.windowShown(win));
@@ -1984,42 +1993,7 @@ function createWindow({ deferNavigation = false } = {}) {
     if (mainWindow === win) { mainWindow = null; browserPanes.windowClosed(win); }
   });
 
-  win.webContents.setWindowOpenHandler(({ url }) => {
-    try {
-      void shell.openExternal(externalLinkUrl(url)).catch(() => {
-        console.warn("The external web link could not be opened");
-      });
-    } catch {
-    }
-    return { action: "deny" };
-  });
-  const guardNavigation = (event, url) => {
-    let origin = null;
-    try {
-      origin = new URL(url).origin;
-    } catch {}
-    if (workspaceNavigationAllowed(url, environmentsState, rendererOrigin())) return;
-    event.preventDefault();
-    slog(`blocked navigation to ${origin ?? "an invalid address"}`);
-  };
-  win.webContents.on("will-navigate", guardNavigation);
-  win.webContents.on("will-redirect", guardNavigation);
-  // No page may embed the local server, or any saved server, in this preload-bearing window.
-  win.webContents.on("will-frame-navigate", (details) => {
-    if (details.isMainFrame) return;
-    if (!appFrameNavigationAllowed(details)) return void details.preventDefault();
-    let target = null;
-    let page = null;
-    try {
-      target = new URL(details.url).origin;
-      page = new URL(win.webContents.getURL()).origin;
-    } catch {}
-    if (!target || !page || target === page) return;
-    if (target === rendererOrigin() || allowedOrigins(environmentsState, rendererOrigin()).has(target)) {
-      details.preventDefault();
-      slog(`blocked subframe navigation to ${details.url}`);
-    }
-  });
+  secureAppContents(win);
   win.webContents.on("did-fail-load", (_event, errorCode, errorDescription, validatedURL, isMainFrame) => {
     if (!isMainFrame || errorCode === -3 /* aborted by a newer navigation */) return;
     const remote = activeRemote(environmentsState);
@@ -2292,6 +2266,7 @@ ipcMain.handle("desktop-viewer:open", localOnly("desktop-viewer:open", (event, r
 }));
 
 // URL validation, sandboxing, session isolation and the one-interactive-pane rule stay here, not in the renderer.
+ipcMain.handle("chat-window:open", (event, input) => chatWindows.open(event, input));
 ipcMain.handle("desktop-workspace:open", localOnly("desktop-workspace:open", (event, input) =>
   desktopWorkspaceForEvent(event, true).open(input),
 ));

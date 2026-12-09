@@ -2006,6 +2006,7 @@
   "chat.backToMainThread": "Wróć do swojego czatu",
   "chat.openProfileAria": "Otwórz profil: {name}",
   "chat.find": "Szukaj w rozmowie",
+  "chat.openInWindow": "Otwórz w nowym oknie",
   "chat.findShortcut": "Szukaj w rozmowie (⌘F)",
   "chat.stop": "Zatrzymaj",
   "chat.stopTurn": "Zatrzymaj tę turę",
