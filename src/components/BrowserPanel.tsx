@@ -1,15 +1,22 @@
-import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { Globe, Hand, Loader2, LockKeyhole, Moon, X } from "lucide-react";
 import { browserUnavailableReason } from "@/lib/feature-flags";
+import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
 import { usePageVisible } from "@/lib/page-visible";
 import { api, useStore, type Bot } from "@/state/store";
 import { BrowserProfilesManager } from "./BrowserProfilesManager";
+import { WindowCaptionButtons } from "./WindowCaptionButtons";
+import { captionChrome, useDesktopCapabilities, windowFramed } from "./DesktopCapabilities";
 import { ChromeRow, type BrowserNav, type BrowserTab } from "./browser/ChromeRow";
 import { ExtensionsMenu, extensionsOf, type BrowserExtension } from "./browser/ExtensionsMenu";
 import { MoreMenu } from "./browser/MoreMenu";
 import { PasskeyNotice } from "./browser/PasskeyNotice";
 import { StreamSurface, type StreamSurfaceHandle, type SurfaceConnect } from "./browser/StreamSurface";
+import { TabPreviews } from "./browser/TabPreviews";
+import { ElementNotesTray } from "./browser/ElementNotesTray";
+import { appendComposerDraft } from "@/lib/drafts";
+import { browserNoteOf, type BrowserNotesView } from "../../shared/browser-notes";
 import { BrowserViewerPill, usePaneHold } from "./viewer-pill-host";
 import { createBrowserControl, startsInteraction, streamTransport, type BrowserControl, type BrowserTakeStatus } from "@/lib/browser-control";
 import { resolveAddressBarInput } from "@/lib/browser-address";
@@ -29,6 +36,7 @@ const button = "rounded-md p-1.5 text-ink-secondary hover:bg-inset hover:text-in
 const TAKE_TRIES = 3;
 const TAKE_RETRY_MS = 800;
 const NO_NAV: BrowserNav = { url: "", loading: false, canGoBack: false, canGoForward: false };
+const NO_NOTES: BrowserNotesView = { picking: false, notes: [] };
 
 /** `expand`: open the browser full size, as a handoff's Take over does. */
 export type BrowserSignIn = { url: string; site: string; nonce: number; expand?: boolean };
@@ -47,8 +55,11 @@ function tabsOf(value: unknown): BrowserTab[] {
  * it, else over the v1 live view. Security: a new connection never replays old input. Only the server gives this view a
  * hold: one of the same person's, when none of their views uses it or when they take it over here.
  */
-export function LiveBrowser({ bot, signIn, page }: { bot: Bot; signIn?: BrowserSignIn; page?: BrowserPage }) {
+/** `fullView`: each new value opens the browser over the whole window. `composer`: the bot's message box, under the
+ * page while the browser fills the window. */
+export function LiveBrowser({ bot, signIn, page, fullView, composer }: { bot: Bot; signIn?: BrowserSignIn; page?: BrowserPage; fullView?: number; composer?: ReactNode }) {
   const { state } = useStore();
+  const { capabilities } = useDesktopCapabilities();
   const [fallback, setFallback] = useState(false);
   const stream = state.config?.browserEngine?.engine === "chrome" && !fallback;
   const [noDesktop, setNoDesktop] = useState(false);
@@ -60,6 +71,8 @@ export function LiveBrowser({ bot, signIn, page }: { bot: Bot; signIn?: BrowserS
   const pageNotFromFrames = useRef(false);
   pageNotFromFrames.current = desktopView || paneMode;
   const [attempt, setAttempt] = useState(0);
+  const [notesByTab, setNotesByTab] = useState<Record<string, BrowserNotesView>>({});
+  const [noteTexts, setNoteTexts] = useState<Record<string, string>>({});
   const [connected, setConnected] = useState(false);
   const [control, setControl] = useState<PreviewStreamControl | null>(null);
   const [tabs, setTabs] = useState<BrowserTab[]>([]);
@@ -80,6 +93,8 @@ export function LiveBrowser({ bot, signIn, page }: { bot: Bot; signIn?: BrowserS
   const [masked, setMasked] = useState(false);
   const [fullscreen, setFullscreen] = useState(false);
   const [maximized, setMaximized] = useState(false);
+  const [previewing, setPreviewing] = useState(false);
+  useEffect(() => { if (fullView) setMaximized(true); }, [fullView]);
   const [passkeyDismissed, setPasskeyDismissed] = useState("");
   const floating = useBrowserPictureInPicture();
   const pageVisible = usePageVisible();
@@ -210,6 +225,10 @@ export function LiveBrowser({ bot, signIn, page }: { bot: Bot; signIn?: BrowserS
       const next = message.setting as PreviewViewportSetting | undefined;
       if (next && (next.mode === "fill" || next.mode === "preset")) setSetting(next);
       if (typeof message.zoom === "number") setZoom(message.zoom);
+    } else if (message.type === "notes" && typeof message.tabId === "string") {
+      const tabId = message.tabId;
+      const notes = Array.isArray(message.notes) ? message.notes.map(browserNoteOf).filter((note) => note !== null) : [];
+      setNotesByTab((all) => ({ ...all, [tabId]: { picking: message.picking === true, notes } }));
     } else if (message.type === "inputHalted") {
       setNotReaching(message.halted === true);
     } else if (message.type === "starting") {
@@ -289,10 +308,14 @@ export function LiveBrowser({ bot, signIn, page }: { bot: Bot; signIn?: BrowserS
   };
   // The maximized panel swallows its Escape (defaultPrevented) so the same press cannot close a dialog beneath.
   // Capture: listeners registered before this panel must see the key already refused.
+  const composerHost = useRef<HTMLDivElement>(null);
+  const activeTabId = tabs.find((tab) => tab.active)?.tabId ?? "";
+  const pageNotes = notesByTab[activeTabId] ?? NO_NOTES;
   useEffect(() => {
-    if (!maximized) return;
+    if (!maximized || pageNotes.picking) return;
     const onKey = (event: KeyboardEvent) => {
       if (event.key !== "Escape" || event.defaultPrevented) return;
+      if (event.target instanceof Node && composerHost.current?.contains(event.target)) return;
       event.preventDefault();
       if (fullscreen && document.fullscreenElement === panel.current) {
         void document.exitFullscreen().catch(() => {});
@@ -301,7 +324,20 @@ export function LiveBrowser({ bot, signIn, page }: { bot: Bot; signIn?: BrowserS
     };
     window.addEventListener("keydown", onKey, true);
     return () => window.removeEventListener("keydown", onKey, true);
-  }, [maximized, fullscreen]);
+  }, [maximized, fullscreen, pageNotes.picking]);
+  useEffect(() => {
+    if (!pageNotes.picking) return;
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key !== "Escape") return;
+      if (!event.shiftKey && !(event.target instanceof Node && composerHost.current?.contains(event.target))) {
+        event.preventDefault();
+        event.stopPropagation();
+      }
+      clientRef.current?.send({ type: "notesPick", on: false });
+    };
+    window.addEventListener("keydown", onKey, true);
+    return () => window.removeEventListener("keydown", onKey, true);
+  }, [pageNotes.picking]);
 
   const restart = () => {
     if (!window.confirm(t("browser.panel.confirmRestart"))) return;
@@ -320,6 +356,7 @@ export function LiveBrowser({ bot, signIn, page }: { bot: Bot; signIn?: BrowserS
   const heldElsewhere = control?.controller === "another-viewer";
   const commandsReady = connected && !heldElsewhere;
   const you = control?.controller === "you";
+  const notesReady = stream && connected && you;
   // A page nobody can see keeps the stream off. A viewer holding the browser keeps it: their hold pauses the bot, so
   // closing the view to save frames would hand the browser over while nobody watches.
   const shown = pageVisible || you;
@@ -333,8 +370,9 @@ export function LiveBrowser({ bot, signIn, page }: { bot: Bot; signIn?: BrowserS
   const profile = state.config?.browserProfiles?.find((candidate) => candidate.id === bot.browserProfile);
   const importable = cookieImportAvailable(state.config) && bot.browserProfile !== "guest"
     && !(profile?.browser === "chrome" && state.config?.browserEngine?.myChrome === true);
-  // A page's alert, confirm or prompt is answered in the panel's own card, under where the native pane would be.
-  const paneVisible = paneMode && shown && connected && !asleep && !heldElsewhere && !gone && !starting && !obscured && !control?.dialog;
+  // A page's alert, confirm or prompt, and a site's HTTP sign-in, are answered in the panel's own cards, under where the native pane would be.
+  const [signingIn, setSigningIn] = useState(false);
+  const paneVisible = paneMode && shown && connected && !asleep && !heldElsewhere && !gone && !starting && !obscured && !control?.dialog && !signingIn && !(previewing && !maximized);
   const paneShown = useRef(paneVisible);
   const placePane = useRef<() => void>(() => {});
   // While the app shows the pane, the stream underneath sends no frames; it resumes as soon as the pane hides.
@@ -374,10 +412,20 @@ export function LiveBrowser({ bot, signIn, page }: { bot: Bot; signIn?: BrowserS
   useEffect(() => { placePane.current(); }, [paneVisible, paneMode, bot.id, bot.browserProfile, scopedThread, tabs]);
   const pipSupported = stream && supportsBrowserPictureInPicture();
   const passkeyWall = passkeyWallAt(nav.url);
-  return <div ref={panel} className={maximized
-    ? "fixed inset-0 z-50 flex flex-col overflow-hidden bg-card text-ink"
+  // Electron draws a WebContentsView above the page DOM, so with the native pane the dock sits under the page.
+  const dock = <div data-browser-dock="" className={cn("pointer-events-none z-20 flex flex-col items-center gap-2 px-6", paneMode ? "relative shrink-0 py-3" : "absolute inset-x-0 bottom-4")}>
+    <BrowserViewerPill bot={bot} you={paneMode ? paneHold.held : you} pending={takeStatus === "pending" || takeStatus === "slow"} onTake={takeControl} onStop={handBack} onDone={() => paneHold.set(false)} onCollapse={() => setMaximized(false)} />
+    {composer ? <div ref={composerHost} data-browser-composer="" className="pointer-events-auto w-full max-w-[640px]">{composer}</div> : null}
+  </div>;
+  const framed = windowFramed(capabilities);
+  // macOS: the traffic lights sit at 12-72px of a framed window's 28px bar, 16px in and down without the frame.
+  const titleBar = capabilities.windowChrome === "mac-inset" ? framed ? "h-7 pl-20 pr-2" : "h-12 pl-[88px] pr-3"
+    : capabilities.windowChrome === "win-caption" && framed ? "h-8 pl-2 pr-[140px]" : "h-10 px-2";
+  return <div ref={panel} data-browser-full-view={maximized ? "" : undefined} className={maximized
+    ? "fixed inset-0 z-50 flex flex-col overflow-hidden bg-frame text-ink"
     : "flex min-h-0 flex-1 flex-col overflow-hidden rounded-2xl border border-hairline/40 bg-card text-ink"} data-browser-transport={stream ? "stream" : "live"}>
     <ChromeRow
+      key={bot.browserProfile ?? ""}
       ref={address}
       botName={bot.name}
       tabs={tabs}
@@ -391,6 +439,9 @@ export function LiveBrowser({ bot, signIn, page }: { bot: Bot; signIn?: BrowserS
       fullscreen={fullscreen}
       maximized={maximized}
       pillBelow={maximized}
+      fullView={maximized ? { titleBar, dragProps: captionChrome(capabilities.windowChrome).dragProps, onBack: toggleMaximize } : undefined}
+      previews={{ shown: previewing, onToggle: () => setPreviewing((value) => !value) }}
+      notes={notesReady ? { picking: pageNotes.picking, onToggle: () => clientRef.current?.send({ type: "notesPick", on: !pageNotes.picking }) } : undefined}
       onCommand={interact}
       onAddress={(text) => {
         const url = resolveAddressBarInput(text);
@@ -424,6 +475,7 @@ export function LiveBrowser({ bot, signIn, page }: { bot: Bot; signIn?: BrowserS
         onRestart={restart}
       /></>}
     />
+    <div className={maximized ? "flex min-h-0 flex-1 flex-col overflow-hidden rounded-t-xl border-t border-hairline/40 bg-card" : "contents"}>
     {(error || (notReaching && connected)) && <div role="alert" className="flex shrink-0 items-center justify-between gap-2 border-b border-hairline/30 px-3 py-2 text-[12px] text-danger"><span>{notReaching && connected ? t("browser.input.notReaching") : error}</span>{(!connected || notReaching) && <button className="shrink-0 underline" onClick={reconnect}>{t("browser.panel.reconnect")}</button>}</div>}
     {takeStatus === "stale" && <div role="status" className="shrink-0 border-b border-hairline/30 px-3 py-1.5 text-[12px] text-accent-text">{t("browser.control.stale", { name: bot.name })}</div>}
     {passkeyWall && passkeyDismissed !== nav.url && <PasskeyNotice wall={passkeyWall} botName={bot.name} onDismiss={() => setPasskeyDismissed(nav.url)} />}
@@ -444,6 +496,8 @@ export function LiveBrowser({ bot, signIn, page }: { bot: Bot; signIn?: BrowserS
           onGone={() => setGone(true)}
           onClose={(code, reason) => { if (code === 1013 && reason) setError(reason); }}
           onLeave={() => address.current?.focus()}
+          noticesRaised={maximized && Boolean(composer)}
+          onSignInShown={setSigningIn}
         />
       ) : null}
       {shown && desktopView && connected && !starting && !asleep && !gone && !heldElsewhere ? (
@@ -466,8 +520,28 @@ export function LiveBrowser({ bot, signIn, page }: { bot: Bot; signIn?: BrowserS
             : gone ? <button type="button" className="rounded-lg border border-hairline px-3 py-1.5 text-[12px] text-ink hover:bg-inset" onClick={reconnect}>{t("browser.panel.reconnect")}</button> : null}
         </div>
       ) : null}
+      {previewing && !maximized ? <TabPreviews
+        botId={bot.id}
+        tabs={tabs}
+        scope={scopedThread ? { threadId: scopedThread } : {}}
+        ready={commandsReady}
+        onOpen={(tabId) => { interact({ type: "tabSelect", tabId }); setPreviewing(false); setMaximized(true); }}
+        onClose={(tabId) => interact({ type: "tabClose", tabId })}
+        onNew={() => { interact({ type: "tabNew" }); setPreviewing(false); }}
+      /> : null}
+      {maximized && !paneMode ? dock : null}
     </div>
-    {maximized && <BrowserViewerPill bot={bot} you={paneMode ? paneHold.held : you} pending={takeStatus === "pending" || takeStatus === "slow"} onTake={takeControl} onStop={handBack} onDone={() => paneHold.set(false)} onCollapse={() => setMaximized(false)} />}
+    {notesReady ? <ElementNotesTray
+      botName={bot.name}
+      view={pageNotes}
+      written={noteTexts}
+      onWrite={(id, text) => setNoteTexts((all) => ({ ...all, [id]: text }))}
+      onPick={(on) => clientRef.current?.send({ type: "notesPick", on })}
+      onRemove={(id) => clientRef.current?.send({ type: "notesRemove", id })}
+      onSend={(text) => { appendComposerDraft(`bot:${bot.id}:${bot.threadId ?? ""}`, text); clientRef.current?.send({ type: "notesClear" }); setNoteTexts((all) => Object.fromEntries(Object.entries(all).filter(([id]) => !pageNotes.notes.some((note) => note.id === id)))); }}
+    /> : null}
+    {maximized && paneMode ? dock : null}
+    </div>
     <dialog ref={profilesDialog} onClose={() => setShowProfiles(false)} onClick={(e) => { if (e.target === e.currentTarget) setShowProfiles(false); }} className="m-auto w-[min(420px,calc(100%-32px))] max-h-[80vh] overflow-auto rounded-2xl border border-hairline/50 bg-card p-5 text-ink shadow-2xl backdrop:bg-black/40">
       <div className="mb-4 flex items-center justify-between"><h2 className="text-[15px] font-medium">{t("browser.panel.profiles")}</h2><button className={button} aria-label={t("browser.panel.closeProfiles")} onClick={() => setShowProfiles(false)}><X size={16} /></button></div>
       {(heldElsewhere || (you && takeStatus !== "")) && <p className="mb-3 text-[12px] text-ink-secondary">{t(heldElsewhere ? "browser.profiles.heldElsewhere" : "browser.profiles.busy")}</p>}
@@ -484,10 +558,11 @@ export function LiveBrowser({ bot, signIn, page }: { bot: Bot; signIn?: BrowserS
         {masked && <p className="flex items-center gap-1 text-[12px] text-ink-tertiary"><LockKeyhole size={11} aria-hidden="true" />{t("browser.typeSecret.note")}</p>}
         <button disabled={!typingReady} className="self-end rounded-lg bg-accent px-4 py-2 text-[12px] text-accent-ink disabled:opacity-40">{t("browser.panel.typeButton")}</button></form>
     </dialog>
+    {maximized && <WindowCaptionButtons visible={capabilities.windowChrome === "win-caption" && Boolean(window.ogb?.windowControls)} />}
   </div>;
 }
 
-export function BrowserPanel({ bot, signIn, page }: { bot: Bot; signIn?: BrowserSignIn; page?: BrowserPage }) {
+export function BrowserPanel({ bot, signIn, page, fullView, composer }: { bot: Bot; signIn?: BrowserSignIn; page?: BrowserPage; fullView?: number; composer?: ReactNode }) {
   const { state } = useStore();
   const engine = state.config?.browserEngine;
   const [requested, setRequested] = useState(false);
@@ -502,7 +577,7 @@ export function BrowserPanel({ bot, signIn, page }: { bot: Bot; signIn?: Browser
     finally { setRequested(false); }
   };
   if (bot.browser === false) return <div className="p-5 text-[13px] text-ink-secondary">{t("browser.panel.enableBot")}</div>;
-  if (engine?.kind === "engine" && !installing && !engine.installError) return <LiveBrowser key={bot.id} bot={bot} signIn={signIn} page={page} />;
+  if (engine?.kind === "engine" && !installing && !engine.installError) return <LiveBrowser key={bot.id} bot={bot} signIn={signIn} page={page} fullView={fullView} composer={composer} />;
   return <div className="flex min-h-0 flex-1 flex-col items-start justify-center gap-3 rounded-xl bg-card p-5">
     <div className="text-[15px] font-medium text-ink">{engine?.kind === "engine" ? t("browser.panel.installIncomplete") : t("browser.panel.engineNotInstalled")}</div>
     <p className="text-[13px] leading-relaxed text-ink-secondary">{engine?.kind === "engine" ? t("browser.panel.installIncompleteHelp") : engine?.installable && admin !== false ? t("browser.panel.engineNotInstalledHelp", { name: bot.name }) : browserUnavailableReason(state.config)}</p>

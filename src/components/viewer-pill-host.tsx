@@ -58,8 +58,6 @@ export function usePaneHold(botId: string, threadId: string | null, enabled: boo
   return { held: enabled && held, set };
 }
 
-/** Under a full-size browser: the one pill, centred. It sits below the page rather than over it, since the desktop app's
- * native pane draws above anything laid over the page; the browser's own Restore folds the viewer. */
 export function BrowserViewerPill({ bot, you, pending, onTake, onStop, onCollapse, onDone }: {
   bot: Pick<Bot, "id">;
   /** This person drives the browser now. */
@@ -75,7 +73,7 @@ export function BrowserViewerPill({ bot, you, pending, onTake, onStop, onCollaps
   const help = useWaitingHelp(bot.id, true);
   const { busy, done } = useDone(help, () => { onDone?.(); onCollapse(); });
   return (
-    <div data-viewer-pill-row="" className="relative flex shrink-0 items-center justify-center border-t border-hairline/30 px-4 py-2.5">
+    <div data-viewer-pill-row="" className="pointer-events-none flex shrink-0 items-center justify-center">
       <ViewerPill state={viewerPillState({ inControl: you, requestPending: help !== null })} busy={busy || pending} onTake={onTake} onStop={onStop} onDone={done} />
     </div>
   );

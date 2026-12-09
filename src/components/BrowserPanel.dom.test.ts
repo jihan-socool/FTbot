@@ -73,7 +73,7 @@ describe("the browser panel's Maximize", () => {
   it("overlays the window from the control, then Escape restores the panel without closing a dialog beneath", async () => {
     click(maximizeButton());
     expect(skyward()).toBe(true);
-    expect(maximizeButton()?.getAttribute("aria-label")).toBe("Restore size");
+    expect(host.querySelector("[data-browser-back-to-chat]")).not.toBeNull();
 
     const event = pressEscape();
     expect(event.defaultPrevented).toBe(true);
@@ -97,15 +97,78 @@ describe("the browser panel's Maximize", () => {
     expect(dialogCloses).toHaveBeenCalledTimes(1);
   });
 
-  it("restores the panel when clicking Restore size", async () => {
+  it("restores the panel from Back to chat in the title bar", async () => {
     click(maximizeButton());
     expect(skyward()).toBe(true);
-    expect(maximizeButton()?.getAttribute("aria-label")).toBe("Restore size");
+    const back = host.querySelector<HTMLButtonElement>("[data-browser-title-bar] [data-browser-back-to-chat]");
+    expect(back?.textContent).toBe("Back to chat");
 
-    click(maximizeButton());
+    click(back);
     await settle();
     expect(skyward()).toBe(false);
     expect(maximizeButton()?.getAttribute("aria-label")).toBe("Maximize");
+  });
+
+  it("opens over the whole window when asked, with the bot's message box floating over the page", async () => {
+    flushSync(() => root.render(createElement(LiveBrowser, { bot, fullView: 1, composer: createElement("textarea", { "aria-label": "Message" }) })));
+    await settle();
+    expect(skyward()).toBe(true);
+    const dock = host.querySelector("[data-browser-dock]")!;
+    expect(dock.className.split(" ")).toEqual(expect.arrayContaining(["absolute", "bottom-4"]));
+    expect(dock.querySelector("[data-viewer-pill-row]")).not.toBeNull();
+    expect(dock.querySelector("[data-browser-composer] textarea")).not.toBeNull();
+
+    click(host.querySelector("[data-browser-back-to-chat]"));
+    await settle();
+    expect(skyward()).toBe(false);
+    expect(host.querySelector("[data-browser-composer]")).toBeNull();
+  });
+
+  it("leaves Escape in the full view's message box to the message box", async () => {
+    flushSync(() =>
+      root.render(createElement(LiveBrowser, { bot, fullView: 1, composer: createElement("textarea", { "aria-label": "Message" }) })),
+    );
+    await settle();
+    const message = host.querySelector<HTMLTextAreaElement>("[data-browser-composer] textarea")!;
+    flushSync(() => message.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })));
+    expect(skyward()).toBe(true);
+  });
+
+  it("shows tab previews in the side panel, and a preview opens its tab in full view", async () => {
+    flushSync(() => root.render(createElement(LiveBrowser, { bot })));
+    await settle();
+    flushSync(() => surface.props?.onConnectedChange?.(true));
+    flushSync(() => surface.props?.onMessage?.({ type: "tabs", tabs: [{ tabId: "t1", title: "Shop", url: "https://shop.example/", active: true }] }));
+    await settle();
+    click(host.querySelector("[aria-label='Show tab previews']"));
+    await settle();
+    expect(host.querySelector("[data-tab-previews] [data-tab-preview='t1']")).not.toBeNull();
+    click(host.querySelector("[data-tab-preview='t1'] button"));
+    await settle();
+    expect(skyward()).toBe(true);
+    expect(host.querySelector("[data-tab-previews]")).toBeNull();
+  });
+
+  it("leaves the full view on Escape from the control pill above the message box", async () => {
+    flushSync(() =>
+      root.render(createElement(LiveBrowser, { bot, fullView: 1, composer: createElement("textarea", { "aria-label": "Message" }) })),
+    );
+    await settle();
+    const pill = host.querySelector<HTMLElement>("[data-browser-dock] [data-viewer-pill-row] button")!;
+    flushSync(() => pill.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })));
+    await settle();
+    expect(skyward()).toBe(false);
+  });
+
+  it("keeps Enter in the address bar to the page, not the full view's window buttons beside it", async () => {
+    flushSync(() => root.render(createElement(LiveBrowser, { bot, fullView: 1 })));
+    await settle();
+    const requestFullscreen = vi.fn(() => Promise.resolve());
+    panel().requestFullscreen = requestFullscreen;
+    const form = host.querySelector<HTMLInputElement>('input[aria-label="Browser address"]')!.form!;
+    for (const button of form.querySelectorAll("button")) expect(button.type).toBe("button");
+    flushSync(() => form.requestSubmit());
+    expect(requestFullscreen).not.toHaveBeenCalled();
   });
 
   it("opts out of window dragging so toolbar clicks reach buttons instead of moving the window", () => {

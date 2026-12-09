@@ -17,6 +17,7 @@ import { SecretGuard } from "./secrets.ts";
 import { resolveElement } from "./selectors.ts";
 import { takeSnapshot, visibleText, type Snapshot } from "./snapshot.ts";
 import { releaseSession, setUpDocumentSession, setUpWorkerSession, type TargetSetup } from "./targets.ts";
+import { ElementNotes } from "./element-notes.ts";
 import { Lifecycle, waitFor, type LoadState, type WaitConditions, type WaitContext } from "./wait.ts";
 import { extensionPage } from "../extensions.ts";
 
@@ -80,6 +81,7 @@ export class CdpPage implements ActionContext, WaitContext {
   readonly health: PageHealth;
   readonly lifecycle: Lifecycle;
   readonly navigations: Navigations;
+  readonly notes: ElementNotes;
   readonly secrets = new SecretGuard();
   /** Resolves once the tab is configured and running. */
   readonly ready: Promise<void>;
@@ -106,6 +108,7 @@ export class CdpPage implements ActionContext, WaitContext {
     this.health = new PageHealth(() => this.url());
     this.lifecycle = new Lifecycle(session, info.targetId);
     this.navigations = new Navigations(session, this.frames, this.lifecycle);
+    this.notes = new ElementNotes(this);
     this.dialogs.watch(session);
     if (host.setup.handleAuth) this.auth.watch(session);
     this.fileChoosers.watch(session);

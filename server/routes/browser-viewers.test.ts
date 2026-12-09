@@ -77,8 +77,9 @@ afterEach(async () => {
   for (const folder of folders.splice(0)) await removeTempDir(folder);
 });
 
-async function serve({ attach, current = () => true, download, audience = () => "team", action = async () => ({ ok: true }), inputLog, desktopView = true, hold = () => null, authorize = async () => null }: {
+async function serve({ attach, current = () => true, download, audience = () => "team", action = async () => ({ ok: true }), inputLog, desktopView = true, hold = () => null, previewTab, authorize = async () => null }: {
   desktopView?: boolean;
+  previewTab?: (tabId: string) => Promise<Buffer> | null;
   attach?: (options: ViewerOptions, push: (output: ViewerOutput) => void) => Promise<Viewer>;
   current?: () => boolean;
   download?: (id: string) => Download | undefined;
@@ -136,6 +137,7 @@ async function serve({ attach, current = () => true, download, audience = () => 
       },
       download: (_browser, id) => download?.(id),
       hold: (_browser, tab, held) => hold(tab, held),
+      ...(previewTab ? { previewTab: (_browser: unknown, tabId: string) => previewTab(tabId) } : {}),
     },
     audience: (_auth, threadId) => audience(threadId),
     browser: async (botId, opened) => {
@@ -630,5 +632,30 @@ describe("the person's hold on a desktop pane tab", () => {
     const refused = await post(fixture, { held: true, tab: "t1" });
     expect(refused.status).toBe(409);
     expect((await refused.json() as { error: string }).error).toContain("desktop app");
+  });
+});
+
+describe("a tab's picture for the panel's previews", () => {
+  const get = (fixture: Fixture, tab = "t1") => fetch(`http://${fixture.origin}/api/bots/pepper/browser/tabs/${tab}/preview`);
+
+  it("answers the tab's JPEG", async () => {
+    const asked: string[] = [];
+    const fixture = await serve({ previewTab: async (tab) => { asked.push(tab); return Buffer.from("jpeg"); } });
+    const answer = await get(fixture, "t7");
+    expect(answer.status).toBe(200);
+    expect(answer.headers.get("content-type")).toBe("image/jpeg");
+    expect(await answer.text()).toBe("jpeg");
+    expect(asked).toEqual(["t7"]);
+  });
+
+  it("is checked as a view of the browser is, and refuses a busy or old browser", async () => {
+    const asked: string[] = [];
+    const previewTab = async (tab: string) => { asked.push(tab); return Buffer.from("jpeg"); };
+    expect((await get(await serve({ previewTab, audience: () => null }))).status).toBe(404);
+    expect((await get(await serve({ previewTab, current: () => false }))).status).toBe(409);
+    expect(asked).toEqual([]);
+    expect((await get(await serve({ previewTab: async () => { throw new Error("a person holds the browser"); } }))).status).toBe(409);
+    expect((await get(await serve({ previewTab: () => null }))).status).toBe(409);
+    expect((await get(await serve({ previewTab }), "x1")).status).not.toBe(200);
   });
 });
