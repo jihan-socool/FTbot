@@ -7,7 +7,6 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { botStatus, botWorking, homeSections, lastLine, openAsks, type Model, type WireBot } from "../lib/model.ts";
 import { useFtbot } from "../state/ftbot.tsx";
 import { BotAvatar, ConnectionBanner } from "../ui/components.tsx";
-import { GlassPill } from "../ui/glass.tsx";
 import { useTheme } from "../ui/theme.ts";
 import { rowTime } from "../ui/time.ts";
 
@@ -69,7 +68,6 @@ export default function BotsScreen() {
   const { pairing, status, model, error, refresh, retry, markAllRead, stop, createBot } = useFtbot();
   const [refreshing, setRefreshing] = useState(false);
   const [query, setQuery] = useState("");
-  const [barHeight, setBarHeight] = useState(0);
   const { main, team } = homeSections(model);
   const everyBot = main ? [main, ...team] : team;
   const needle = query.trim().toLowerCase();
@@ -142,14 +140,12 @@ export default function BotsScreen() {
       </View>
       <ConnectionBanner status={status} onRetry={retry} />
       {error && connected ? <Text style={[styles.time, styles.error, { color: theme.danger }]}>{error}</Text> : null}
-      <View style={{ flex: 1 }}>
       <FlatList
         data={bots}
         keyExtractor={(bot) => bot.id}
         keyboardDismissMode="interactive"
         keyboardShouldPersistTaps="handled"
-        contentContainerStyle={{ paddingBottom: 16 + barHeight }}
-        scrollIndicatorInsets={{ bottom: barHeight }}
+        contentContainerStyle={{ paddingBottom: 16 }}
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={async () => { setRefreshing(true); await refresh(); setRefreshing(false); }} />}
         ListEmptyComponent={
           needle ? (
@@ -160,8 +156,8 @@ export default function BotsScreen() {
         }
         renderItem={({ item: bot }) => <BotRow bot={bot} model={model} main={bot === main} onPress={() => open(bot)} onLongPress={() => actions(bot)} />}
       />
-      <View style={[styles.searchBar, { paddingBottom: Math.max(insets.bottom, 8) }]} onLayout={(event) => setBarHeight(event.nativeEvent.layout.height)}>
-        <GlassPill style={styles.search}>
+      <View style={[styles.searchBar, { paddingBottom: Math.max(insets.bottom, 8) }]}>
+        <View style={[styles.search, { backgroundColor: theme.surface, borderColor: theme.border }]}>
           <SymbolView name="magnifyingglass" size={16} tintColor={theme.muted} />
           <TextInput
             value={query}
@@ -174,8 +170,7 @@ export default function BotsScreen() {
             accessibilityLabel="Search bots"
             style={[styles.searchInput, { color: theme.text }]}
           />
-        </GlassPill>
-      </View>
+        </View>
       </View>
     </KeyboardAvoidingView>
   );
@@ -199,7 +194,7 @@ const styles = StyleSheet.create({
   unread: { width: 8, height: 8, borderRadius: 4 },
   empty: { textAlign: "center", padding: 32 },
   error: { paddingHorizontal: 20, paddingBottom: 8 },
-  searchBar: { position: "absolute", left: 0, right: 0, bottom: 0, paddingHorizontal: 16, paddingTop: 6 },
-  search: { flexDirection: "row", alignItems: "center", gap: 8, height: 44, borderRadius: 22, paddingHorizontal: 14 },
+  searchBar: { paddingHorizontal: 16, paddingTop: 6 },
+  search: { flexDirection: "row", alignItems: "center", gap: 8, height: 44, borderRadius: 22, borderWidth: StyleSheet.hairlineWidth, paddingHorizontal: 14 },
   searchInput: { flex: 1, fontSize: 17, height: 44 },
 });

@@ -24,15 +24,11 @@ type Row = { kind: "ask"; ask: Ask } | { kind: "bot"; bot: WireBot };
 export default function InboxScreen() {
   const theme = useTheme();
   const router = useRouter();
-  const { status, model, refresh, retry, answer, switchChat } = useFtbot();
+  const { status, model, refresh, retry, answer } = useFtbot();
   const [refreshing, setRefreshing] = useState(false);
   const { asks, waiting } = openAsks(model);
   const rows: Row[] = [...asks.map((ask) => ({ kind: "ask" as const, ask })), ...waiting.map((bot) => ({ kind: "bot" as const, bot }))];
   const openChat = (bot: WireBot) => router.push({ pathname: "/chat/[botId]", params: { botId: bot.id } });
-  const openAsk = async ({ bot, threadId }: Ask) => {
-    if (threadId !== bot.threadId) await switchChat(bot, threadId).catch(() => {});
-    openChat(bot);
-  };
 
   return (
     <View style={{ flex: 1, backgroundColor: theme.background }}>
@@ -51,7 +47,7 @@ export default function InboxScreen() {
         }
         renderItem={({ item: row }) => row.kind === "ask" ? (
           <View style={{ gap: 6 }}>
-            <Pressable onPress={() => void openAsk(row.ask)} style={({ pressed }) => [styles.from, pressed && { opacity: 0.55 }]} accessibilityRole="link">
+            <Pressable onPress={() => openChat(row.ask.bot)} style={({ pressed }) => [styles.from, pressed && { opacity: 0.55 }]} accessibilityRole="link">
               <BotAvatar bot={row.ask.bot} size={28} />
               <Text style={[styles.name, { color: theme.text }]} numberOfLines={1}>{row.ask.bot.name}</Text>
               <Text style={[styles.time, { color: theme.faint }]}>{ago(row.ask.message.at)}</Text>
