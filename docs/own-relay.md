@@ -54,6 +54,9 @@ node server/cli-own-relay.ts use relay.example.com
 It prints a line that starts with `RELAY_TOKEN_KEYS=`. Keep it for step 3. It is the public half of your Mac's key,
 so it is safe to copy to the server. The private half stays in `~/.ftbot/own-relay-key.json` on the Mac.
 
+You can give up to 4 hostnames. Together they must fit in the pairing QR code, so FTbot refuses a list that is too
+long.
+
 `node server/cli-own-relay.ts status` prints the line again. `node server/cli-own-relay.ts off` stops using the
 relay; the key stays, so turning it back on keeps your paired phones. With the headless server, `ftbot relay use`,
 `status` and `off` do the same.

@@ -26,6 +26,7 @@ import {
   shouldPrepareSecureAddress,
   startNonOverlappingPhoneSetupPoll,
   type PhonePairingAttemptLock,
+  type RelayPairingSnapshot,
   type PhonePairingAttemptQueue,
 } from "./phone-setup";
 
@@ -227,7 +228,7 @@ describe("phone setup flow", () => {
   it("lets the relay carry a pairing only with the encrypted connection on and a direct route to open on", () => {
     const relayOn = {
       enabled: true, port: 8810, endpoints: [], lan: "192.168.1.34",
-      routes: { relay: { on: true } }, e2e: { enabled: true },
+      routes: { relay: { on: true } }, e2e: { enabled: true, descriptor: { h: "host-id", r: ["relay.example.com"] } },
     };
     const withAddress = { ...account("ready"), endpoint: "https://c-opaque.openmausbot.com" };
     expect(relayServesPairing(account("ready"), relayOn)).toBe(true);
@@ -236,6 +237,9 @@ describe("phone setup flow", () => {
     // Encrypted connection off (never admitted to the relay yet): a plain Wi-Fi code is not opened silently.
     expect(relayServesPairing(withAddress, { ...relayOn, e2e: { enabled: false } })).toBe(false);
     expect(relayServesPairing(account("ready"), { ...relayOn, e2e: undefined })).toBe(false);
+    // The key alone, made for Wi-Fi pairing before any relay grant: the QR would carry no relay.
+    expect(relayServesPairing(account("ready"), { ...relayOn, e2e: { enabled: true, descriptor: {} } })).toBe(false);
+    expect(relayServesPairing(account("ready"), { ...relayOn, e2e: { enabled: true, descriptor: null } })).toBe(false);
     // No Wi-Fi address: nothing to open the code on, so no dead end either.
     expect(relayServesPairing(account("ready"), { ...relayOn, lan: null })).toBe(false);
     expect(relayServesPairing(account("ready"), { ...relayOn, routes: { relay: { on: false } } })).toBe(false);
@@ -249,9 +253,9 @@ describe("phone setup flow", () => {
   });
 
   it("opens through the relay at once, or once the address request switched it on, and otherwise keeps waiting", async () => {
-    const relayOn = {
+    const relayOn: RelayPairingSnapshot = {
       enabled: true, port: 8810, endpoints: [], lan: "192.168.1.34",
-      routes: { relay: { on: true } }, e2e: { enabled: true },
+      routes: { relay: { on: true } }, e2e: { enabled: true, descriptor: { h: "host-id", r: ["relay.example.com"] } },
     };
     const keyless = { ...relayOn, e2e: { enabled: false } };
     const relayOff = { ...relayOn, routes: { relay: { on: false } } };
