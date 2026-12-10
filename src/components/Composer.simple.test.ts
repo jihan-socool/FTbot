@@ -31,7 +31,6 @@ vi.mock("@/state/store", async (importOriginal) => {
     dispatch: fixture.dispatch,
   }) };
 });
-vi.mock("@/lib/analytics", () => ({ track: vi.fn() }));
 vi.mock("@/lib/cloud-guest", async (importOriginal) => ({ ...await importOriginal<typeof import("@/lib/cloud-guest")>(), useReactor: () => "user" }));
 vi.mock("@/lib/use-owner-or-admin", () => ({ useOwnerOrAdmin: () => fixture.admin }));
 vi.mock("@/lib/interface-mode", () => ({ useAdvancedMode: () => fixture.advanced, setAdvancedMode: vi.fn() }));
@@ -200,6 +199,11 @@ describe("the Simple composer in a bot chat", () => {
     const backdrop = container.querySelector("[data-composer-backdrop]")!.className.split(" ");
     expect(backdrop).toEqual(expect.arrayContaining(["bg-app", "top-0", "-bottom-4", "-left-4", "-right-4"]));
     expect(backdrop.some((name) => /gradient|blur|^from-|^to-|^opacity/.test(name))).toBe(false);
+  });
+
+  it("floats over a page with no canvas behind it", () => {
+    render({ bot, floating: true });
+    expect(container.querySelector("[data-composer-backdrop]")).toBeNull();
   });
 
   it("attaches through the same file picker as the paperclip", () => {

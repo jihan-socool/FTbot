@@ -1,6 +1,8 @@
+import { spawnSync } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import { verifyRelayToken } from "../companion/src/e2e/credentials.ts";
@@ -31,6 +33,9 @@ describe("a relay of the person's own", () => {
     }
     expect(() => normalizeOwnRelayHosts([])).toThrow(/1 to 4/);
     expect(() => normalizeOwnRelayHosts(["a.example.com", "b.example.com", "c.example.com", "d.example.com", "e.example.com"])).toThrow(/1 to 4/);
+    const long = (first: string) => `${first}${"a".repeat(62)}.${"b".repeat(63)}.${"c".repeat(63)}.example.com`;
+    expect(() => normalizeOwnRelayHosts(["w", "x", "y", "z"].map(long))).toThrow(/pairing QR code/);
+    expect(normalizeOwnRelayHosts([long("w")])).toEqual([long("w")]);
   });
 
   it("is off until set up, and off again once removed", () => {
@@ -45,6 +50,17 @@ describe("a relay of the person's own", () => {
   it("ignores a hand-edited settings file with a host that is not a plain hostname", () => {
     writeFileSync(join(dir, OWN_RELAY_FILE), JSON.stringify({ v: 1, hosts: ["relay.example.com", "evil.example.com:8443"] }));
     expect(readOwnRelayHosts(dir)).toEqual([]);
+  });
+
+  it("keeps the first hosts that fit the pairing QR from a list saved before the limit", () => {
+    const long = ["w", "x", "y", "z"].map((first) => `${first}${"a".repeat(62)}.${"b".repeat(63)}.${"c".repeat(63)}.example.com`);
+    writeFileSync(join(dir, OWN_RELAY_FILE), JSON.stringify({ v: 1, hosts: long }));
+    const kept = readOwnRelayHosts(dir);
+    expect(kept.length).toBeGreaterThan(0);
+    expect(kept.length).toBeLessThan(long.length);
+    expect(kept).toEqual(long.slice(0, kept.length));
+    expect(() => normalizeOwnRelayHosts(kept)).not.toThrow();
+    expect(ownRelayGrant(dir)?.nodes).toEqual(kept);
   });
 
   it("keeps one private signing key and host id, readable by this user only", () => {
@@ -105,5 +121,19 @@ describe("a relay of the person's own", () => {
     const grant = mintOwnRelayGrant(ownRelayKey(dir), ["relay.example.com"]);
     const descriptor = descriptorFor(generateKeyPair().publicKey, { hostId: Buffer.from(grant.hostId, "base64url"), nodes: grant.nodes });
     expect(parseDescriptor(encodeDescriptor(descriptor))).toMatchObject({ outcome: "ok", descriptor: { h: grant.hostId, r: ["relay.example.com"] } });
+  });
+
+  it("runs straight from a checkout with plain node, in the desktop app's data folder", () => {
+    const script = fileURLToPath(new URL("./cli-own-relay.ts", import.meta.url));
+    const run = (...args: string[]) => spawnSync(process.execPath, ["--disable-warning=ExperimentalWarning", script, ...args], {
+      env: { PATH: process.env.PATH ?? "", OMB_DATA_DIR: dir }, encoding: "utf8",
+    });
+    const used = run("use", "relay.example.com");
+    expect(used.status).toBe(0);
+    expect(used.stdout).toContain(`RELAY_TOKEN_KEYS='${ownRelayTokenKeys(ownRelayKey(dir))}'`);
+    expect(readOwnRelayHosts(dir)).toEqual(["relay.example.com"]);
+    expect(run("use", "relay.example.com:443").status).toBe(2);
+    expect(run("off").status).toBe(0);
+    expect(run("status").status).toBe(1);
   });
 });

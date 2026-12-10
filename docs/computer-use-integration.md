@@ -105,7 +105,7 @@ GNOME/Wayland additionally requires WinRects v8 plus the exact Cua health-report
   `NSScreenCaptureUsageDescription` (mirror `/Applications/CuaDriver.app`'s
   strings).
 - Onboarding: check → explain in-app → deep-link Settings panes
-  (`x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility`
+  (`x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension?Privacy_Accessibility`
   and `?Privacy_ScreenCapture`). Expect macOS 15's ~monthly screen-recording
   re-prompt; the `persistent-content-capture` entitlement is Apple-gated and
   not realistically available to us.

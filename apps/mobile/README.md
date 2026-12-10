@@ -15,6 +15,7 @@ end encrypted either way: the relay passes bytes it cannot read.
 | Reading the pairing QR link (`src/core/pairing.ts`) | Done |
 | Staying connected (`src/core/connection.ts`): routes in order with the last good one first, a growing jittered wait that starts over only after a session stayed open 30 s, a slower wait while the computer is off, an immediate try after a network change, a stop when this phone was removed | Done, tested with fake timers |
 | The relay route (`src/core/dial.ts`, `dial-route.ts`, `pairing.ts` `phoneRoutes`): the relay hello, then the same encrypted session; the relay is tried first, then the direct routes | Done, tested through the real relay |
+| Moving from the relay to a direct route (`src/core/connection.ts`): on the relay, the direct routes are tried 1, 3 and 9 minutes after it opened, a second after a network change or a return to the foreground; the first that opens takes over, and the relay session closes once its requests are done (at most a minute). A direct route that refuses or shows another key leaves the relay alone. The relay stays first for the next connection, since it works from any network | Done, tested with fake timers and through the real relay |
 | An event stream that resumes after a drop with `Last-Event-ID` (`src/core/follow.ts`) | Done |
 | The native WebSocket (`modules/ftbot-socket`): `URLSessionWebSocketTask`, no `Origin` header, one text frame for the relay hello | Done; builds with Xcode |
 | Pairing (`src/app/pair.tsx`, `src/lib/client.ts` `pairWithLink`): scan the QR code, open an `ftbot://pair` link from the Camera app, or paste it; the pairing kept in the Keychain | Done |
@@ -22,6 +23,7 @@ end encrypted either way: the relay passes bytes it cannot read.
 | Chat (`src/app/chat/[botId].tsx`): the bot's current conversation, live, older pages, Markdown, approvals and questions answered in place, the composer | Done |
 | Needs you (`src/app/(tabs)/inbox.tsx`): every open approval and question in one list, with a badge on its tab | Done |
 | Face ID lock, connection banner (countdown, "Computer is off", why it stopped), Settings and unpairing | Done |
+| The computer's models (`src/lib/models.ts`, `src/app/model.tsx`): the chat shows the model it runs on; tap it to pick another of the computer's engines and models, for this chat or as the bot's model. The chat still runs on the computer with its own sign-ins and keys; the phone only chooses | Done; the requests are tested against a real FTbot through the relay (`server/own-relay.e2e.test.ts`) |
 | The view's logic (`src/lib/model.ts`): event frames applied to bots and threads, card answers as the desktop sends them | Done, tested in Node |
 
 `src/core` has no React Native imports, so it runs and is tested in Node.
@@ -40,7 +42,9 @@ end encrypted either way: the relay passes bytes it cannot read.
 
 - A read-only, encrypted copy of the bots and recent chats for when the Mac is off.
 - `Connection.networkChanged()` on an iOS network change (it needs a network-path module); the app does call
-  `resume()` when it returns to the foreground.
+  `resume()` when it returns to the foreground, which also looks for a direct route while on the relay.
+- The model list for a phone paired for chat only: the computer lets only a phone paired as the owner's read its
+  engines (Settings → Devices → Add a device → Phone). A chat-only phone sees no model line.
 - Attachments, images, widgets and live screens: the chat says to open them on the computer. Cards that need more than
   a choice (a reviewed skill, a routine, an MCP change, a question set) and password or sign-in requests are shown, and
   answered on the computer.

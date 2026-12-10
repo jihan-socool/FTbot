@@ -430,6 +430,11 @@ export class LiveRouter {
     return chromeTarget(session, spec) ? this.#chrome.service.holdTab(session, tab, held) : null;
   }
 
+  /** Null when the session runs on agent-browser, which has no tab pictures. */
+  previewTab({ session, spec }: SessionSpec, tabId: string): Promise<Buffer> | null {
+    return chromeTarget(session, spec) ? this.#chrome.service.previewTab(session, tabId) : null;
+  }
+
   download({ session, spec }: SessionSpec, id: string): Download | undefined {
     return chromeTarget(session, spec) ? this.#chrome.service.download(session, id) : undefined;
   }

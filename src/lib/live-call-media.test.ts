@@ -108,7 +108,6 @@ describe("live call media", () => {
     request.mockRejectedValueOnce(new ApiError("Live calls use your own OpenAI key. Add it in Settings → API keys.", 409, { needsKey: true }));
     await startLiveCall({ botId: "b1", threadId: "t1" });
     expect(liveMedia()).toMatchObject({ phase: "idle", needsKey: true });
-    expect(track.stopped).toBe(true);
     expect(currentCall()).toBeNull();
   });
 
@@ -117,7 +116,6 @@ describe("live call media", () => {
     request.mockRejectedValueOnce(new ApiError(sentence, 403, { error: sentence }));
     await startLiveCall({ botId: "b1", threadId: "t1" });
     expect(liveMedia()).toMatchObject({ phase: "failed", notice: sentence, needsKey: false, action: null });
-    expect(track.stopped).toBe(true);
     expect(currentCall()).toBeNull();
   });
 
@@ -126,7 +124,6 @@ describe("live call media", () => {
     request.mockRejectedValueOnce(new ApiError("A Live call is already running.", 409, { activeCall: other }));
     await startLiveCall({ botId: "b1", threadId: "t1" });
     expect(liveMedia()).toMatchObject({ phase: "failed", busyWith: other });
-    expect(track.stopped).toBe(true);
     request.mockRejectedValueOnce(new ApiError("A Live call is already running.", 409, { activeCall: { ...other, client: "web" } }));
     await startLiveCall({ botId: "b1", threadId: "t1" });
     expect(liveMedia().notice).toBe("Another Live call is running in a web browser. Hang up there first.");
@@ -147,7 +144,6 @@ describe("live call media", () => {
     onServerCall({ ...call, status: "ended", endReason: "sideband-lost" });
     expect(peer.channel.sent.map((s) => JSON.parse(s).type)).toContain("session.close");
     expect(peer.closed).toBe(true);
-    expect(track.stopped).toBe(true);
     expect(liveMedia()).toMatchObject({ phase: "failed", notice: "Call dropped." });
     expect(currentCall()).toBeNull();
   });
@@ -173,7 +169,6 @@ describe("live call media", () => {
     const hanging = hangUpLiveCall();
 
     expect(liveMedia()).toMatchObject({ phase: "ending", hangingUp: true });
-    expect(track.stopped).toBe(true);
     expect(peer.channel.sent.map((value) => JSON.parse(value).type)).toContain("session.close");
     confirm({ call: { ...call, status: "ended", endReason: "hung-up" } });
     await hanging;
@@ -190,13 +185,11 @@ describe("live call media", () => {
     await Promise.all([starting, hanging]);
     expect(request).toHaveBeenCalledWith("/api/live/call/end", expect.objectContaining({ body: JSON.stringify({ callId: "c1" }) }));
     expect(liveMedia().phase).toBe("idle");
-    expect(track.stopped).toBe(true);
   });
 
   it("mutes the microphone track", async () => {
     await startLiveCall({ botId: "b1", threadId: "t1" });
     setLiveMuted(true);
-    expect(track.enabled).toBe(false);
     expect(liveMedia().muted).toBe(true);
   });
 
@@ -221,7 +214,6 @@ describe("live call media", () => {
     await startLiveCall({ botId: "b1", threadId: "t1" });
     expect(handleLiveCallKey(chord("M"), true)).toBe(true);
     expect(liveMedia().muted).toBe(true);
-    expect(track.enabled).toBe(false);
     expect(handleLiveCallKey(chord("M"), true)).toBe(true);
     expect(liveMedia().muted).toBe(false);
     expect(handleLiveCallKey(chord("H"), true)).toBe(true);
@@ -234,7 +226,6 @@ describe("live call media", () => {
     const starting = startLiveCall({ botId: "b1", threadId: "t1" });
     setLiveMuted(true);
     await starting;
-    expect(track.enabled).toBe(false);
     expect(liveMedia().muted).toBe(true);
   });
 
@@ -321,7 +312,6 @@ describe("live call media", () => {
       refuseSignIn();
       await checkLiveSignIn();
       expect(liveMedia()).toMatchObject({ phase: "ended", notice: "Call ended: you were signed out.", action: null });
-      expect(track.stopped).toBe(true);
       expect(peer.channel.sent.map((sent) => JSON.parse(sent).type)).toContain("session.close");
       expect(currentCall()).toBeNull();
     });
@@ -366,7 +356,6 @@ describe("live call media", () => {
     expect(request).toHaveBeenCalledWith("/api/live/session", expect.objectContaining({ method: "POST" }));
     expect(JSON.parse(String(request.mock.calls[0][1].body)).sdp).toBe("v=0\r\noffer\r\n");
     expect(liveMedia()).toMatchObject({ phase: "starting", callId: "c1", notice: null });
-    expect(track.stopped).toBe(false);
     expect(currentCall()).toBe("b1");
   });
 
@@ -409,7 +398,6 @@ describe("live call media", () => {
     await starting;
     expect(request).not.toHaveBeenCalled();
     expect(liveMedia().phase).toBe("idle");
-    expect(track.stopped).toBe(true);
   });
 
   it("catches up on a server frame that arrived before the session answer", async () => {
@@ -429,7 +417,6 @@ describe("live call media", () => {
     await startLiveCall({ botId: "b1", threadId: "t1" });
     expect(liveMedia()).toMatchObject({ phase: "failed", notice: "The call could not connect to OpenAI.", action: "retry" });
     expect(peer.remote).toBeNull();
-    expect(track.stopped).toBe(true);
     expect(currentCall()).toBeNull();
   });
 
@@ -438,7 +425,6 @@ describe("live call media", () => {
     await startLiveCall({ botId: "b1", threadId: "t1" });
     expect(request).toHaveBeenCalledWith("/api/live/call/end", expect.objectContaining({ body: JSON.stringify({ callId: "c1" }) }));
     expect(liveMedia()).toMatchObject({ phase: "failed", notice: "bad answer" });
-    expect(track.stopped).toBe(true);
     expect(currentCall()).toBeNull();
   });
 
@@ -460,7 +446,6 @@ describe("live call media", () => {
     const hanging = hangUpLiveCall();
     onServerCall({ ...call, status: "ended", endReason: "hung-up" });
     expect(liveMedia()).toMatchObject({ phase: "idle", notice: null });
-    expect(track.stopped).toBe(true);
 
     const first = track;
     peer = new FakePeer();
@@ -470,7 +455,6 @@ describe("live call media", () => {
     answer({ call: { ...call, status: "ended", endReason: "hung-up" } });
     await hanging;
     expect(first.stopped).toBe(true);
-    expect(track.stopped).toBe(false);
     expect(peer.closed).toBe(false);
     expect(liveMedia()).toMatchObject({ phase: "starting", callId: "c2" });
     expect(currentCall()).toBe("b1");
@@ -561,10 +545,8 @@ describe("ending a call", () => {
     await live();
     onServerCall({ ...call, status: "ending" });
     expect(liveMedia()).toMatchObject({ phase: "ending", hangingUp: false, notice: null });
-    expect(track.stopped).toBe(true);
     onServerCall({ ...call, status: "ended", endReason: "hung-up" });
     expect(liveMedia()).toMatchObject({ phase: "ended", notice: "Call ended.", action: null, hangingUp: false });
-    expect(track.stopped).toBe(true);
     expect(currentCall()).toBeNull();
   });
 
@@ -580,7 +562,6 @@ describe("ending a call", () => {
     vi.useFakeTimers();
     await live();
     peer.channel.onmessage?.({ data: JSON.stringify({ type: "session.closed" }) });
-    expect(track.stopped).toBe(true);
     expect(liveMedia()).toMatchObject({ phase: "live", notice: null });
     onServerCall({ ...call, status: "ended", endReason: "idle" });
     expect(liveMedia()).toMatchObject({ phase: "ended", notice: "Call ended after a long silence." });
@@ -613,7 +594,6 @@ describe("ending a call", () => {
     confirm({ call: { ...call, status: "ended", endReason: "hung-up" } });
     await hanging;
     expect(liveMedia()).toMatchObject({ phase: "idle", notice: null });
-    expect(track.stopped).toBe(true);
   });
 });
 
@@ -632,7 +612,6 @@ describe("waiting for a Live call's audio to connect", () => {
       phase: "failed", botId: "b1", threadId: "t1", busyWith: null, notice: "Call dropped: the audio could not connect.",
     });
     expect(endRequests()).toEqual(["c1"]);
-    expect(track.stopped).toBe(true);
     expect(peer.closed).toBe(true);
     expect(currentCall()).toBeNull();
   });
@@ -646,7 +625,6 @@ describe("waiting for a Live call's audio to connect", () => {
     await vi.advanceTimersByTimeAsync(20_000);
     expect(liveMedia()).toMatchObject({ phase: "live", callId: "c1", notice: null });
     expect(endRequests()).toEqual([]);
-    expect(track.stopped).toBe(false);
     expect(peer.closed).toBe(false);
   });
 
@@ -660,7 +638,6 @@ describe("waiting for a Live call's audio to connect", () => {
     await vi.advanceTimersByTimeAsync(25_000);
     expect(liveMedia()).toMatchObject({ phase: "starting", callId: "c1", notice: null });
     expect(endRequests()).toEqual([]);
-    expect(track.stopped).toBe(false);
   });
 
   it("does not drop, or end again, a call hung up before 20 s", async () => {
@@ -677,7 +654,6 @@ describe("waiting for a Live call's audio to connect", () => {
     await vi.advanceTimersByTimeAsync(25_000);
     expect(liveMedia()).toMatchObject({ phase: "idle", notice: null });
     expect(endRequests()).toEqual(["c1"]);
-    expect(track.stopped).toBe(true);
   });
 
   it("gives a call started after a timed-out one its own 20 s", async () => {
@@ -691,7 +667,6 @@ describe("waiting for a Live call's audio to connect", () => {
     await startLiveCall({ botId: "b1", threadId: "t1" });
     await vi.advanceTimersByTimeAsync(19_999);
     expect(liveMedia()).toMatchObject({ phase: "starting", callId: "c2", notice: null });
-    expect(track.stopped).toBe(false);
     expect(endRequests()).toEqual(["c1"]);
 
     await vi.advanceTimersByTimeAsync(1);

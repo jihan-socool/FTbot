@@ -172,7 +172,6 @@ const __APP_VERSION__: string;
       desktopNotifications?: import("../../electron/desktop-notifications.mjs").DesktopNotificationsBridge;
       /** This computer's own page only: the account's full name, for a first run's profile (system-name.mjs). */
       desktopProfile?: { systemName(): Promise<string | null> };
-      desktopAnalytics?: import("../../electron/desktop-prefs.mjs").DesktopAnalyticsBridge;
       desktopLanguage?: import("../../electron/desktop-prefs.mjs").DesktopLanguageBridge;
       /** This computer's page and My Cloud's own page: the one-time "Get MausBot updates?" answer. */
       updatesConsent?: import("../../electron/updates-consent.mjs").UpdatesConsentBridge;
@@ -409,6 +408,9 @@ const __APP_VERSION__: string;
       permRequestMic(): Promise<boolean>;
       /** Opens System Settings on a privacy pane: mic|screen|speech|accessibility. */
       permOpenSettings(pane: "mic" | "screen" | "speech" | "accessibility"): Promise<void>;
+      /** What macOS lets this app do now, for computer control; null off macOS. Accessibility is read live; macOS
+       * 15+ reports a new Screen Recording grant only after a restart. Absent in older builds of the shell. */
+      permControlStatus?(): Promise<{ accessibility: boolean; screen: boolean } | null>;
       /** Relaunch the local desktop app through its normal shutdown cleanup. */
       relaunch?(): Promise<boolean>;
       /** Copies an engine install command and opens a blank terminal. False
@@ -476,6 +478,8 @@ const __APP_VERSION__: string;
       };
       /** A bot's browser as a native view over its Browser panel (browserEngine.surface "pane"). The main process asks
        * the server which browser the bot's panel shows; the page never names one. */
+      /** A bot's chat in its own window. Main opens one only for its own window's top frame. */
+      chatWindow?: { open(input: { botId: string }): Promise<{ opened: boolean }> };
       browserPane?: {
         show(input: { botId: string; threadId: string | null; profile: string | null; bounds: DesktopWorkspaceBounds | null; visible: boolean }): Promise<{ shown: boolean }>;
         /** The person takes the tab the panel shows from the bot (`held`), or hands it back; the bot may only read a

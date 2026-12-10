@@ -32,6 +32,7 @@ import {
   useDraft,
 } from "./drafts";
 import { citationAttachment, createCitationTextSelector } from "./citations";
+import type { Attachment } from "./composer-attachments";
 import { composeMessage } from "./composer-attachments";
 
 function memoryStorage(): Storage {
@@ -558,5 +559,65 @@ describe("saving typed drafts", () => {
     leavePage();
     expect(writes).toHaveLength(1);
     expect(JSON.parse(writes[0])).toEqual({ "bot:other-window:thread": "theirs" });
+  });
+});
+
+describe("drafts saved by another window", () => {
+  function savedElsewhere(store: Storage, drafts: Record<string, string>) {
+    const oldValue = store.getItem("omb-drafts");
+    const newValue = JSON.stringify(drafts);
+    store.setItem("omb-drafts", newValue);
+    page.dispatchEvent(Object.assign(new Event("storage"), { key: "omb-drafts", storageArea: store, oldValue, newValue }));
+  }
+
+  it("shows the other window's text, so typing here does not save over it", () => {
+    const store = memoryStorage();
+    Object.defineProperty(globalThis, "localStorage", { configurable: true, value: store });
+    setDraft(store, "bot:solo:thread", "first");
+    leavePage();
+    expect(getDraft(store, "bot:solo:thread")).toBe("first");
+    savedElsewhere(store, { "bot:solo:thread": "first, then more" });
+    expect(getDraft(store, "bot:solo:thread")).toBe("first, then more");
+    savedElsewhere(store, {});
+    expect(getDraft(store, "bot:solo:thread")).toBe("");
+  });
+
+  it("forgets a failed send's request once the other window edits the text", () => {
+    const store = memoryStorage();
+    Object.defineProperty(globalThis, "localStorage", { configurable: true, value: store });
+    const id = "bot:retry:thread";
+    recoverFailedComposerSend({ draftId: id, revision: draftRevision(id), sendId: "send-1", threadId: "thread", text: "old", requestText: "old", attachments: [] });
+    leavePage();
+    expect(restoredSendId(id)).toBe("send-1");
+    savedElsewhere(store, { [id]: "new" });
+    expect(restoredSendId(id)).toBeUndefined();
+    expect(restoredRequestText(id)).toBeUndefined();
+  });
+
+  it("keeps a picture this window is still uploading when the other window saves files", () => {
+    const store = memoryStorage();
+    Object.defineProperty(globalThis, "localStorage", { configurable: true, value: store });
+    const id = "bot:files:thread";
+    const uploading = { kind: "image", id: "up", path: "", name: "a.png", size: 1, mime: "image/png", previewUrl: "blob:a", uploading: true } as Attachment;
+    setDraftAttachments(store, id, [uploading]);
+    const saved = { kind: "image", id: "done", path: "/f/b.png", name: "b.png", size: 1, mime: "image/png" };
+    const oldValue = store.getItem("omb-draft-attachments");
+    const newValue = JSON.stringify({ [id]: [saved] });
+    page.dispatchEvent(Object.assign(new Event("storage"), { key: "omb-draft-attachments", storageArea: store, oldValue, newValue }));
+    expect(getDraftAttachments(store, id).map((a) => a.id)).toEqual(["done", "up"]);
+  });
+
+  it("keeps an edit of this window that is not saved yet", () => {
+    vi.useFakeTimers();
+    try {
+      const store = memoryStorage();
+      Object.defineProperty(globalThis, "localStorage", { configurable: true, value: store });
+      setDraft(store, "bot:busy:thread", "typed here");
+      savedElsewhere(store, { "bot:busy:thread": "typed there" });
+      expect(getDraft(store, "bot:busy:thread")).toBe("typed here");
+    } finally {
+      leavePage();
+      vi.useRealTimers();
+    }
   });
 });

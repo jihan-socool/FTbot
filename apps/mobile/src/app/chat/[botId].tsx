@@ -1,5 +1,5 @@
 // One bot's current conversation: messages arrive live, approvals are answered in place, and the composer sends.
-import { Stack, useLocalSearchParams } from "expo-router";
+import { Stack, useLocalSearchParams, useRouter } from "expo-router";
 import { useHeaderHeight } from "expo-router/react-navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ActionSheetIOS, ActivityIndicator, Alert, FlatList, Image, Keyboard, KeyboardAvoidingView, Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
@@ -8,6 +8,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { SymbolView } from "expo-symbols";
 
 import { botStatus, chatRows, currentStep, firstUnread, quietRow, threadWorking, visibleMessages, type ChatRow, type WireMessage } from "../../lib/model.ts";
+import { modelLabel, threadModel } from "../../lib/models.ts";
 import { useFtbot } from "../../state/ftbot.tsx";
 import { BotAvatar, ConnectionBanner, MessageBubble, OutgoingBubble, TimeLine, UnreadLine, WorkingRow, type MessageActions } from "../../ui/components.tsx";
 import { GlassPill } from "../../ui/glass.tsx";
@@ -34,7 +35,8 @@ export default function ChatScreen() {
   const theme = useTheme();
   const insets = useSafeAreaInsets();
   const { botId } = useLocalSearchParams<{ botId: string }>();
-  const { model, status, outbox, upload, loadThread, send, retrySend, discardSend, edit, react, stop, answer, press, markRead, retry, newChat, switchChat } = useFtbot();
+  const router = useRouter();
+  const { model, engines, status, outbox, upload, loadThread, send, retrySend, discardSend, edit, react, stop, answer, press, markRead, retry, newChat, switchChat } = useFtbot();
   const [editing, setEditing] = useState<{ threadId: string; messageId: string; draft: string } | null>(null);
   const [selecting, setSelecting] = useState<string | null>(null);
   const covered = useCovered();
@@ -343,6 +345,21 @@ export default function ChatScreen() {
         </Pressable>
       ) : null}
       <View style={[styles.composer, { paddingBottom: keyboardUp ? 8 : Math.max(insets.bottom, 8) }]} onLayout={(event) => setBarHeight(event.nativeEvent.layout.height)}>
+        {bot && engines ? (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={`Model: ${modelLabel(engines, threadModel(bot, fresh ? undefined : threadId))}`}
+            accessibilityHint={fresh ? "Send the first message, then choose this chat's model" : "Choose this chat's model"}
+            disabled={!open || fresh || !threadId}
+            onPress={() => router.push({ pathname: "/model", params: { botId: bot.id, threadId: threadId! } })}
+            style={styles.modelChip}
+            hitSlop={6}
+          >
+            <SymbolView name="cpu" size={12} tintColor={theme.faint} />
+            <Text style={[type.footnote, { color: theme.muted, flexShrink: 1 }]} numberOfLines={1}>{modelLabel(engines, threadModel(bot, fresh ? undefined : threadId))}</Text>
+            {open && !fresh ? <SymbolView name="chevron.down" size={9} weight="semibold" tintColor={theme.faint} /> : null}
+          </Pressable>
+        ) : null}
         {editing && editing.threadId === threadId ? (
           <View style={styles.editing}>
             <SymbolView name="pencil" size={13} tintColor={theme.muted} />
@@ -443,6 +460,7 @@ const styles = StyleSheet.create({
   chipName: { flexShrink: 1, paddingRight: 18 },
   chipBadge: { position: "absolute", left: 20, top: 20 },
   chipRemove: { position: "absolute", top: -8, right: -8 },
+  modelChip: { flexDirection: "row", alignItems: "center", gap: 5, alignSelf: "flex-start", paddingHorizontal: 8, paddingBottom: 6, maxWidth: "90%" },
   input: { flex: 1, minHeight: 34, maxHeight: 140, paddingTop: 6, paddingBottom: 6 },
   editing: { flexDirection: "row", alignItems: "center", gap: 6, paddingHorizontal: 14, paddingBottom: 6 },
   sheet: { flex: 1 },

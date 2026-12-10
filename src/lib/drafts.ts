@@ -13,6 +13,9 @@ type ChannelMode = "chat" | "goal";
 type DraftRestore = { text: string; attachments: Attachment[]; channelMode?: ChannelMode };
 type DraftRestoreListener = (draft: DraftRestore) => void;
 const restoreListeners = new Map<string, Set<DraftRestoreListener>>();
+type DraftEdit = { text?: string; attachments?: Attachment[] };
+type DraftEditListener = (edit: DraftEdit) => void;
+const editListeners = new Map<string, Set<DraftEditListener>>();
 const channelModeListeners = new Map<string, Set<() => void>>();
 const attachmentPendingCounts = new Map<string, number>();
 const attachmentPendingListeners = new Map<string, Set<() => void>>();
@@ -121,6 +124,41 @@ function saveDrafts(): void {
     }
   }
 }
+
+function parsedValues(raw: string | null): Values {
+  try {
+    const parsed = raw ? JSON.parse(raw) : null;
+    return parsed && typeof parsed === "object" && !Array.isArray(parsed) ? (parsed as Values) : {};
+  } catch {
+    return {};
+  }
+}
+
+/** Another window of this app (a bot's own chat window) saved drafts: show its text and files here too, unless this
+ * window holds an unsaved edit of the same draft. */
+interface StorageChange { storageArea: unknown; key: string | null; oldValue: string | null; newValue: string | null }
+
+function followOtherWindow(event: StorageChange): void {
+  const store = getStore();
+  if (!store || event.storageArea !== store || (event.key !== KEY && event.key !== ATTACHMENTS_KEY)) return;
+  const before = parsedValues(event.oldValue), after = parsedValues(event.newValue);
+  const unsaved = unsavedDrafts.get(store);
+  for (const id of new Set([...Object.keys(before), ...Object.keys(after)])) {
+    if (JSON.stringify(before[id]) === JSON.stringify(after[id]) || unsaved?.has(id)) continue;
+    if (event.key === KEY) {
+      const text = typeof after[id] === "string" ? after[id] as string : "";
+      memoryFor(store, textDraftsByStore, fallbackTextDrafts).set(id, text);
+      markDraftEdited(id);
+    } else {
+      const files = Array.isArray(after[id]) ? (after[id] as unknown[]).filter(isAttachment) : [];
+      const uploading = getDraftAttachments(store, id).filter((file) => file.kind === "image" && (file.uploading || !file.path));
+      memoryFor(store, attachmentDraftsByStore, fallbackAttachmentDrafts).set(id, [...files, ...uploading]);
+    }
+    const draft = { text: getDraft(store, id), attachments: getDraftAttachments(store, id) };
+    for (const listener of restoreListeners.get(id) ?? []) listener(draft);
+  }
+}
+page?.addEventListener?.("storage", (event) => followOtherWindow(event as unknown as StorageChange));
 
 export function getDraftChannelMode(store: Store, id: string): ChannelMode {
   const memory = memoryFor(store, channelModesByStore, fallbackChannelModes);
@@ -392,6 +430,24 @@ export function useDraftAttachmentPending(id: string): boolean {
   return useSyncExternalStore(subscribe, snapshot, () => false);
 }
 
+function subscribeToDraftEdits(id: string, listener: DraftEditListener): () => void {
+  const listeners = editListeners.get(id) ?? new Set<DraftEditListener>();
+  listeners.add(listener);
+  editListeners.set(id, listeners);
+  return () => {
+    listeners.delete(listener);
+    if (listeners.size === 0) editListeners.delete(id);
+  };
+}
+
+function publishDraftEdit(id: string, from: DraftEditListener | undefined, edit: DraftEdit): void {
+  for (const listener of editListeners.get(id) ?? []) if (listener !== from) listener(edit);
+}
+
+function useDraftEdits(id: string, onEdit: DraftEditListener): void {
+  useEffect(() => subscribeToDraftEdits(id, onEdit), [id, onEdit]);
+}
+
 function subscribeToDraftRestores(id: string, listener: DraftRestoreListener): () => void {
   const listeners = restoreListeners.get(id) ?? new Set<DraftRestoreListener>();
   listeners.add(listener);
@@ -516,12 +572,15 @@ export function useDraft(id: string, legacyId?: string): [string, (next: string)
     setDraft(store, legacyId, "");
     return legacy;
   });
+  const onEdit = useCallback((edit: DraftEdit) => { if (edit.text !== undefined) setText(edit.text); }, []);
+  useDraftEdits(id, onEdit);
   const set = useCallback(
     (next: string) => {
       setText(next);
       setDraft(store, id, next);
+      publishDraftEdit(id, onEdit, { text: next });
     },
-    [store, id],
+    [store, id, onEdit],
   );
   useEffect(() => {
     const unsubscribe = subscribeToDraftRestores(id, (draft) => setText(draft.text));
@@ -560,21 +619,25 @@ export function useComposerDraft(
     setAttachmentState(getDraftAttachments(store, id));
     return unsubscribe;
   }, [id, store]);
+  const onEdit = useCallback((edit: DraftEdit) => { if (edit.attachments) setAttachmentState(edit.attachments); }, []);
+  useDraftEdits(id, onEdit);
   const setAttachments = useCallback(
     (next: SetStateAction<Attachment[]>) => {
       if (typeof next !== "function") {
         // Persist before rendering: this component may have unmounted while the request ran.
         setDraftAttachments(store, id, next);
         setAttachmentState(next);
+        publishDraftEdit(id, onEdit, { attachments: next });
         return;
       }
       setAttachmentState((previous) => {
         const value = next(previous);
         setDraftAttachments(store, id, value);
+        publishDraftEdit(id, onEdit, { attachments: value });
         return value;
       });
     },
-    [store, id],
+    [store, id, onEdit],
   );
   return [text, setText, attachments, setAttachments];
 }
