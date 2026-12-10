@@ -291,6 +291,7 @@ export default function ChatScreen() {
     const extra = [
       { title: "New chat", run: startChat },
       ...(fresh ? [] : [{ title: "Search this chat", run: () => router.push({ pathname: "/search", params: { threadId: bot.threadId } }) }]),
+      ...(bot.browser !== false ? [{ title: "Watch browser", run: () => router.push({ pathname: "/browser/[botId]", params: { botId: bot.id } }) }] : []),
       ...here,
       { title: "Bot settings", run: () => router.push({ pathname: "/bot/[botId]", params: { botId: bot.id } }) },
     ];
