@@ -7,10 +7,15 @@ import { afterEach, describe, expect, it } from "vitest";
 import type { RequestAuth } from "../request-auth.ts";
 import { PASS, type RouteContext } from "../routes/table.ts";
 import { createCrmRoutes, createCrmToolRoutes } from "./routes.ts";
-import { lazyCrmStore, openCrmStore } from "./store.ts";
+import { lazyCrmStore, openCrmStore, type CrmStore } from "./store.ts";
 
 const dirs: string[] = [];
-afterEach(() => { for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true }); });
+const opened: CrmStore[] = [];
+// Close every database first: Windows won't remove a folder with an open SQLite file in it.
+afterEach(() => {
+  for (const store of opened.splice(0)) store.close();
+  for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true });
+});
 function freshDir() {
   const dir = mkdtempSync(join(tmpdir(), "ftbot-crm-"));
   dirs.push(dir);
@@ -18,6 +23,16 @@ function freshDir() {
 }
 
 const owner = { kind: "session", session: { id: "s1", email: "owner@shop.test" }, via: "cookie", scopes: ["admin", "client"] } as unknown as RequestAuth;
+
+/** lazyCrmStore, remembering the store once it opens so afterEach can close it. */
+function lazyStore(dir: string): () => CrmStore {
+  const get = lazyCrmStore(dir);
+  let store: CrmStore | null = null;
+  return () => {
+    if (!store) opened.push(store = get());
+    return store;
+  };
+}
 
 function call(route: ReturnType<typeof createCrmRoutes>, method: string, path: string, body?: unknown) {
   let status = 0;
@@ -39,13 +54,13 @@ function call(route: ReturnType<typeof createCrmRoutes>, method: string, path: s
 describe("CRM routes", () => {
   it("adds, finds, tags, notes and bills a customer; the file is private to its owner", async () => {
     const dir = freshDir();
-    const crm = lazyCrmStore(dir);
+    const crm = lazyStore(dir);
     const route = createCrmRoutes({ crm, personName: () => "owner@shop.test", now: () => Date.UTC(2026, 0, 2) });
     const made = await call(route, "POST", "/api/crm/customers", { name: "Ana Lima", country: "BR", channel: "TikTok @ana", tags: ["vip", "VIP", " wholesale "] });
     expect(made.status).toBe(201);
     const id = made.body.customer.id;
     expect(made.body.customer.tags).toEqual(["vip", "wholesale"]);
-    expect(statSync(join(dir, "crm.db")).mode & 0o777).toBe(0o600);
+    if (process.platform !== "win32") expect(statSync(join(dir, "crm.db")).mode & 0o777).toBe(0o600);
 
     expect((await call(route, "POST", `/api/crm/customers/${id}/notes`, { text: "Asked for samples" })).status).toBe(201);
     const bill = await call(route, "POST", `/api/crm/customers/${id}/payments`, { label: "Sample order", amount: "99.5", currency: "usd", dueOn: "2026-01-10" });
@@ -63,7 +78,7 @@ describe("CRM routes", () => {
   });
 
   it("refuses bad input and leaves other routes alone", async () => {
-    const route = createCrmRoutes({ crm: lazyCrmStore(freshDir()), personName: () => "" });
+    const route = createCrmRoutes({ crm: lazyStore(freshDir()), personName: () => "" });
     expect((await call(route, "POST", "/api/crm/customers", { name: "" })).status).toBe(400);
     expect((await call(route, "POST", "/api/crm/customers", { name: "A", admin: true })).status).toBe(400);
     expect((await call(route, "POST", "/api/crm/customers", { name: "A", tags: Array(21).fill("t") })).status).toBe(400);
@@ -82,7 +97,7 @@ describe("CRM routes", () => {
 
 describe("crm_* tool routes", () => {
   it("lets a bot find, read and save customers as itself", async () => {
-    const crm = lazyCrmStore(freshDir());
+    const crm = lazyStore(freshDir());
     const tools = (body: unknown, refusal: string | null = null) =>
       createCrmToolRoutes({ crm, bot: { id: "b1", name: "Sales bot" }, refusal, readBody: async () => body });
     const saved = await call(tools({ name: "Li Wei", tags: ["lead-tiktok"], note: "DM'd about prices", payment: { label: "Deposit", amount: "20", currency: "EUR", paid: true } }), "POST", "/api/internal/crm/save");
