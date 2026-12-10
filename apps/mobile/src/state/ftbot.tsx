@@ -96,6 +96,8 @@ export function FtbotProvider({ children }: { children: ReactNode }) {
   const [error, setError] = useState<string | null>(null);
   const [model, dispatch] = useReducer(reduce, undefined, emptyModel);
   const [outbox, setOutbox] = useState<Outgoing[]>([]);
+  const outboxNow = useRef(outbox);
+  outboxNow.current = outbox;
   const [online, setOnline] = useState(true);
   const outboxRead = useRef<string | null>(null);
   const images = useRef(new Map<string, Promise<string>>());
@@ -331,6 +333,8 @@ export function FtbotProvider({ children }: { children: ReactNode }) {
     async send(bot, text, threadId = bot.threadId) {
       const outgoing: Outgoing = { sendId: newSendId(), botId: bot.id, threadId, text, at: Date.now() };
       setOutbox((items) => [...items, outgoing]);
+      const owner = outboxRead.current;
+      if (owner) await saveOutbox(owner, [...outboxNow.current, outgoing]).catch(() => {});
       await deliver(outgoing);
     },
     async retrySend(sendId) {
