@@ -174,6 +174,9 @@ const ALLOWED: ReadonlyArray<{ method: string; path: RegExp }> = [
   // Behind the same capability, while a person holds the computer.
   LOCAL_VM_JOIN_ROUTE,
   { method: "POST", path: /^\/api\/groups$/ },
+  // Rename or mark read (the harness refuses other fields from a paired phone), and delete, as for a bot.
+  { method: "PATCH", path: /^\/api\/groups\/[\w-]+$/ },
+  { method: "DELETE", path: /^\/api\/groups\/[\w-]+$/ },
   { method: "POST", path: /^\/api\/groups\/[\w-]+\/messages$/ },
   { method: "POST", path: /^\/api\/groups\/[\w-]+\/interrupt$/ },
   { method: "DELETE", path: /^\/api\/groups\/[\w-]+\/queue\/[\w-]+$/ },

@@ -5,7 +5,7 @@ import { AppState } from "react-native";
 
 import type { ConnectionStatus } from "../core/connection.ts";
 import { ApiError, FtbotClient } from "../lib/client.ts";
-import { busyThread, cardAnswerRequests, emptyModel, liveTurnId, reduce, unreadThreads, type Model, type OptionCardData, type Outgoing, type ServerFrame, type WireBot, type WireMessage } from "../lib/model.ts";
+import { busyThread, cardAnswerRequests, emptyModel, liveTurnId, reduce, unreadThreads, type Model, type OptionCardData, type Outgoing, type ServerFrame, type WireBot, type WireGroup, type WireMessage } from "../lib/model.ts";
 import * as Crypto from "expo-crypto";
 import { toBase64 } from "../core/bytes.ts";
 import type { Routine, RoutineRun } from "../lib/routines.ts";
@@ -37,6 +37,13 @@ interface FtbotContext {
   outbox: Outgoing[];
   /** Never throws: a message that does not go out stays in `outbox` with its error, to retry or discard. */
   send(bot: WireBot, text: string, threadId?: string): Promise<void>;
+  /** As `send`, to a channel: the room decides which bots answer. */
+  sendToGroup(group: WireGroup, text: string): Promise<void>;
+  /** Makes a channel of these bots on the computer and returns its id. */
+  createGroup(name: string, memberIds: string[]): Promise<string>;
+  markGroupRead(group: WireGroup): void;
+  /** Stops the bot answering in the channel. */
+  stopGroup(group: WireGroup): Promise<void>;
   retrySend(sendId: string): Promise<void>;
   discardSend(sendId: string): void;
   /** Sends `text` in place of the person's message `messageId`, as the desktop's Edit does: a new branch from there. */
@@ -120,8 +127,9 @@ export function FtbotProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const loadAll = useCallback(async (client: FtbotClient) => {
-    const fleet = await client.api<{ bots: Array<WireBot & { messages?: WireMessage[]; hasMore?: boolean; activeLeafId?: string | null }> }>("GET", `/api/bots?messages=${FLEET_MESSAGES}`);
-    dispatch({ type: "fleet", bots: fleet.bots });
+    type Paged = { messages?: WireMessage[]; hasMore?: boolean; activeLeafId?: string | null };
+    const fleet = await client.api<{ bots: Array<WireBot & Paged>; groups?: Array<WireGroup & Paged> }>("GET", `/api/bots?messages=${FLEET_MESSAGES}`);
+    dispatch({ type: "fleet", bots: fleet.bots, groups: fleet.groups ?? [] });
     dispatch({ type: "reloaded" });
   }, []);
 
@@ -187,8 +195,7 @@ export function FtbotProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     const client = clientRef.current;
     if (!client) return;
-    for (const bot of model.bots) {
-      const threadId = bot.threadId;
+    for (const { threadId } of [...model.bots, ...model.groups]) {
       if (!threadId || model.threads[threadId] || loading.current.has(threadId)) continue;
       loading.current.add(threadId);
       fetchPage(client, threadId, "")
@@ -196,7 +203,7 @@ export function FtbotProvider({ children }: { children: ReactNode }) {
         .catch(() => {})
         .finally(() => loading.current.delete(threadId));
     }
-  }, [model.bots, model.threads]);
+  }, [model.bots, model.groups, model.threads]);
 
   // The computer switched a thread to a branch whose end this phone has not loaded (an older edit): load the page
   // around that end, so the chat shows the branch the computer shows.
@@ -236,8 +243,9 @@ export function FtbotProvider({ children }: { children: ReactNode }) {
     try {
       const current = clientRef.current;
       if (!current) throw new Error("Not paired");
+      const to = outgoing.groupId ? `/api/groups/${encodeURIComponent(outgoing.groupId)}` : `/api/bots/${encodeURIComponent(outgoing.botId)}`;
       const reply = await current.api<{ message?: WireMessage; threadId?: string }>(
-        "POST", `/api/bots/${encodeURIComponent(outgoing.botId)}/messages`, { text: outgoing.text, threadId: outgoing.threadId, sendId: outgoing.sendId });
+        "POST", `${to}/messages`, { text: outgoing.text, threadId: outgoing.threadId, sendId: outgoing.sendId });
       if (reply?.message) dispatch({ type: "sent", threadId: reply.threadId ?? outgoing.threadId, message: reply.message });
       setOutbox((items) => items.filter((item) => item.sendId !== outgoing.sendId));
     } catch (cause) {
@@ -286,6 +294,26 @@ export function FtbotProvider({ children }: { children: ReactNode }) {
       const outgoing: Outgoing = { sendId: newSendId(), botId: bot.id, threadId, text, at: Date.now() };
       setOutbox((items) => [...items, outgoing]);
       await deliver(outgoing);
+    },
+    async sendToGroup(group, text) {
+      const outgoing: Outgoing = { sendId: newSendId(), botId: "", groupId: group.id, threadId: group.threadId, text, at: Date.now() };
+      setOutbox((items) => [...items, outgoing]);
+      await deliver(outgoing);
+    },
+    async createGroup(name, memberIds) {
+      const reply = await client().api<{ group?: WireGroup & { messages?: WireMessage[] } }>("POST", "/api/groups", { name, memberIds });
+      if (!reply?.group?.id) throw new Error("The computer did not make the channel.");
+      const { messages: _messages, ...group } = reply.group;
+      dispatch({ type: "frame", frame: { kind: "group", group } });
+      dispatch({ type: "thread", threadId: group.threadId, messages: [], more: false, leaf: null });
+      return group.id;
+    },
+    markGroupRead(group) {
+      if (!group.unread) return;
+      clientRef.current?.api("POST", `/api/groups/${encodeURIComponent(group.id)}/read`, { threadId: group.threadId }).catch(() => {});
+    },
+    async stopGroup(group) {
+      await client().api("POST", `/api/groups/${encodeURIComponent(group.id)}/interrupt`, { threadId: group.threadId });
     },
     async retrySend(sendId) {
       const outgoing = outbox.find((item) => item.sendId === sendId);

@@ -84,6 +84,8 @@ describe("what the app may do", () => {
     ["POST", "/api/bots/bot_123/computer/viewer-close"],
     ["POST", "/api/bots/bot_123/local-computer/screenshot"],
     ["POST", "/api/bots/bot_123/local-computer/join"],
+    ["PATCH", "/api/groups/room-1"],
+    ["DELETE", "/api/groups/room-1"],
     ["POST", "/api/groups/room-1/messages"],
     ["POST", "/api/groups/room-1/interrupt"],
     ["DELETE", "/api/groups/room-1/queue/queue_1"],
@@ -356,7 +358,7 @@ describe("what it may not", () => {
     expect(allowed("POST", "/api/bots/bot_123/secret-cards/msg_2/provided")).toBe(false);
     expect(allowed("POST", "/api/bots/bot_123/sign-in-cards/msg_3/resume")).toBe(false);
     expect(allowed("GET", "/api/bots/bot_123/sign-in-cards/msg_3/done")).toBe(false);
-    expect(allowed("PATCH", "/api/groups/room-1")).toBe(false);
+    expect(allowed("PUT", "/api/groups/room-1")).toBe(false);
     expect(allowed("GET", "/api/limit-resets/continue")).toBe(false);
     expect(allowed("DELETE", "/api/limit-resets/continue")).toBe(false);
     expect(allowed("GET", "/api/limit-resets")).toBe(false);

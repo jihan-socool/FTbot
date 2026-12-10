@@ -21,7 +21,7 @@ import { prepareRoomPointed, roomPickBots, type RoomPick } from "../room-pointed
 import { refusalBody } from "../user-errors.ts";
 import type { PhoneSecretSubmissionRegistry } from "../phone-secret.ts";
 import { promptWithReply, type PersonName } from "../replies.ts";
-import { clientGroupPatchViolation, requestSource, type RequestAuth } from "../request-auth.ts";
+import { clientGroupPatchViolation, fromPairedDevice, requestSource, type RequestAuth } from "../request-auth.ts";
 import type { RoomContextTracker } from "../room-context.ts";
 import { parseConversationTurnTimeout } from "../room-turn-timeout.ts";
 import type { RoutineManager } from "../routines.ts";
@@ -287,7 +287,7 @@ export function createChannelRoutes(deps: ChannelRouteDeps): RouteHandler {
     m = path.match(/^\/api\/groups\/([\w-]+)$/);
     if (m && method === "PATCH") {
       const body = await readBody(req);
-      if (auth.kind === "session" && !auth.scopes.includes("admin")) {
+      if ((auth.kind === "session" && !auth.scopes.includes("admin")) || fromPairedDevice(req, auth)) {
         const field = clientGroupPatchViolation(body);
         if (field) return json(res, 403, { error: `forbidden: this session may rename or mark a room, not change "${field}" (needs the admin scope)` });
       }
