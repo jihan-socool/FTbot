@@ -16,7 +16,9 @@ export default function BrowserScreen() {
   const { model, status, browserLive, browserAction } = useFtbot();
   const bot = model.bots.find((item) => item.id === botId);
   const threadId = bot?.threadId;
-  const open = status?.kind === "open";
+  const route = status?.kind === "open" ? status.route : null;
+  const currentRoute = useRef(route);
+  currentRoute.current = route;
   const [live, setLive] = useState<LiveState>(LIVE_START);
   const [ended, setEnded] = useState(false);
   const [attempt, setAttempt] = useState(0);
@@ -41,7 +43,7 @@ export default function BrowserScreen() {
   const failed = (cause: unknown) => Alert.alert("Not done", cause instanceof Error ? cause.message : String(cause));
 
   useEffect(() => {
-    if (!open || !bot || !threadId) return;
+    if (!route || !bot || !threadId) return;
     let stopped = false;
     let stream: Awaited<ReturnType<typeof browserLive>> | null = null;
     setLive(LIVE_START);
@@ -63,10 +65,11 @@ export default function BrowserScreen() {
       stopped = true;
       const id = viewer.current;
       const closing = stream;
-      if (holding.current && id) void calls.current.browserAction(bot.id, threadId, id, { type: "release" }).catch(() => undefined).finally(() => closing?.close());
+      const leaving = currentRoute.current === route;
+      if (leaving && holding.current && id) void calls.current.browserAction(bot.id, threadId, id, { type: "release" }).catch(() => undefined).finally(() => closing?.close());
       else closing?.close();
     };
-  }, [open, bot?.id, threadId, attempt]);
+  }, [route, bot?.id, threadId, attempt]);
 
   const frame = live.frame;
   useEffect(() => {
