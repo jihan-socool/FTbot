@@ -4,7 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import { ActionSheetIOS, ActivityIndicator, Alert, Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, View } from "react-native";
 
 import {
-  EVERY_DAY, INTERVALS, everyLine, routineChanges, routineDraft, routineRuns, runLine, scheduleInput, scheduleLine, startedBy,
+  EVERY_DAY, INTERVALS, everyLine, passedOnce, routineChanges, routineDraft, routineRuns, runLine, scheduleInput, scheduleLine, startedBy,
   type Routine, type RoutineDraft, type RoutineRun, type ScheduleDraft,
 } from "../../lib/routines.ts";
 import { useFtbot } from "../../state/ftbot.tsx";
@@ -55,7 +55,8 @@ export default function RoutineScreen() {
   const setSchedule = (schedule: ScheduleDraft) => set({ schedule });
   const bot = model.bots.find((item) => item.id === draft?.botId);
   const changes = draft && initial && !creating ? routineChanges(initial, draft) : {};
-  const ready = Boolean(draft && draft.name.trim() && draft.prompt.trim() && draft.botId && draft.schedule && (draft.schedule.kind !== "daily" || draft.schedule.weekdays.length));
+  const passed = draft ? passedOnce(draft) : false;
+  const ready = Boolean(draft && draft.name.trim() && draft.prompt.trim() && draft.botId && draft.schedule && !passed && (draft.schedule.kind !== "daily" || draft.schedule.weekdays.length));
   const dirty = creating || Object.keys(changes).length > 0;
 
   const save = async () => {
@@ -213,6 +214,7 @@ export default function RoutineScreen() {
               <Switch value={draft.enabled} onValueChange={(enabled) => set({ enabled })} />
             </View>
           </View>
+          {passed ? <Text style={[type.footnote, styles.label, { color: theme.danger }]}>This time has passed. Choose a later time, or turn the routine off.</Text> : null}
           {routine?.enabled && routine.nextRunAt ? <Text style={[type.footnote, styles.label, { color: theme.muted }]}>Next run {rowTime(routine.nextRunAt)}</Text> : null}
 
           {routine ? (

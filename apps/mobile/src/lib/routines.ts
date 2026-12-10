@@ -68,25 +68,25 @@ const localTime = (at: Date) => `${pad(at.getHours())}:${pad(at.getMinutes())}`;
 
 export const everyLine = (minutes: number) => (minutes % 60 === 0 ? `Every ${minutes / 60} h` : `Every ${minutes} min`);
 
-export function scheduleDraft(routine: Routine | undefined, now = Date.now()): ScheduleDraft | null {
+export function scheduleDraft(routine: Routine | undefined): ScheduleDraft | null {
   const schedule = routine?.schedule;
   if (!schedule) return { kind: "daily", time: "09:00", weekdays: EVERY_DAY };
   if (schedule.type === "daily") return { kind: "daily", time: schedule.time, weekdays: schedule.weekdays.length ? schedule.weekdays : EVERY_DAY };
   if (schedule.type === "interval") return { kind: "interval", everyMinutes: schedule.everyMinutes };
   if (schedule.type === "once") {
-    const at = new Date(Math.max(schedule.at, now));
+    const at = new Date(schedule.at);
     return { kind: "once", date: localDate(at), time: localTime(at) };
   }
   return null;
 }
 
-export function routineDraft(routine: Routine | undefined, botId: string, now = Date.now()): RoutineDraft {
+export function routineDraft(routine: Routine | undefined, botId: string): RoutineDraft {
   return {
     name: routine?.name ?? "",
     prompt: routine?.prompt ?? "",
     botId: routine?.botId ?? botId,
     enabled: routine?.enabled ?? true,
-    schedule: scheduleDraft(routine, now),
+    schedule: scheduleDraft(routine),
   };
 }
 
@@ -96,6 +96,10 @@ export function scheduleInput(draft: ScheduleDraft, now = Date.now()): RoutineSc
   const [y, m, d] = draft.date.split("-").map(Number);
   const [h, min] = draft.time.split(":").map(Number);
   return { type: "once", at: new Date(y!, m! - 1, d!, h, min).getTime() };
+}
+
+export function passedOnce(draft: RoutineDraft, now = Date.now()): boolean {
+  return draft.enabled && draft.schedule?.kind === "once" && (scheduleInput(draft.schedule, now) as { at: number }).at <= now;
 }
 
 export function routineChanges(before: RoutineDraft, after: RoutineDraft, now = Date.now()): Record<string, unknown> {
