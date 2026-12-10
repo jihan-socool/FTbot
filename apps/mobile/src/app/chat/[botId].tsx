@@ -258,7 +258,7 @@ export default function ChatScreen() {
     if (!bot) return;
     const next = openChats(bot).filter((task) => task.threadId !== hidden).sort((a, b) => recent(b) - recent(a))[0];
     if (next) await switchChat(bot, next.threadId);
-    else setFresh(true);
+    else await newChat(bot);
   };
   const hideChat = () => {
     if (!bot || !threadId) return;
