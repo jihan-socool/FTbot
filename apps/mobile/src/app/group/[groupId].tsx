@@ -156,7 +156,7 @@ export default function GroupScreen() {
           scrollIndicatorInsets={{ top: barHeight }}
           onEndReached={() => void olderPage()}
           onEndReachedThreshold={0.4}
-          ListHeaderComponent={working && speaker ? <WorkingRow bot={speaker} step={threadId ? currentStep(model, threadId) : null} /> : undefined}
+          ListHeaderComponent={working && (speaker ?? members[0]) ? <WorkingRow bot={(speaker ?? members[0])!} step={threadId ? currentStep(model, threadId) : null} /> : undefined}
           ListFooterComponent={loadingOlder ? <ActivityIndicator style={{ margin: 12 }} /> : undefined}
           ListEmptyComponent={
             <View style={styles.hello}>

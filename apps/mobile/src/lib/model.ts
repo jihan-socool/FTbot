@@ -330,7 +330,11 @@ export function homeChannels(model: Model): WireGroup[] {
 export const groupMembers = (model: Model, group: WireGroup): WireBot[] =>
   group.memberIds.map((id) => model.bots.find((bot) => bot.id === id)).filter((bot): bot is WireBot => Boolean(bot));
 
-export const groupWorking = (group: WireGroup): boolean => Boolean(group.busyBotId);
+/** Whether a turn runs in the channel's open conversation, also while it waits on a hand-off with nobody speaking yet. */
+export function groupWorking(group: WireGroup): boolean {
+  const task = group.tasks?.find((item) => item.threadId === group.threadId);
+  return task ? task.working === true : group.working === true || Boolean(group.busyBotId);
+}
 
 /** Home's order: the person's main bot pinned on top, then the bots that need them, then working, unread, the rest. */
 export function homeSections(model: Model): { main: WireBot | null; team: WireBot[] } {

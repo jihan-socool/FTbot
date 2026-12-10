@@ -252,6 +252,10 @@ describe("channels", () => {
     model = applyFrame(model, { kind: "group", group: room({ busyBotId: "b2", unread: true }) });
     expect(groupWorking(model.groups[0]!)).toBe(true);
     expect(model.groups[0]!.unread).toBe(true);
+    model = applyFrame(model, { kind: "group", group: room({ busyBotId: null, working: true, tasks: [{ threadId: "gt1", title: "", createdAt: 1, working: true }, { threadId: "other", title: "", createdAt: 1, working: false }] }) });
+    expect(groupWorking(model.groups[0]!)).toBe(true);
+    model = applyFrame(model, { kind: "group", group: room({ working: true, tasks: [{ threadId: "gt1", title: "", createdAt: 1, working: false }, { threadId: "other", title: "", createdAt: 1, working: true }] }) });
+    expect(groupWorking(model.groups[0]!)).toBe(false);
     model = applyFrame(model, { kind: "group", group: room({ id: "g2", threadId: "gt2", name: "Support" }) });
     model = applyFrame(model, { kind: "group.deleted", groupId: "g1" });
     expect(model.groups.map((group) => group.id)).toEqual(["g2"]);
