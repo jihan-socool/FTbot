@@ -279,7 +279,7 @@ describe("requests only the computer can answer", () => {
       expect(openAsks(model).handoffs).toEqual([]);
     }
     expect(handoffText(signIn("g", 1))).toEqual({ title: "Wants you to sign in to shop.example", reason: undefined, settled: null });
-    expect(handoffText(signIn("g", 1, { instruction: "Solve the captcha on the checkout page" })).title).toBe("Solve the captcha on the checkout page");
+    expect(handoffText(signIn("g", 1, { instruction: "Solve the captcha", reason: "To check out" }))).toMatchObject({ title: "Solve the captcha", reason: "On shop.example · To check out" });
     expect(handoffText(signIn("g", 1, { expired: true })).settled).toBe("Expired");
   });
 });

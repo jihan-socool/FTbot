@@ -257,8 +257,9 @@ export function handoffText(message: WireMessage): { title: string; reason?: str
     return { title: `Wants a password or key: ${secret.label}`, reason: secret.reason, settled };
   }
   const settled = open ? null : signIn?.done || signIn?.savedLogin ? "Done" : signIn?.cancelled ? "Cancelled" : signIn?.expired ? "Expired" : signIn?.stopped ? "Stopped" : "No longer needed";
-  const title = signIn?.instruction?.trim() || `Wants you to sign in to ${signIn?.site ?? "a site"}`;
-  return { title, reason: signIn?.reason, settled };
+  const instruction = signIn?.instruction?.trim();
+  if (instruction) return { title: instruction, reason: [`On ${signIn?.site}`, signIn?.reason].filter(Boolean).join(" · "), settled };
+  return { title: `Wants you to sign in to ${signIn?.site ?? "a site"}`, reason: signIn?.reason, settled };
 }
 
 /** Everything waiting on the person that the phone has loaded: each bot's open cards and computer-only requests in any
