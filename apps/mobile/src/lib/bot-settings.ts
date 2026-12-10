@@ -61,9 +61,6 @@ export async function readSkills(api: Api, botId: string): Promise<Skill[]> {
   return (reply?.skills ?? []).slice().sort((a, b) => a.name.localeCompare(b.name));
 }
 
-export const setSkillEnabled = (api: Api, botId: string, name: string, enabled: boolean) =>
-  api<unknown>("PATCH", `${bot(botId)}/skills/${encodeURIComponent(name)}`, { enabled });
-
 export const utf8Bytes = (text: string) => new TextEncoder().encode(text).length;
 
 /** Why `text` can't be saved as `field`, or null. */

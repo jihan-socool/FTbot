@@ -1,9 +1,9 @@
-// A bot's skills, each on or off. Adding a skill stays on the computer.
+// A bot's skills and whether each is on. A paired phone may not change them (companion/src/routes.ts).
 import { useLocalSearchParams } from "expo-router";
 import { useCallback, useEffect, useState } from "react";
-import { ActivityIndicator, Alert, FlatList, RefreshControl, StyleSheet, Switch, Text, View } from "react-native";
+import { ActivityIndicator, FlatList, RefreshControl, StyleSheet, Text, View } from "react-native";
 
-import { readSkills, setSkillEnabled, type Skill } from "../../../lib/bot-settings.ts";
+import { readSkills, type Skill } from "../../../lib/bot-settings.ts";
 import { useFtbot } from "../../../state/ftbot.tsx";
 import { type, useTheme } from "../../../ui/theme.ts";
 
@@ -28,14 +28,6 @@ export default function BotSkillsScreen() {
     if (open) void load();
   }, [open]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const toggle = (skill: Skill, enabled: boolean) => {
-    setSkills((list) => list && list.map((item) => (item.name === skill.name ? { ...item, enabled } : item)));
-    setSkillEnabled(api, botId, skill.name, enabled).catch((cause: unknown) => {
-      void load();
-      Alert.alert(enabled ? "Not turned on" : "Not turned off", cause instanceof Error ? cause.message : String(cause));
-    });
-  };
-
   if (!skills) {
     return (
       <View style={[styles.center, { backgroundColor: theme.background }]}>
@@ -50,7 +42,7 @@ export default function BotSkillsScreen() {
       data={skills}
       keyExtractor={(skill) => skill.name}
       refreshControl={<RefreshControl refreshing={refreshing} onRefresh={async () => { setRefreshing(true); await load(); setRefreshing(false); }} />}
-      ListHeaderComponent={error ? <Text style={[type.footnote, styles.note, { color: theme.danger }]}>{error}</Text> : undefined}
+      ListHeaderComponent={<Text style={[type.footnote, styles.note, { color: error ? theme.danger : theme.muted }]}>{error ?? "Turn skills on or off on the computer."}</Text>}
       ListEmptyComponent={<Text style={[type.body, styles.empty, { color: theme.muted }]}>No skills yet. Add skills to this bot on the computer.</Text>}
       renderItem={({ item: skill }) => (
         <View style={[styles.row, { backgroundColor: theme.surface }]}>
@@ -58,7 +50,7 @@ export default function BotSkillsScreen() {
             <Text numberOfLines={1} style={[type.headline, { color: theme.text }]}>{skill.name}</Text>
             {skill.description ? <Text numberOfLines={2} style={[type.footnote, { color: theme.muted }]}>{skill.description}</Text> : null}
           </View>
-          <Switch accessibilityLabel={`${skill.name} on`} value={skill.enabled} disabled={!open} onValueChange={(enabled) => toggle(skill, enabled)} />
+          <Text style={[type.footnote, { color: skill.enabled ? theme.ok : theme.faint }]}>{skill.enabled ? "On" : "Off"}</Text>
         </View>
       )}
       contentContainerStyle={{ paddingTop: 8, paddingBottom: 32 }}
