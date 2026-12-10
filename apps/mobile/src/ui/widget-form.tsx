@@ -15,7 +15,7 @@ const DAY_NAMES: Record<string, string> = { mon: "M", tue: "T", wed: "W", thu: "
 const KEYBOARDS = { number: "decimal-pad", email: "email-address", tel: "phone-pad", url: "url", text: "default" } as const;
 
 const pad = (n: number) => String(n).padStart(2, "0");
-const toDate = (value: string, kind: "date" | "time"): Date => {
+export const toDate = (value: string, kind: "date" | "time"): Date => {
   const now = new Date();
   if (kind === "date") {
     const [y, m, d] = value.split("-").map(Number);
@@ -24,7 +24,7 @@ const toDate = (value: string, kind: "date" | "time"): Date => {
   const [h, min] = value.split(":").map(Number);
   return Number.isFinite(h) && Number.isFinite(min) ? new Date(now.getFullYear(), now.getMonth(), now.getDate(), h, min) : now;
 };
-const fromDate = (date: Date, kind: "date" | "time") =>
+export const fromDate = (date: Date, kind: "date" | "time") =>
   kind === "date" ? `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}` : `${pad(date.getHours())}:${pad(date.getMinutes())}`;
 /** SwiftUI traps on a range whose start is after its end, as a time range can be on a daylight-saving day. */
 const pickerRange = (kind: "date" | "time", min?: string, max?: string) => {
@@ -213,7 +213,7 @@ const shown = (value: string, kind: "date" | "time") =>
     : kind === "date" ? "Pick a date" : "Pick a time";
 
 // @expo/ui 58.0.29: a Host inside the inverted chat list draws away from its row once the list moves, so the picker opens in a sheet.
-function DateField({ kind, label, value, min, max, step, clearable, disabled, onValue }: {
+export function DateField({ kind, label, value, min, max, step, clearable, disabled, onValue }: {
   kind: "date" | "time";
   label: string;
   value: string;
