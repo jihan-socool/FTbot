@@ -9,6 +9,7 @@ import { busyThread, cardAnswerRequests, emptyModel, liveTurnId, reduce, unreadT
 import * as Crypto from "expo-crypto";
 import { toBase64 } from "../core/bytes.ts";
 import type { Routine, RoutineRun } from "../lib/routines.ts";
+import type { Api } from "../lib/bot-settings.ts";
 import { modelChangeRequest, type InstancesResponse, type ModelSelection, type WireInstance } from "../lib/models.ts";
 import { clearPairing, loadPairing, savePairing, type Pairing } from "../lib/pairing-store.ts";
 import { nativeSocketFactory } from "../../modules/ftbot-socket/index.ts";
@@ -44,6 +45,8 @@ interface FtbotContext {
   setPinned(bot: WireBot, pinned: boolean): Promise<void>;
   /** Saves a picture or file on the computer for a message; the path goes in the message's attachment tag. */
   upload(bytes: Uint8Array, kind: "image" | "file", name: string, mime: string): Promise<string>;
+  /** A request to the paired computer, for screens that read and change its settings. */
+  api: Api;
   routines(): Promise<{ routines: Routine[]; runs: RoutineRun[] }>;
   setRoutineEnabled(routineId: string, enabled: boolean): Promise<void>;
   runRoutine(routineId: string): Promise<void>;
@@ -310,6 +313,7 @@ export function FtbotProvider({ children }: { children: ReactNode }) {
       if (!saved?.path) throw new Error("The computer did not keep the file.");
       return saved.path;
     },
+    api: (method, path, json) => client().api(method, path, json),
     async routines() {
       const reply = await client().api<{ routines?: Routine[]; runs?: RoutineRun[] }>("GET", "/api/routines");
       return { routines: reply?.routines ?? [], runs: reply?.runs ?? [] };

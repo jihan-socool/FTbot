@@ -244,7 +244,7 @@ export default function ChatScreen() {
     if (!bot) return;
     const recent = (task: NonNullable<typeof bot.tasks>[number]) => task.updatedAt ?? task.createdAt ?? 0;
     const others = (bot.tasks ?? []).filter((task) => fresh || task.threadId !== bot.threadId).sort((a, b) => recent(b) - recent(a));
-    const options = [...others.map((task) => task.title || "Untitled chat"), "New chat", "Cancel"];
+    const options = [...others.map((task) => task.title || "Untitled chat"), "New chat", "Bot settings", "Cancel"];
     ActionSheetIOS.showActionSheetWithOptions(
       { title: "Conversations", message: fresh ? "New chat" : bot.tasks?.find((task) => task.threadId === bot.threadId)?.title || undefined, options, cancelButtonIndex: options.length - 1 },
       (index) => {
@@ -253,6 +253,7 @@ export default function ChatScreen() {
           if (others[index]!.threadId !== bot.threadId) switchChat(bot, others[index]!.threadId).catch(failed);
         }
         else if (index === others.length) startChat();
+        else if (index === others.length + 1) router.push({ pathname: "/bot/[botId]", params: { botId: bot.id } });
       },
     );
   };
