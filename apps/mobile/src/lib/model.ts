@@ -35,7 +35,6 @@ export type Action =
 
 type Page = { messages?: WireMessage[]; hasMore?: boolean; activeLeafId?: string | null };
 
-/** Keeps older pages the phone already read when the newest page joins them; after a gap, starts over from it. */
 function absorbPage(model: Pick<Model, "threads" | "more" | "leaves">, threadId: string, { messages, hasMore, activeLeafId }: Page): void {
   if (activeLeafId !== undefined) model.leaves[threadId] = activeLeafId;
   if (!messages) return;
@@ -305,7 +304,6 @@ export function lastLine(model: Model, bot: WireBot): { text: string; at?: numbe
   return threadLastLine(model, bot.threadId);
 }
 
-/** The newest line of a thread that a person would read, with who said it in a channel. */
 export function threadLastLine(model: Model, threadId: string): { text: string; at?: number; mine: boolean; from?: string } | null {
   const messages = visibleMessages(model, threadId) ?? [];
   for (let i = messages.length - 1; i >= 0; i--) {
@@ -318,7 +316,6 @@ export function threadLastLine(model: Model, threadId: string): { text: string; 
   return null;
 }
 
-/** The channels Home lists, unread first, then the newest talk: rooms the person made, not bot-to-bot ones. */
 export function homeChannels(model: Model): WireGroup[] {
   const at = (group: WireGroup) => threadLastLine(model, group.threadId)?.at ?? group.createdAt;
   return model.groups
@@ -330,7 +327,6 @@ export function homeChannels(model: Model): WireGroup[] {
 export const groupMembers = (model: Model, group: WireGroup): WireBot[] =>
   group.memberIds.map((id) => model.bots.find((bot) => bot.id === id)).filter((bot): bot is WireBot => Boolean(bot));
 
-/** Whether a turn runs in the channel's open conversation, also while it waits on a hand-off with nobody speaking yet. */
 export function groupWorking(group: WireGroup): boolean {
   const task = group.tasks?.find((item) => item.threadId === group.threadId);
   return task ? task.working === true : group.working === true || Boolean(group.busyBotId);

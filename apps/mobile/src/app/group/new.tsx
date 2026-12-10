@@ -1,4 +1,3 @@
-// A new channel: a name and the bots in it. The computer's room setup decides who answers first.
 import { Stack, useRouter } from "expo-router";
 import { useState } from "react";
 import { Alert, Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, View } from "react-native";

@@ -1,4 +1,3 @@
-// A channel: several bots and the person in one conversation. The room decides which bots answer each message.
 import { MenuView, type MenuAction } from "@expo/ui/community/menu";
 import { Stack, useLocalSearchParams, useRouter } from "expo-router";
 import { useHeaderHeight } from "expo-router/react-navigation";
@@ -13,7 +12,6 @@ import { BotAvatar, ConnectionBanner, MessageBubble, OutgoingBubble, TimeLine, U
 import { GlassPill } from "../../ui/glass.tsx";
 import { type, useTheme } from "../../ui/theme.ts";
 
-/** The speaker line above a bot's message, shown where the speaker changes. */
 function speakerAt(rows: ChatRow[], index: number): WireMessage["from"] | undefined {
   const row = rows[index];
   if (row?.kind !== "message" || row.message.role !== "bot" || !row.message.from) return undefined;
