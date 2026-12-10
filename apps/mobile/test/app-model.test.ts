@@ -298,7 +298,8 @@ describe("chat extras", () => {
     const scout = bot({ tasks });
     expect(openChats(scout).map((task) => task.threadId)).toEqual(["t1"]);
     const model = reduce(emptyModel(), { type: "thread", threadId: "t1", messages: [{ id: "m1", role: "user", kind: "text", text: "hi", at: 1 }, { id: "m2", role: "bot", kind: "text", text: "Prices are in the sheet.", at: 2 }] as WireMessage[], more: false });
-    expect(pinnedMessage(model, scout)?.text).toBe("Prices are in the sheet.");
+    expect(pinnedMessage(model, scout)?.message?.text).toBe("Prices are in the sheet.");
+    expect(pinnedMessage(emptyModel(), scout)).toEqual({ id: "m2" });
     expect(pinnedMessage(model, bot({ tasks: [{ threadId: "t1", title: "", createdAt: 1 }] as WireBot["tasks"] }))).toBeUndefined();
   });
 

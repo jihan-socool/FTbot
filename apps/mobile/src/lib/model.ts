@@ -453,9 +453,11 @@ export function contextUse(chat: Chat | undefined): string | null {
   return `Context: ${tokens(context.tokens)} of ${tokens(context.window)} tokens (${Math.round((context.tokens / context.window) * 100)}%)`;
 }
 
-export function pinnedMessage(model: Model, bot: WireBot): WireMessage | undefined {
+export function pinnedMessage(model: Model, bot: WireBot): { id: string; message?: WireMessage } | undefined {
   const id = bot.tasks?.find((task) => task.threadId === bot.threadId)?.pinnedMessageId;
-  return id ? model.threads[bot.threadId]?.find((message) => message.id === id) : undefined;
+  if (!id) return undefined;
+  const message = model.threads[bot.threadId]?.find((item) => item.id === id);
+  return message ? { id, message } : { id };
 }
 
 export interface SearchHit {

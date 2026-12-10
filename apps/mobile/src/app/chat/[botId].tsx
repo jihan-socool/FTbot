@@ -306,9 +306,10 @@ export default function ChatScreen() {
       },
     );
   };
+  const pinnedText = pinned?.message?.text ?? "A message from earlier in this chat";
   const unpin = () => {
     if (!bot || !threadId || !pinned) return;
-    Alert.alert("Pinned message", pinned.text?.slice(0, 400), [
+    Alert.alert("Pinned message", pinnedText.slice(0, 400), [
       { text: "Close", style: "cancel" },
       { text: "Unpin", style: "destructive", onPress: () => void patchChat(bot, threadId, { pinnedMessageId: null }).catch(failed) },
     ]);
@@ -352,9 +353,9 @@ export default function ChatScreen() {
       <ConnectionBanner status={status} onRetry={retry} />
       {loadError ? <Text style={[type.footnote, styles.error, { color: theme.danger }]}>{loadError}</Text> : null}
       {pinned ? (
-        <Pressable accessibilityRole="button" accessibilityLabel={`Pinned: ${pinned.text ?? ""}`} onPress={unpin} style={[styles.pinned, { borderBottomColor: theme.border }]}>
+        <Pressable accessibilityRole="button" accessibilityLabel={`Pinned: ${pinnedText}`} onPress={unpin} style={[styles.pinned, { borderBottomColor: theme.border }]}>
           <SymbolView name="pin.fill" size={13} tintColor={theme.muted} />
-          <Text style={[type.footnote, { color: theme.text, flex: 1 }]} numberOfLines={2}>{pinned.text}</Text>
+          <Text style={[type.footnote, { color: theme.text, flex: 1 }]} numberOfLines={2}>{pinnedText}</Text>
         </Pressable>
       ) : null}
       <View style={{ flex: 1 }}>
