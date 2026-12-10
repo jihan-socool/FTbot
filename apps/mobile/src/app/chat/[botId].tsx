@@ -273,7 +273,10 @@ export default function ChatScreen() {
     const gone = threadId;
     Alert.alert("Delete this chat?", "Its messages are deleted on the computer too.", [
       { text: "Cancel", style: "cancel" },
-      { text: "Delete", style: "destructive", onPress: () => void deleteChat(bot, gone).catch(failed) },
+      { text: "Delete", style: "destructive", onPress: () => void (async () => {
+        const updated = await deleteChat(bot, gone);
+        if (updated && openChats(updated).length === 0) await newChat(updated);
+      })().catch(failed) },
     ]);
   };
   const pickChat = () => {

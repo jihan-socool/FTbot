@@ -72,7 +72,7 @@ interface FtbotContext {
   /** Selects one of the bot's conversations (on the computer too, as on the desktop). */
   switchChat(bot: WireBot, threadId: string): Promise<void>;
   patchChat(bot: WireBot, threadId: string, patch: { title?: string; archivedAt?: number | null; pinnedMessageId?: string | null }): Promise<void>;
-  deleteChat(bot: WireBot, threadId: string): Promise<void>;
+  deleteChat(bot: WireBot, threadId: string): Promise<WireBot | undefined>;
   sendQueuedNow(bot: WireBot, threadId: string, queueId: string): Promise<void>;
   removeQueued(bot: WireBot, threadId: string, queueId: string): Promise<void>;
   search(query: string, threadId?: string): Promise<SearchHit[]>;
@@ -421,6 +421,7 @@ export function FtbotProvider({ children }: { children: ReactNode }) {
     async deleteChat(bot, threadId) {
       const reply = await client().api<{ bot?: WireBot }>("DELETE", `/api/bots/${encodeURIComponent(bot.id)}/tasks/${encodeURIComponent(threadId)}`);
       if (reply?.bot) dispatch({ type: "frame", frame: { kind: "bot", bot: reply.bot } });
+      return reply?.bot;
     },
     async sendQueuedNow(bot, threadId, queueId) {
       await client().api("POST", `/api/bots/${encodeURIComponent(bot.id)}/queue/${encodeURIComponent(queueId)}/steer`, { threadId });
