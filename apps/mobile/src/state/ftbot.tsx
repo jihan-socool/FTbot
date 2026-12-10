@@ -5,7 +5,7 @@ import { AppState } from "react-native";
 
 import type { ConnectionStatus } from "../core/connection.ts";
 import { ApiError, FtbotClient } from "../lib/client.ts";
-import { busyThread, cardAnswerRequests, emptyModel, liveTurnId, reduce, unreadThreads, type Model, type OptionCardData, type Outgoing, type ServerFrame, type WireBot, type WireGroup, type WireMessage } from "../lib/model.ts";
+import { busyThread, cardAnswerRequests, emptyModel, liveTurnId, reduce, unreadThreads, type BotQueuedMessages, type Model, type OptionCardData, type SearchHit, type Outgoing, type ServerFrame, type WireBot, type WireGroup, type WireMessage } from "../lib/model.ts";
 import * as Crypto from "expo-crypto";
 import { toBase64 } from "../core/bytes.ts";
 import type { Routine, RoutineRun } from "../lib/routines.ts";
@@ -71,6 +71,11 @@ interface FtbotContext {
   newChat(bot: WireBot): Promise<string>;
   /** Selects one of the bot's conversations (on the computer too, as on the desktop). */
   switchChat(bot: WireBot, threadId: string): Promise<void>;
+  patchChat(bot: WireBot, threadId: string, patch: { title?: string; archivedAt?: number | null; pinnedMessageId?: string | null }): Promise<void>;
+  deleteChat(bot: WireBot, threadId: string): Promise<WireBot | undefined>;
+  sendQueuedNow(bot: WireBot, threadId: string, queueId: string): Promise<void>;
+  removeQueued(bot: WireBot, threadId: string, queueId: string): Promise<void>;
+  search(query: string, threadId?: string): Promise<SearchHit[]>;
   /** Presses a button of a bot's widget, as the desktop sends it: the server turns it into the person's answer. */
   press(bot: WireBot, threadId: string, message: WireMessage, ref: string, values?: WidgetValues, other?: WidgetOther): Promise<void>;
   /** Reads the computer's engines again. */
@@ -128,8 +133,8 @@ export function FtbotProvider({ children }: { children: ReactNode }) {
 
   const loadAll = useCallback(async (client: FtbotClient) => {
     type Paged = { messages?: WireMessage[]; hasMore?: boolean; activeLeafId?: string | null };
-    const fleet = await client.api<{ bots: Array<WireBot & Paged>; groups?: Array<WireGroup & Paged> }>("GET", `/api/bots?messages=${FLEET_MESSAGES}`);
-    dispatch({ type: "fleet", bots: fleet.bots, groups: fleet.groups ?? [] });
+    const fleet = await client.api<{ bots: Array<WireBot & Paged>; groups?: Array<WireGroup & Paged>; botQueuedMessages?: BotQueuedMessages }>("GET", `/api/bots?messages=${FLEET_MESSAGES}`);
+    dispatch({ type: "fleet", bots: fleet.bots, groups: fleet.groups ?? [], queued: fleet.botQueuedMessages ?? {} });
     dispatch({ type: "reloaded" });
   }, []);
 
@@ -408,6 +413,26 @@ export function FtbotProvider({ children }: { children: ReactNode }) {
     async switchChat(bot, threadId) {
       const reply = await client().api<{ bot?: WireBot }>("POST", `/api/bots/${encodeURIComponent(bot.id)}/tasks/${encodeURIComponent(threadId)}?messages=0`, {});
       if (reply?.bot) dispatch({ type: "frame", frame: { kind: "bot", bot: reply.bot } });
+    },
+    async patchChat(bot, threadId, patch) {
+      const reply = await client().api<{ bot?: WireBot }>("PATCH", `/api/bots/${encodeURIComponent(bot.id)}/tasks/${encodeURIComponent(threadId)}`, patch);
+      if (reply?.bot) dispatch({ type: "frame", frame: { kind: "bot", bot: reply.bot } });
+    },
+    async deleteChat(bot, threadId) {
+      const reply = await client().api<{ bot?: WireBot }>("DELETE", `/api/bots/${encodeURIComponent(bot.id)}/tasks/${encodeURIComponent(threadId)}`);
+      if (reply?.bot) dispatch({ type: "frame", frame: { kind: "bot", bot: reply.bot } });
+      return reply?.bot;
+    },
+    async sendQueuedNow(bot, threadId, queueId) {
+      await client().api("POST", `/api/bots/${encodeURIComponent(bot.id)}/queue/${encodeURIComponent(queueId)}/steer`, { threadId });
+    },
+    async removeQueued(bot, threadId, queueId) {
+      await client().api("DELETE", `/api/bots/${encodeURIComponent(bot.id)}/queue/${encodeURIComponent(queueId)}`, { threadId });
+    },
+    async search(query, threadId) {
+      const params = new URLSearchParams({ q: query, ...(threadId ? { threadId } : {}) });
+      const reply = await client().api<{ hits?: Array<SearchHit | null> }>("GET", `/api/search?${params.toString()}`);
+      return (reply?.hits ?? []).filter((hit): hit is SearchHit => hit !== null);
     },
     loadEngines() {
       return readEngines(client());

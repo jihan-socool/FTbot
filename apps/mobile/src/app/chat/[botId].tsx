@@ -7,7 +7,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { SymbolView } from "expo-symbols";
 
-import { botStatus, chatRows, currentStep, firstUnread, quietRow, threadWorking, visibleMessages, type ChatRow, type WireMessage } from "../../lib/model.ts";
+import { botStatus, chatRows, contextUse, currentStep, firstUnread, openChats, pinnedMessage, quietRow, threadWorking, visibleMessages, type ChatRow, type WireMessage } from "../../lib/model.ts";
 import { modelLabel, threadModel } from "../../lib/models.ts";
 import { useFtbot } from "../../state/ftbot.tsx";
 import { BotAvatar, ConnectionBanner, MessageBubble, OutgoingBubble, TimeLine, UnreadLine, WorkingRow, type MessageActions } from "../../ui/components.tsx";
@@ -36,7 +36,7 @@ export default function ChatScreen() {
   const insets = useSafeAreaInsets();
   const { botId } = useLocalSearchParams<{ botId: string }>();
   const router = useRouter();
-  const { model, engines, status, outbox, upload, loadThread, send, retrySend, discardSend, edit, react, stop, answer, press, markRead, retry, newChat, switchChat } = useFtbot();
+  const { model, engines, status, outbox, upload, loadThread, send, retrySend, discardSend, edit, react, stop, answer, press, markRead, retry, newChat, switchChat, patchChat, deleteChat, sendQueuedNow, removeQueued } = useFtbot();
   const [editing, setEditing] = useState<{ threadId: string; messageId: string; draft: string } | null>(null);
   const [selecting, setSelecting] = useState<string | null>(null);
   const covered = useCovered();
@@ -223,6 +223,10 @@ export default function ChatScreen() {
         setEditing((current) => ({ threadId, messageId: message.id, draft: current?.threadId === threadId ? current.draft : draft }));
         setDraft(text);
       } } : {}),
+      ...(open && message.kind === "text" ? { pin: {
+        pinned: pinned?.id === message.id,
+        toggle: () => void patchChat(bot!, threadId, { pinnedMessageId: pinned?.id === message.id ? null : message.id }).catch(failed),
+      } } : {}),
     };
   };
 
@@ -240,22 +244,75 @@ export default function ChatScreen() {
   const canSend = (!!draft.trim() || (!editingHere && ready.length > 0)) && !uploading && open && !sending;
   const failed = (error: unknown) => Alert.alert("Not done", error instanceof Error ? error.message : String(error));
   const startChat = () => setFresh(true);
+  const pinned = bot && !fresh ? pinnedMessage(model, bot) : undefined;
+  const queuedHere = !fresh && threadId ? model.queued[threadId] ?? [] : [];
+  const recent = (task: NonNullable<NonNullable<typeof bot>["tasks"]>[number]) => task.updatedAt ?? task.createdAt ?? 0;
+  const renameChat = (current: string) => {
+    if (!bot || !threadId) return;
+    Alert.prompt("Rename chat", undefined, [
+      { text: "Cancel", style: "cancel" },
+      { text: "Save", onPress: (title?: string) => { if (title?.trim()) patchChat(bot, threadId, { title: title.trim() }).catch(failed); } },
+    ], "plain-text", current);
+  };
+  const leaveChat = async (hidden: string) => {
+    if (!bot) return;
+    const next = openChats(bot).filter((task) => task.threadId !== hidden).sort((a, b) => recent(b) - recent(a))[0];
+    if (next) await switchChat(bot, next.threadId);
+    else await newChat(bot);
+  };
+  const hideChat = () => {
+    if (!bot || !threadId) return;
+    const hidden = threadId;
+    void (async () => {
+      await leaveChat(hidden);
+      await patchChat(bot, hidden, { archivedAt: Date.now() });
+    })().catch(failed);
+  };
+  const removeChat = () => {
+    if (!bot || !threadId) return;
+    const gone = threadId;
+    Alert.alert("Delete this chat?", "Its messages are deleted on the computer too.", [
+      { text: "Cancel", style: "cancel" },
+      { text: "Delete", style: "destructive", onPress: () => void (async () => {
+        const updated = await deleteChat(bot, gone);
+        if (updated && openChats(updated).length === 0) await newChat(updated);
+      })().catch(failed) },
+    ]);
+  };
   const pickChat = () => {
     if (!bot) return;
-    const recent = (task: NonNullable<typeof bot.tasks>[number]) => task.updatedAt ?? task.createdAt ?? 0;
-    const others = (bot.tasks ?? []).filter((task) => fresh || task.threadId !== bot.threadId).sort((a, b) => recent(b) - recent(a));
-    const options = [...others.map((task) => task.title || "Untitled chat"), "New chat", "Bot settings", "Cancel"];
+    const current = bot.tasks?.find((task) => task.threadId === bot.threadId);
+    const others = openChats(bot).filter((task) => fresh || task.threadId !== bot.threadId).sort((a, b) => recent(b) - recent(a));
+    const here = fresh || !current ? [] : [
+      ...(current.sharedChat ? [] : [{ title: "Rename chat", run: () => renameChat(current.title) }]),
+      { title: "Hide chat", run: hideChat },
+      { title: "Delete chat", run: removeChat },
+    ];
+    const extra = [
+      { title: "New chat", run: startChat },
+      ...(fresh ? [] : [{ title: "Search this chat", run: () => router.push({ pathname: "/search", params: { threadId: bot.threadId } }) }]),
+      ...here,
+      { title: "Bot settings", run: () => router.push({ pathname: "/bot/[botId]", params: { botId: bot.id } }) },
+    ];
+    const options = [...others.map((task) => task.title || "Untitled chat"), ...extra.map((item) => item.title), "Cancel"];
+    const about = fresh ? "New chat" : [current?.title, contextUse(current)].filter(Boolean).join("\n") || undefined;
     ActionSheetIOS.showActionSheetWithOptions(
-      { title: "Conversations", message: fresh ? "New chat" : bot.tasks?.find((task) => task.threadId === bot.threadId)?.title || undefined, options, cancelButtonIndex: options.length - 1 },
+      { title: "Conversations", message: about, options, cancelButtonIndex: options.length - 1, destructiveButtonIndex: options.indexOf("Delete chat") },
       (index) => {
         if (index < others.length) {
           setFresh(false);
           if (others[index]!.threadId !== bot.threadId) switchChat(bot, others[index]!.threadId).catch(failed);
-        }
-        else if (index === others.length) startChat();
-        else if (index === others.length + 1) router.push({ pathname: "/bot/[botId]", params: { botId: bot.id } });
+        } else extra[index - others.length]?.run();
       },
     );
+  };
+  const pinnedText = pinned?.message?.text ?? "A message from earlier in this chat";
+  const unpin = () => {
+    if (!bot || !threadId || !pinned) return;
+    Alert.alert("Pinned message", pinnedText.slice(0, 400), [
+      { text: "Close", style: "cancel" },
+      { text: "Unpin", style: "destructive", onPress: () => void patchChat(bot, threadId, { pinnedMessageId: null }).catch(failed) },
+    ]);
   };
   const stopTurn = async () => {
     if (!bot) return;
@@ -295,6 +352,12 @@ export default function ChatScreen() {
       />
       <ConnectionBanner status={status} onRetry={retry} />
       {loadError ? <Text style={[type.footnote, styles.error, { color: theme.danger }]}>{loadError}</Text> : null}
+      {pinned ? (
+        <Pressable accessibilityRole="button" accessibilityLabel={`Pinned: ${pinnedText}`} onPress={unpin} style={[styles.pinned, { borderBottomColor: theme.border }]}>
+          <SymbolView name="pin.fill" size={13} tintColor={theme.muted} />
+          <Text style={[type.footnote, { color: theme.text, flex: 1 }]} numberOfLines={2}>{pinnedText}</Text>
+        </Pressable>
+      ) : null}
       <View style={{ flex: 1 }}>
       {!bot ? (
         <Text style={[type.body, styles.center, { color: theme.muted }]}>This bot is not on the computer any more.</Text>
@@ -361,6 +424,23 @@ export default function ChatScreen() {
             {open && !fresh ? <SymbolView name="chevron.down" size={9} weight="semibold" tintColor={theme.faint} /> : null}
           </Pressable>
         ) : null}
+        {bot && threadId ? queuedHere.map((item, index) => (
+          <View key={item.queueId} style={[styles.queued, { backgroundColor: theme.surface, borderColor: theme.border }]}>
+            <SymbolView name="clock" size={13} tintColor={theme.muted} />
+            <View style={{ flex: 1 }}>
+              <Text style={[type.footnote, { color: theme.text }]} numberOfLines={2}>{item.text}</Text>
+              <Text style={[type.caption, { color: theme.faint }]} numberOfLines={1}>{item.why ?? "Sends when this reply ends"}</Text>
+            </View>
+            {working && index === 0 ? (
+              <Pressable accessibilityRole="button" accessibilityLabel={queuedHere.length > 1 ? "Send all now" : "Send now"} hitSlop={8} disabled={!open} onPress={() => void sendQueuedNow(bot, threadId, item.queueId).catch(failed)}>
+                <SymbolView name="arrow.up.circle.fill" size={22} tintColor={theme.accent} />
+              </Pressable>
+            ) : null}
+            <Pressable accessibilityRole="button" accessibilityLabel="Remove from queue" hitSlop={8} disabled={!open} onPress={() => void removeQueued(bot, threadId, item.queueId).catch(failed)}>
+              <SymbolView name="xmark.circle.fill" size={22} tintColor={theme.faint} />
+            </Pressable>
+          </View>
+        )) : null}
         {editing && editing.threadId === threadId ? (
           <View style={styles.editing}>
             <SymbolView name="pencil" size={13} tintColor={theme.muted} />
@@ -465,6 +545,8 @@ const styles = StyleSheet.create({
   input: { flex: 1, minHeight: 34, maxHeight: 140, paddingTop: 6, paddingBottom: 6 },
   editing: { flexDirection: "row", alignItems: "center", gap: 6, paddingHorizontal: 14, paddingBottom: 6 },
   sheet: { flex: 1 },
+  pinned: { flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: 16, paddingVertical: 8, borderBottomWidth: StyleSheet.hairlineWidth },
+  queued: { flexDirection: "row", alignItems: "center", gap: 8, marginBottom: 6, marginHorizontal: 4, paddingHorizontal: 12, paddingVertical: 8, borderRadius: 14, borderWidth: StyleSheet.hairlineWidth },
   sheetBar: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", paddingHorizontal: 18, paddingVertical: 14 },
   selectable: { flex: 1, paddingHorizontal: 18, paddingBottom: 32 },
   send: { width: 34, height: 34, borderRadius: 17, alignItems: "center", justifyContent: "center" },

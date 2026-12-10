@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { applyFrame, chatRows, firstUnread, botStatus, cardAnswerRequests, cardOpen, busyThread, currentStep, quietRow, threadWorking, emptyModel, homeSections, liveTurnId, unreadThreads, lastLine, messageText, openAsks, reduce, visibleMessages, workLine, groupMembers, groupWorking, homeChannels, threadLastLine, type OptionCardData, type WireBot, type WireGroup, type WireMessage } from "../src/lib/model.ts";
+import { applyFrame, chatRows, firstUnread, botStatus, cardAnswerRequests, cardOpen, busyThread, currentStep, quietRow, threadWorking, emptyModel, homeSections, liveTurnId, unreadThreads, lastLine, messageText, openAsks, reduce, visibleMessages, workLine, groupMembers, groupWorking, homeChannels, threadLastLine, contextUse, openChats, pinnedMessage, type OptionCardData, type WireBot, type WireGroup, type WireMessage } from "../src/lib/model.ts";
 import { connectionLine } from "../src/ui/connection-line.ts";
 
 const bot = (fields: Partial<WireBot> = {}): WireBot => ({ id: "b1", threadId: "t1", name: "Scout", title: "", description: "", notifications: true, color: "blue", avatarUrl: null, unread: false, ...fields }) as WireBot;
@@ -277,5 +277,35 @@ describe("channels", () => {
     expect(homeChannels(model).map((group) => group.id)).toEqual(["unread", "new", "old"]);
     expect(threadLastLine(model, "n")).toEqual({ text: "Shipped", at: 50, mine: false, from: "Writer" });
     expect(groupMembers(model, room({ memberIds: ["b2", "gone", "b1"] })).map((member) => member.name)).toEqual(["Writer", "Scout"]);
+  });
+});
+
+describe("chat extras", () => {
+  it("keeps the computer's waiting messages from the bot list and the live frame", () => {
+    let model = reduce(emptyModel(), { type: "fleet", bots: [bot()], queued: { t1: [{ queueId: "q1", text: "and the price?" }] } });
+    expect(model.queued.t1?.[0]?.text).toBe("and the price?");
+    model = reduce(model, { type: "fleet", bots: [bot()] });
+    expect(model.queued.t1).toHaveLength(1);
+    model = applyFrame(model, { kind: "bot.queued", queues: {} });
+    expect(model.queued).toEqual({});
+  });
+
+  it("lists only chats that are not hidden, and finds the pinned message", () => {
+    const tasks = [
+      { threadId: "t1", title: "Main", createdAt: 1, pinnedMessageId: "m2" },
+      { threadId: "t2", title: "Old", createdAt: 2, archivedAt: 5 },
+    ] as WireBot["tasks"];
+    const scout = bot({ tasks });
+    expect(openChats(scout).map((task) => task.threadId)).toEqual(["t1"]);
+    const model = reduce(emptyModel(), { type: "thread", threadId: "t1", messages: [{ id: "m1", role: "user", kind: "text", text: "hi", at: 1 }, { id: "m2", role: "bot", kind: "text", text: "Prices are in the sheet.", at: 2 }] as WireMessage[], more: false });
+    expect(pinnedMessage(model, scout)?.message?.text).toBe("Prices are in the sheet.");
+    expect(pinnedMessage(emptyModel(), scout)).toEqual({ id: "m2" });
+    expect(pinnedMessage(model, bot({ tasks: [{ threadId: "t1", title: "", createdAt: 1 }] as WireBot["tasks"] }))).toBeUndefined();
+  });
+
+  it("says how full the chat's context is", () => {
+    expect(contextUse(undefined)).toBeNull();
+    expect(contextUse({ threadId: "t1", title: "", createdAt: 1, usage: { input: 1, output: 1, costUsd: null, turns: 1, context: { tokens: 45_200, window: 200_000 } } })).toBe("Context: 45k of 200k tokens (23%)");
+    expect(contextUse({ threadId: "t1", title: "", createdAt: 1, usage: { input: 1, output: 1, costUsd: null, turns: 1, context: { tokens: 800 } } })).toBe("Context: 800 tokens");
   });
 });

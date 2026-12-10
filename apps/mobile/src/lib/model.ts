@@ -1,8 +1,8 @@
 // The app's view of one computer and how its event frames change it. Plain functions, so they are tested in Node.
 import { splitAttachmentTags } from "./attachments.ts";
-import type { OptionCardData, ServerFrame, WireBot, WireGroup, WireMessage } from "../../../../packages/phone-protocol/src/wire.ts";
+import type { BotQueuedMessages, OptionCardData, ServerFrame, WireBot, WireGroup, WireMessage } from "../../../../packages/phone-protocol/src/wire.ts";
 
-export type { OptionCardData, ServerFrame, WireBot, WireGroup, WireMessage };
+export type { BotQueuedMessages, OptionCardData, ServerFrame, WireBot, WireGroup, WireMessage };
 
 export interface Model {
   bots: WireBot[];
@@ -14,16 +14,18 @@ export interface Model {
   more: Record<string, boolean>;
   /** Each loaded thread's active leaf: after an edit or a branch switch, the thread shows only the path to it. */
   leaves: Record<string, string | null>;
+  /** Messages the person sent while a bot worked, waiting for its turn to end, by thread. */
+  queued: BotQueuedMessages;
   /** The event stream asked for a full reload (a frame was missed). */
   stale: boolean;
 }
 
-export const emptyModel = (): Model => ({ bots: [], groups: [], threads: {}, more: {}, leaves: {}, stale: false });
+export const emptyModel = (): Model => ({ bots: [], groups: [], threads: {}, more: {}, leaves: {}, queued: {}, stale: false });
 
 export type Action =
   | { type: "bots"; bots: WireBot[] }
   /** GET /api/bots?messages=N: every bot with the newest messages of its current thread. */
-  | { type: "fleet"; bots: Array<WireBot & Page>; groups?: Array<WireGroup & Page> }
+  | { type: "fleet"; bots: Array<WireBot & Page>; groups?: Array<WireGroup & Page>; queued?: BotQueuedMessages }
   | { type: "thread"; threadId: string; messages: WireMessage[]; more: boolean; older?: boolean; leaf?: string | null }
   | { type: "sent"; threadId: string; message: WireMessage }
   /** A changed message (a reaction) that leaves the thread's branch where it is. */
@@ -104,7 +106,7 @@ export function reduce(model: Model, action: Action): Model {
         absorbPage(pages, group.threadId, { messages, hasMore, activeLeafId });
         return group as WireGroup;
       }) ?? model.groups;
-      return { ...model, bots, groups, ...pages };
+      return { ...model, bots, groups, queued: action.queued ?? model.queued, ...pages };
     }
     case "sent": {
       const list = upsertMessage(model.threads[action.threadId], action.message, false);
@@ -148,6 +150,8 @@ export function applyFrame(model: Model, frame: ServerFrame): Model {
       return { ...model, groups: mergeGroup(model.groups, frame.group) };
     case "group.deleted":
       return { ...model, groups: model.groups.filter((group) => group.id !== frame.groupId) };
+    case "bot.queued":
+      return { ...model, queued: frame.queues };
     case "bots.order": {
       const rank = new Map(frame.botIds.map((id, index) => [id, index]));
       return { ...model, bots: model.bots.slice().sort((a, b) => (rank.get(a.id) ?? 1e9) - (rank.get(b.id) ?? 1e9)) };
@@ -434,4 +438,39 @@ export function firstUnread(messages: WireMessage[]): string | null {
     if (!quietRow(message)) first = message.id;
   }
   return first;
+}
+
+type Chat = NonNullable<WireBot["tasks"]>[number];
+
+export const openChats = (bot: WireBot): Chat[] => (bot.tasks ?? []).filter((task) => task.archivedAt === undefined);
+
+const tokens = (count: number) => (count >= 1000 ? `${Math.round(count / 1000)}k` : String(count));
+
+export function contextUse(chat: Chat | undefined): string | null {
+  const context = chat?.usage?.context;
+  if (!context?.tokens) return null;
+  if (!context.window) return `Context: ${tokens(context.tokens)} tokens`;
+  return `Context: ${tokens(context.tokens)} of ${tokens(context.window)} tokens (${Math.round((context.tokens / context.window) * 100)}%)`;
+}
+
+export function pinnedMessage(model: Model, bot: WireBot): { id: string; message?: WireMessage } | undefined {
+  const id = bot.tasks?.find((task) => task.threadId === bot.threadId)?.pinnedMessageId;
+  if (!id) return undefined;
+  const message = model.threads[bot.threadId]?.find((item) => item.id === id);
+  return message ? { id, message } : { id };
+}
+
+export interface SearchHit {
+  threadId: string;
+  messageId: string;
+  at: number;
+  role: string;
+  snippet: string;
+  matchStart: number;
+  matchLength: number;
+  from?: string;
+  botId?: string;
+  groupId?: string;
+  name: string;
+  task?: string;
 }
