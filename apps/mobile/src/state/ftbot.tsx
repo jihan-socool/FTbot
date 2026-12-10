@@ -149,6 +149,7 @@ export function FtbotProvider({ children }: { children: ReactNode }) {
     return () => {
       current = false;
       outboxRead.current = null;
+      setOutbox([]);
     };
   }, [pairing]);
 
