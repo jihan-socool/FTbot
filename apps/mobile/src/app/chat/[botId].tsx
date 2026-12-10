@@ -423,15 +423,15 @@ export default function ChatScreen() {
             {open && !fresh ? <SymbolView name="chevron.down" size={9} weight="semibold" tintColor={theme.faint} /> : null}
           </Pressable>
         ) : null}
-        {bot && threadId ? queuedHere.map((item) => (
+        {bot && threadId ? queuedHere.map((item, index) => (
           <View key={item.queueId} style={[styles.queued, { backgroundColor: theme.surface, borderColor: theme.border }]}>
             <SymbolView name="clock" size={13} tintColor={theme.muted} />
             <View style={{ flex: 1 }}>
               <Text style={[type.footnote, { color: theme.text }]} numberOfLines={2}>{item.text}</Text>
               <Text style={[type.caption, { color: theme.faint }]} numberOfLines={1}>{item.why ?? "Sends when this reply ends"}</Text>
             </View>
-            {working ? (
-              <Pressable accessibilityRole="button" accessibilityLabel="Send now" hitSlop={8} disabled={!open} onPress={() => void sendQueuedNow(bot, threadId, item.queueId).catch(failed)}>
+            {working && index === 0 ? (
+              <Pressable accessibilityRole="button" accessibilityLabel={queuedHere.length > 1 ? "Send all now" : "Send now"} hitSlop={8} disabled={!open} onPress={() => void sendQueuedNow(bot, threadId, item.queueId).catch(failed)}>
                 <SymbolView name="arrow.up.circle.fill" size={22} tintColor={theme.accent} />
               </Pressable>
             ) : null}
