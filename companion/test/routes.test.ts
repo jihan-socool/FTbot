@@ -159,6 +159,14 @@ describe("what it may not", () => {
     expect(ask("DELETE", "/api/phones/companion%3Ad1")?.status).toBe(404);
   });
 
+  it("lets a phone read the webhook and app-event lists, but not a webhook's address or a change", () => {
+    expect(allowed("GET", "/api/webhooks")).toBe(true);
+    expect(allowed("GET", "/api/app-triggers")).toBe(true);
+    expect(allowed("GET", "/api/webhooks/wh_1/address")).toBe(false);
+    expect(allowed("PATCH", "/api/webhooks/wh_1")).toBe(false);
+    expect(allowed("POST", "/api/app-triggers")).toBe(false);
+  });
+
   it("refuses host configuration, and says where it happens", () => {
     for (const [method, path] of [
       ["PATCH", "/api/config"],

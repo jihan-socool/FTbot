@@ -1,9 +1,9 @@
-import { useFocusEffect, useLocalSearchParams } from "expo-router";
+import { Stack, useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
 import { SymbolView } from "expo-symbols";
 import { useCallback, useState } from "react";
 import { ActivityIndicator, Alert, Pressable, RefreshControl, SectionList, StyleSheet, Switch, Text, View } from "react-native";
 
-import { lastRuns, runLine, scheduleLine, type Routine, type RoutineRun } from "../lib/routines.ts";
+import { lastRuns, runLine, scheduleLine, type AppTrigger, type Routine, type RoutineRun, type WebhookTrigger } from "../lib/routines.ts";
 import { useFtbot } from "../state/ftbot.tsx";
 import { BotAvatar } from "../ui/components.tsx";
 import { rowTime } from "../ui/time.ts";
@@ -11,8 +11,10 @@ import { type, useTheme } from "../ui/theme.ts";
 
 export default function RoutinesScreen() {
   const theme = useTheme();
+  const router = useRouter();
   const { botId } = useLocalSearchParams<{ botId?: string }>();
-  const { model, status, routines, setRoutineEnabled, runRoutine } = useFtbot();
+  const { model, status, routines, setRoutineEnabled, runRoutine, triggers } = useFtbot();
+  const [outside, setOutside] = useState<{ webhooks: WebhookTrigger[]; apps: AppTrigger[] }>({ webhooks: [], apps: [] });
   const [list, setList] = useState<{ routines: Routine[]; runs: RoutineRun[] } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [refreshing, setRefreshing] = useState(false);
@@ -21,12 +23,14 @@ export default function RoutinesScreen() {
 
   const load = useCallback(async () => {
     try {
-      setList(await routines());
+      const [list, found] = await Promise.all([routines(), triggers()]);
+      setList(list);
+      setOutside(found);
       setError(null);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : String(cause));
     }
-  }, [routines]);
+  }, [routines, triggers]);
   useFocusEffect(useCallback(() => {
     if (open) void load();
   }, [open])); // eslint-disable-line react-hooks/exhaustive-deps
@@ -50,9 +54,27 @@ export default function RoutinesScreen() {
     .map((bot) => ({ bot, data: (list?.routines ?? []).filter((routine) => routine.botId === bot.id) }))
     .filter((section) => section.data.length);
 
+  const mine = (item: { botId: string }) => !botId || item.botId === botId;
+  const hooks = [
+    ...outside.webhooks.filter(mine).map((hook) => ({ id: `webhook:${hook.id}`, botId: hook.botId, name: hook.name, line: hook.lastReceivedAt ? `Webhook · last call ${rowTime(hook.lastReceivedAt)}` : "Webhook", enabled: hook.enabled })),
+    ...outside.apps.filter(mine).map((app) => ({ id: `app:${app.id}`, botId: app.botId, name: app.name, line: `${app.appName} · ${app.eventName}`, enabled: app.enabled })),
+  ];
+  const header = (
+    <Stack.Screen
+      options={{
+        headerRight: open ? () => (
+          <Pressable accessibilityRole="button" accessibilityLabel="New routine" hitSlop={8} onPress={() => router.push({ pathname: "/routine/[routineId]", params: { routineId: "new", ...(botId ? { botId } : {}) } })}>
+            <SymbolView name="plus" size={20} tintColor={theme.text} />
+          </Pressable>
+        ) : undefined,
+      }}
+    />
+  );
+
   if (!list) {
     return (
       <View style={[styles.center, { backgroundColor: theme.background }]}>
+        {header}
         {error ? <Text style={[type.body, { color: theme.danger, textAlign: "center" }]}>{error}</Text> : <ActivityIndicator />}
       </View>
     );
@@ -64,8 +86,26 @@ export default function RoutinesScreen() {
       keyExtractor={(routine) => routine.id}
       stickySectionHeadersEnabled={false}
       refreshControl={<RefreshControl refreshing={refreshing} onRefresh={async () => { setRefreshing(true); await load(); setRefreshing(false); }} />}
-      ListHeaderComponent={error ? <Text style={[type.footnote, styles.error, { color: theme.danger }]}>{error}</Text> : undefined}
-      ListEmptyComponent={<Text style={[type.body, styles.empty, { color: theme.muted }]}>No routines yet. Ask a bot to do something on a schedule, or set one up on the computer.</Text>}
+      ListHeaderComponent={<>{header}{error ? <Text style={[type.footnote, styles.error, { color: theme.danger }]}>{error}</Text> : null}</>}
+      ListEmptyComponent={<Text style={[type.body, styles.empty, { color: theme.muted }]}>No routines yet. Tap + to add one, or ask a bot to do something on a schedule.</Text>}
+      ListFooterComponent={hooks.length ? (
+        <View>
+          <Text style={[type.footnote, styles.triggers, { color: theme.muted, fontWeight: "600" }]}>STARTED BY OUTSIDE EVENTS</Text>
+          {hooks.map((hook) => {
+            const owner = model.bots.find((bot) => bot.id === hook.botId);
+            return (
+              <View key={hook.id} style={[styles.row, { backgroundColor: theme.surface }]}>
+                {owner ? <BotAvatar bot={owner} size={24} /> : null}
+                <View style={{ flex: 1, gap: 2 }}>
+                  <Text numberOfLines={1} style={[type.headline, { color: theme.text }]}>{hook.name}</Text>
+                  <Text numberOfLines={1} style={[type.footnote, { color: theme.muted }]}>{hook.line}{hook.enabled ? "" : " · off"}</Text>
+                </View>
+              </View>
+            );
+          })}
+          <Text style={[type.footnote, styles.error, { color: theme.faint }]}>Webhooks and app events are set up on the computer.</Text>
+        </View>
+      ) : undefined}
       renderSectionHeader={({ section }) => (
         <View style={styles.section}>
           <BotAvatar bot={section.bot} size={24} />
@@ -78,13 +118,13 @@ export default function RoutinesScreen() {
         const tone = last.tone === "bad" ? theme.danger : last.tone === "ok" ? theme.ok : last.tone === "busy" ? theme.working : theme.faint;
         return (
           <View style={[styles.row, { backgroundColor: theme.surface }]}>
-            <View style={{ flex: 1, gap: 2 }}>
+            <Pressable accessibilityRole="button" accessibilityLabel={`Edit ${routine.name}`} onPress={() => router.push({ pathname: "/routine/[routineId]", params: { routineId: routine.id } })} style={{ flex: 1, gap: 2 }}>
               <Text numberOfLines={1} style={[type.headline, { color: theme.text }]}>{routine.name}</Text>
               <Text numberOfLines={1} style={[type.footnote, { color: theme.muted }]}>
                 {scheduleLine(routine)}{routine.enabled && routine.nextRunAt ? ` · next ${rowTime(routine.nextRunAt)}` : ""}
               </Text>
               <Text numberOfLines={1} style={[type.footnote, { color: tone }]}>{last.text}{lastAt ? ` · ${rowTime(lastAt)}` : ""}</Text>
-            </View>
+            </Pressable>
             <Pressable
               accessibilityRole="button"
               accessibilityLabel={`Run ${routine.name} now`}
@@ -111,4 +151,5 @@ const styles = StyleSheet.create({
   run: { width: 36, height: 36, alignItems: "center", justifyContent: "center" },
   empty: { textAlign: "center", padding: 32 },
   error: { paddingHorizontal: 16, paddingVertical: 8 },
+  triggers: { paddingHorizontal: 20, paddingTop: 24, paddingBottom: 8 },
 });

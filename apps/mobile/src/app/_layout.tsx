@@ -126,6 +126,7 @@ export default function RootLayout() {
             <Stack.Screen name="index" options={{ headerShown: false }} />
             <Stack.Screen name="inbox" options={{ title: "Needs you", headerBackTitle: "Bots", headerShadowVisible: false, headerStyle: { backgroundColor: theme.background } }} />
         <Stack.Screen name="routines" options={{ title: "Routines", headerBackTitle: "Back", headerShadowVisible: false, headerStyle: { backgroundColor: theme.background } }} />
+            <Stack.Screen name="routine/[routineId]" options={{ title: "", headerBackTitle: "Routines", headerShadowVisible: false, headerStyle: { backgroundColor: theme.background } }} />
         <Stack.Screen name="settings" options={{ title: "Settings", headerBackTitle: "Bots", headerShadowVisible: false, headerStyle: { backgroundColor: theme.background } }} />
             <Stack.Screen name="chat/[botId]" options={{ title: "", headerBackTitle: "Bots" }} />
             <Stack.Screen name="bot/[botId]/index" options={{ title: "Bot settings", headerBackTitle: "Chat", headerShadowVisible: false, headerStyle: { backgroundColor: theme.background } }} />

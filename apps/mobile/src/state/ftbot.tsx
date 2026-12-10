@@ -8,7 +8,7 @@ import { ApiError, FtbotClient } from "../lib/client.ts";
 import { busyThread, cardAnswerRequests, emptyModel, liveTurnId, reduce, unreadThreads, type BotQueuedMessages, type Model, type OptionCardData, type SearchHit, type Outgoing, type ServerFrame, type WireBot, type WireGroup, type WireMessage } from "../lib/model.ts";
 import * as Crypto from "expo-crypto";
 import { toBase64 } from "../core/bytes.ts";
-import type { Routine, RoutineRun } from "../lib/routines.ts";
+import type { AppTrigger, Routine, RoutineRun, WebhookTrigger } from "../lib/routines.ts";
 import type { Api } from "../lib/bot-settings.ts";
 import { modelChangeRequest, type InstancesResponse, type ModelSelection, type WireInstance } from "../lib/models.ts";
 import { clearPairing, loadPairing, savePairing, type Pairing } from "../lib/pairing-store.ts";
@@ -57,6 +57,10 @@ interface FtbotContext {
   routines(): Promise<{ routines: Routine[]; runs: RoutineRun[] }>;
   setRoutineEnabled(routineId: string, enabled: boolean): Promise<void>;
   runRoutine(routineId: string): Promise<void>;
+  saveRoutine(routineId: string | undefined, input: Record<string, unknown>): Promise<Routine>;
+  deleteRoutine(routineId: string): Promise<void>;
+  cancelRoutineRun(runId: string): Promise<void>;
+  triggers(): Promise<{ webhooks: WebhookTrigger[]; apps: AppTrigger[] }>;
   /** A picture as a data URI for <Image>, kept in memory only: one the computer serves at `path`, or, with `from`, a file that message shares. */
   image(path: string, from?: { threadId: string; messageId: string }): Promise<string>;
   /** Stops the turn in `threadId`, by default the bot's busy conversation. */
@@ -356,6 +360,26 @@ export function FtbotProvider({ children }: { children: ReactNode }) {
     },
     async runRoutine(routineId) {
       await client().api("POST", `/api/routines/${encodeURIComponent(routineId)}/run`, {});
+    },
+    async saveRoutine(routineId, input) {
+      const reply = routineId
+        ? await client().api<{ routine?: Routine }>("PATCH", `/api/routines/${encodeURIComponent(routineId)}`, input)
+        : await client().api<{ routine?: Routine }>("POST", "/api/routines", input);
+      if (!reply?.routine) throw new Error("The computer did not save the routine.");
+      return reply.routine;
+    },
+    async deleteRoutine(routineId) {
+      await client().api("DELETE", `/api/routines/${encodeURIComponent(routineId)}`);
+    },
+    async cancelRoutineRun(runId) {
+      await client().api("POST", `/api/routine-runs/${encodeURIComponent(runId)}/cancel`, {});
+    },
+    async triggers() {
+      const [hooks, apps] = await Promise.all([
+        client().api<{ webhooks?: WebhookTrigger[] }>("GET", "/api/webhooks").catch(() => null),
+        client().api<{ triggers?: AppTrigger[] }>("GET", "/api/app-triggers").catch(() => null),
+      ]);
+      return { webhooks: hooks?.webhooks ?? [], apps: apps?.triggers ?? [] };
     },
     image(path, from) {
       const key = from ? `${from.threadId}/${from.messageId}/${path}` : path;
