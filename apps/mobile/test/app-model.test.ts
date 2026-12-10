@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { applyFrame, chatRows, firstUnread, botStatus, cardAnswerRequests, cardOpen, busyThread, currentStep, quietRow, threadWorking, emptyModel, homeSections, liveTurnId, unreadThreads, lastLine, messageText, openAsks, reduce, visibleMessages, workLine, type OptionCardData, type WireBot, type WireMessage } from "../src/lib/model.ts";
+import { applyFrame, chatRows, firstUnread, botStatus, cardAnswerRequests, cardOpen, busyThread, currentStep, quietRow, threadWorking, emptyModel, homeSections, liveTurnId, unreadThreads, lastLine, messageText, openAsks, reduce, visibleMessages, workLine, groupMembers, groupWorking, homeChannels, threadLastLine, type OptionCardData, type WireBot, type WireGroup, type WireMessage } from "../src/lib/model.ts";
 import { connectionLine } from "../src/ui/connection-line.ts";
 
 const bot = (fields: Partial<WireBot> = {}): WireBot => ({ id: "b1", threadId: "t1", name: "Scout", title: "", description: "", notifications: true, color: "blue", avatarUrl: null, unread: false, ...fields }) as WireBot;
@@ -237,5 +237,45 @@ describe("pinned bots", () => {
     const bot = (id: string, extra: Partial<WireBot> = {}) => ({ id, name: id, threadId: `t-${id}`, ...extra }) as WireBot;
     const model = { ...emptyModel(), bots: [bot("main", { defaultBot: {} }), bot("a", { unread: true }), bot("b", { pinned: true })] };
     expect(homeSections(model).team.map((item) => item.id)).toEqual(["b", "a"]);
+  });
+});
+
+describe("channels", () => {
+  const room = (fields: Partial<WireGroup> = {}): WireGroup => ({ id: "g1", threadId: "gt1", name: "Launch", memberIds: ["b1", "b2"], unread: false, createdAt: 1, ...fields }) as WireGroup;
+
+  it("seeds each channel's thread from the bot list, and follows group frames", () => {
+    let model = reduce(emptyModel(), { type: "fleet", bots: [bot()], groups: [{ ...room(), messages: [text("m1", "hi")], hasMore: true }] });
+    expect(model.groups.map((group) => group.id)).toEqual(["g1"]);
+    expect(model.threads.gt1!.map((message) => message.id)).toEqual(["m1"]);
+    expect(model.more.gt1).toBe(true);
+    expect("messages" in model.groups[0]!).toBe(false);
+    model = applyFrame(model, { kind: "group", group: room({ busyBotId: "b2", unread: true }) });
+    expect(groupWorking(model.groups[0]!)).toBe(true);
+    expect(model.groups[0]!.unread).toBe(true);
+    model = applyFrame(model, { kind: "group", group: room({ busyBotId: null, working: true, tasks: [{ threadId: "gt1", title: "", createdAt: 1, working: true }, { threadId: "other", title: "", createdAt: 1, working: false }] }) });
+    expect(groupWorking(model.groups[0]!)).toBe(true);
+    model = applyFrame(model, { kind: "group", group: room({ working: true, tasks: [{ threadId: "gt1", title: "", createdAt: 1, working: false }, { threadId: "other", title: "", createdAt: 1, working: true }] }) });
+    expect(groupWorking(model.groups[0]!)).toBe(false);
+    model = applyFrame(model, { kind: "group", group: room({ id: "g2", threadId: "gt2", name: "Support" }) });
+    model = applyFrame(model, { kind: "group.deleted", groupId: "g1" });
+    expect(model.groups.map((group) => group.id)).toEqual(["g2"]);
+  });
+
+  it("keeps the channels it had when a fleet arrives without them", () => {
+    let model = reduce(emptyModel(), { type: "fleet", bots: [bot()], groups: [room()] });
+    model = reduce(model, { type: "fleet", bots: [bot()] });
+    expect(model.groups).toHaveLength(1);
+  });
+
+  it("lists rooms the person made, unread first, then the newest talk, with who said the last line", () => {
+    const said = { ...text("m1", "Shipped", "bot"), at: 50, from: { botId: "b2", name: "Writer", color: "red" } } as WireMessage;
+    const model = reduce(emptyModel(), {
+      type: "fleet",
+      bots: [bot(), bot({ id: "b2", threadId: "t2", name: "Writer" })],
+      groups: [room({ id: "old", threadId: "o", createdAt: 10 }), { ...room({ id: "new", threadId: "n", createdAt: 5 }), messages: [said] }, room({ id: "dm", threadId: "d", dm: true }), room({ id: "unread", threadId: "u", unread: true })],
+    });
+    expect(homeChannels(model).map((group) => group.id)).toEqual(["unread", "new", "old"]);
+    expect(threadLastLine(model, "n")).toEqual({ text: "Shipped", at: 50, mine: false, from: "Writer" });
+    expect(groupMembers(model, room({ memberIds: ["b2", "gone", "b1"] })).map((member) => member.name)).toEqual(["Writer", "Scout"]);
   });
 });
