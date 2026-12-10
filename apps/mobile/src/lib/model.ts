@@ -182,6 +182,9 @@ export function cardNeedsComputer(card: OptionCardData): boolean {
     || card.webhookRequest || card.appTriggerRequest || card.profileRequest || card.modelRequest);
 }
 
+/** One sendId per card, so an answer sent again after a lost reply stays one message on the computer. */
+export const answerSendId = (messageId: string): string => `answer-${messageId.replace(/[^A-Za-z0-9_-]/g, "_")}`.padEnd(16, "_").slice(0, 80);
+
 export type CardRequest = { method: "POST" | "PATCH"; path: string; json: unknown };
 
 /** The requests that answer a card as the desktop app does (src/state/store.tsx, src/lib/card-answer.ts): a live
@@ -195,7 +198,7 @@ export function cardAnswerRequests(botId: string, threadId: string, messageId: s
   }
   return [
     { method: "PATCH", path: `/api/bots/${enc(botId)}/cards/${enc(messageId)}`, json: { answered: answer, dismissed: true, threadId } },
-    { method: "POST", path: `/api/bots/${enc(botId)}/messages`, json: { text: answer, threadId } },
+    { method: "POST", path: `/api/bots/${enc(botId)}/messages`, json: { text: answer, threadId, sendId: answerSendId(messageId) } },
   ];
 }
 
@@ -227,20 +230,56 @@ export interface Ask {
   message: WireMessage & { card: OptionCardData };
 }
 
-/** Everything waiting on the person that the phone has loaded: each bot's open cards in any of its loaded threads,
- * newest first, then bots that say they need you without a loaded card (their chat shows why). */
-export function openAsks(model: Model): { asks: Ask[]; waiting: WireBot[] } {
+export type HandoffKind = "secret" | "signin";
+
+/** A request only the computer can answer, since the phone never takes a password or a site's sign-in. */
+export interface Handoff {
+  bot: WireBot;
+  threadId: string;
+  message: WireMessage;
+  kind: HandoffKind;
+}
+
+export function handoffOpen(message: WireMessage): HandoffKind | null {
+  const secret = message.secret;
+  if (secret) return secret.provided || secret.savedAt || secret.dismissed || secret.superseded || secret.stopped ? null : "secret";
+  const signIn = message.signIn;
+  if (signIn) return signIn.done || signIn.cancelled || signIn.superseded || signIn.stopped || signIn.answeredInChat || signIn.savedLogin ? null : "signin";
+  return null;
+}
+
+export function handoffText(message: WireMessage): { title: string; reason?: string; settled: string | null } {
+  const { secret, signIn } = message;
+  const open = handoffOpen(message) !== null;
+  if (secret) {
+    const settled = open ? null : secret.provided || secret.savedAt ? "Saved on the computer" : secret.stopped ? "Stopped" : "No longer needed";
+    return { title: `Wants a password or key: ${secret.label}`, reason: secret.reason, settled };
+  }
+  const settled = open ? null : signIn?.done || signIn?.savedLogin ? "Signed in" : signIn?.cancelled ? "Cancelled" : signIn?.stopped ? "Stopped" : "No longer needed";
+  return { title: `Wants you to sign in to ${signIn?.site ?? "a site"}`, reason: signIn?.reason, settled };
+}
+
+/** Everything waiting on the person that the phone has loaded: each bot's open cards and computer-only requests in any
+ * of its loaded threads, newest first, then bots that say they need you without a loaded request (their chat shows why). */
+export function openAsks(model: Model): { asks: Ask[]; handoffs: Handoff[]; waiting: WireBot[] } {
   const asks: Ask[] = [];
+  const handoffs: Handoff[] = [];
   for (const bot of model.bots) {
     for (const threadId of new Set([bot.threadId, ...(bot.tasks ?? []).map((task) => task.threadId)])) {
       for (const message of visibleMessages(model, threadId) ?? []) {
-        if (cardOpen(message.card) && !message.helperIntro) asks.push({ bot, threadId, message: message as Ask["message"] });
+        if (message.helperIntro) continue;
+        if (cardOpen(message.card)) asks.push({ bot, threadId, message: message as Ask["message"] });
+        const kind = handoffOpen(message);
+        if (kind) handoffs.push({ bot, threadId, message, kind });
       }
     }
   }
-  asks.sort((a, b) => (b.message.at ?? 0) - (a.message.at ?? 0));
-  const waiting = model.bots.filter((bot) => bot.activity === "waiting-on-you" && !asks.some((ask) => ask.bot.id === bot.id));
-  return { asks, waiting };
+  const newest = (a: { message: WireMessage }, b: { message: WireMessage }) => (b.message.at ?? 0) - (a.message.at ?? 0);
+  asks.sort(newest);
+  handoffs.sort(newest);
+  const listed = new Set([...asks, ...handoffs].map((item) => item.bot.id));
+  const waiting = model.bots.filter((bot) => bot.activity === "waiting-on-you" && !listed.has(bot.id));
+  return { asks, handoffs, waiting };
 }
 
 const taskBusy = (task: NonNullable<WireBot["tasks"]>[number]) => task.busy === true || task.activity === "working";
@@ -346,6 +385,23 @@ export function workLine(message: WireMessage): string | null {
 }
 
 /** A message the phone is sending or could not send; `error` once it failed. */
+export const NOT_CONFIRMED = "The computer did not confirm this message before FTbot closed.";
+
+/** Saved messages read back after a restart: never sent again by themselves, since the person decides. */
+export function restoredOutbox(raw: unknown): Outgoing[] {
+  if (!Array.isArray(raw)) return [];
+  return raw
+    .filter((item): item is Outgoing => !!item && typeof item.sendId === "string" && typeof item.botId === "string"
+      && typeof item.threadId === "string" && typeof item.text === "string" && typeof item.at === "number")
+    .map(({ sendId, botId, threadId, text, at }) => ({ sendId, botId, threadId, text, at, error: NOT_CONFIRMED }));
+}
+
+/** The outbox without messages the computer already shows, sent before the phone heard back. */
+export function unconfirmedSends(outbox: Outgoing[], model: Model): Outgoing[] {
+  const left = outbox.filter((item) => !model.threads[item.threadId]?.some((message) => message.sendId === item.sendId));
+  return left.length === outbox.length ? outbox : left;
+}
+
 export interface Outgoing {
   sendId: string;
   botId: string;

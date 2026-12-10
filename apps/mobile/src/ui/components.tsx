@@ -12,7 +12,7 @@ import { REACTIONS } from "../../../../packages/phone-protocol/src/reactions.ts"
 
 import type { ConnectionStatus } from "../core/connection.ts";
 import { connectionLine } from "./connection-line.ts";
-import { botStatus, cardNeedsComputer, cardOpen, messageText, workLine, type OptionCardData, type Outgoing, type WireBot, type WireMessage } from "../lib/model.ts";
+import { botStatus, cardNeedsComputer, cardOpen, handoffOpen, handoffText, messageText, workLine, type OptionCardData, type Outgoing, type WireBot, type WireMessage } from "../lib/model.ts";
 import { isPlanetBody, planetForColor, type PlanetBodyId } from "../../../../packages/phone-protocol/src/planet-bodies.ts";
 import { widgetActions, widgetFields, widgetInitialValues, widgetScope, widgetToText, type WidgetOther, type WidgetValues } from "../../../../packages/phone-protocol/src/widget.ts";
 import { useFtbot } from "../state/ftbot.tsx";
@@ -24,13 +24,14 @@ import { dividerTime } from "./time.ts";
 
 export function ConnectionBanner({ status, onRetry }: { status: ConnectionStatus | null; onRetry(): void }) {
   const theme = useTheme();
+  const { online } = useFtbot();
   const [now, setNow] = useState(Date.now());
   useEffect(() => {
     if (status?.kind !== "waiting") return;
     const timer = setInterval(() => setNow(Date.now()), 1000);
     return () => clearInterval(timer);
   }, [status]);
-  const line = connectionLine(status, now);
+  const line = connectionLine(status, now, online);
   if (!line) return null;
   const color = line.tone === "stop" ? theme.danger : line.tone === "warn" ? theme.needs : theme.muted;
   return (
@@ -441,9 +442,37 @@ function Media({ message, tagged = [], threadId }: { message: WireMessage; tagge
   );
 }
 
+/** A password or sign-in request: the phone shows it and where to answer, and never takes the secret itself. */
+export function HandoffCard({ message }: { message: WireMessage }) {
+  const theme = useTheme();
+  const kind = handoffOpen(message);
+  const { title, reason, settled } = handoffText(message);
+  const secret = !!message.secret;
+  return (
+    <View style={[styles.card, { backgroundColor: theme.surface }]}>
+      <View style={styles.cardLabel}>
+        <SymbolView name={secret ? "key" : "person.badge.key"} size={13} tintColor={kind ? theme.needs : theme.faint} />
+        <Text style={[type.footnote, { color: kind ? theme.needs : theme.faint, fontWeight: "600" }]}>{secret ? "Password" : "Sign-in"}</Text>
+      </View>
+      <Text style={[type.headline, { color: theme.text }]}>{title}</Text>
+      {reason ? <Text style={[type.subhead, { color: theme.muted }]}>{reason}</Text> : null}
+      <Text style={[type.footnote, { color: theme.muted }]}>
+        {settled ?? (secret ? "Enter it on the computer. FTbot never asks for passwords on the phone." : "Finish this on the computer, in the bot's browser.")}
+      </Text>
+    </View>
+  );
+}
+
 export function MessageBubble({ message, threadId, onAnswer, onPress, actions }: { message: WireMessage; threadId?: string; onAnswer?(answer: string): Promise<void>; onPress?(ref: string, values?: WidgetValues, other?: WidgetOther): Promise<void>; actions?: MessageActions }) {
   const theme = useTheme();
   if (message.kind === "widget" && message.widget?.root) return <WidgetView key={message.widget.rev ?? 0} message={message} onPress={onPress} />;
+  if (message.secret || message.signIn) {
+    return (
+      <View style={{ paddingHorizontal: 12, paddingVertical: 6 }}>
+        <HandoffCard message={message} />
+      </View>
+    );
+  }
   if (message.card) {
     return (
       <View style={{ paddingHorizontal: 12, paddingVertical: 6 }}>

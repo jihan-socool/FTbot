@@ -21,8 +21,10 @@ end encrypted either way: the relay passes bytes it cannot read.
 | Pairing (`src/app/pair.tsx`, `src/lib/client.ts` `pairWithLink`): scan the QR code, open an `ftbot://pair` link from the Camera app, or paste it; the pairing kept in the Keychain | Done |
 | Bots (`src/app/(tabs)/index.tsx`): who is working, who needs you, unread | Done |
 | Chat (`src/app/chat/[botId].tsx`): the bot's current conversation, live, older pages, Markdown, approvals and questions answered in place, the composer | Done |
-| Needs you (`src/app/(tabs)/inbox.tsx`): every open approval and question in one list, with a badge on its tab | Done |
-| Face ID lock, connection banner (countdown, "Computer is off", why it stopped), Settings and unpairing | Done |
+| Needs you (`src/app/inbox.tsx`, `src/lib/model.ts` `openAsks`): every open approval and question, and every open password or sign-in request, in one list. Approvals and questions are answered there; password and sign-in requests say to finish them on the computer. The list and the chat read the same messages, so one the computer settles leaves both. A second tap, or a second screen, does not answer the same card twice, and a card answer sent again keeps one `sendId` | Done, logic tested in Node |
+| Face ID lock, connection banner (reconnecting with a countdown, "Can't reach the computer", "This iPhone is offline", removed or refused), Settings and unpairing | Done |
+| Network changes (`modules/ftbot-socket` `watchNetwork`, `NWPathMonitor`): a new path (Wi-Fi, cellular, back) calls `Connection.networkChanged()`; no path shows "This iPhone is offline" | Written; needs an Xcode build to check |
+| Unsent messages (`src/lib/outbox-store.ts`): typed text the computer has not confirmed is kept in the Keychain for the pairing that wrote it, read back after a restart and sent again only when you tap it, with the same `sendId`, so the computer keeps one message. A message the computer already shows leaves the outbox. Unpairing or a removal deletes it. Approvals, Stop, passwords and sign-ins are never kept or sent again by themselves | Done, logic tested in Node |
 | The computer's models (`src/lib/models.ts`, `src/app/model.tsx`): the chat shows the model it runs on; tap it to pick another of the computer's engines and models, for this chat or as the bot's model. The chat still runs on the computer with its own sign-ins and keys; the phone only chooses | Done; the requests are tested against a real FTbot through the relay (`server/own-relay.e2e.test.ts`) |
 | The view's logic (`src/lib/model.ts`): event frames applied to bots and threads, card answers as the desktop sends them | Done, tested in Node |
 
@@ -32,8 +34,8 @@ end encrypted either way: the relay passes bytes it cannot read.
 
 - Call `Connection.networkChanged()` when iOS reports a new network path, `resume()` when the app returns to the
   foreground, and `retryNow()` from a "Try again" button.
-- Show the reconnect countdown only while the status is `waiting`, from its `retryAt`. Show "Computer is off" while
-  `offline` is true, not an error.
+- Show the reconnect countdown only while the status is `waiting`, from its `retryAt`. While `offline` is true, say
+  the computer can't be reached right now, not an error.
 - On `stopped` with `removed`, delete the pairing and offer to pair again. On `refused`, offer to pair again but keep
   the pairing until a new one works: anyone on the Wi-Fi can fake that close. On `untrusted`, do not retry: the key
   in the QR code does not match the computer.
@@ -41,15 +43,27 @@ end encrypted either way: the relay passes bytes it cannot read.
 ## Not yet
 
 - A read-only, encrypted copy of the bots and recent chats for when the Mac is off.
-- `Connection.networkChanged()` on an iOS network change (it needs a network-path module); the app does call
-  `resume()` when it returns to the foreground, which also looks for a direct route while on the relay.
 - The model list for a phone paired for chat only: the computer lets only a phone paired as the owner's read its
   engines (Settings → Devices → Add a device → Phone). A chat-only phone sees no model line.
 - Attachments, images, widgets and live screens: the chat says to open them on the computer. Cards that need more than
   a choice (a reviewed skill, a routine, an MCP change, a question set) and password or sign-in requests are shown, and
   answered on the computer.
 - Per-feature gating on what the computer says it supports.
-- Notifications with Allow and Deny on the lock screen, a Live Activity for a long task, the share sheet.
+- Notifications. Until they are checked on an iPhone, open the app to see what waits on you.
+- A Live Activity for a long task, the share sheet.
+
+## What has been checked where
+
+| Flow | Node tests | Simulator | Real iPhone |
+| --- | --- | --- | --- |
+| Pairing, encryption, relay and direct routes | Yes | Not yet | Not yet |
+| Send text, receive the reply | Yes (client and model) | Not yet | Not yet |
+| Unsent text kept across a restart, one message on the computer | Yes (logic) | Not yet | Not yet |
+| Needs you: approvals, questions, password and sign-in requests | Yes (logic) | Not yet | Not yet |
+| Wi-Fi to cellular and back without pairing again | Connection logic only | Not possible | Not yet |
+| Background and foreground on the same session | Connection logic only | Not yet | Not yet |
+| Unpairing, and removal on the computer | Yes (logic) | Not yet | Not yet |
+| Face ID lock hides chats and pictures | No | Not yet | Not yet |
 
 ## Run the app
 

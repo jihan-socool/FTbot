@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { applyFrame, chatRows, firstUnread, botStatus, cardAnswerRequests, cardOpen, busyThread, currentStep, quietRow, threadWorking, emptyModel, homeSections, liveTurnId, unreadThreads, lastLine, messageText, openAsks, reduce, visibleMessages, workLine, type OptionCardData, type WireBot, type WireMessage } from "../src/lib/model.ts";
+import { answerSendId, applyFrame, chatRows, handoffText, NOT_CONFIRMED, restoredOutbox, unconfirmedSends, firstUnread, botStatus, cardAnswerRequests, cardOpen, busyThread, currentStep, quietRow, threadWorking, emptyModel, homeSections, liveTurnId, unreadThreads, lastLine, messageText, openAsks, reduce, visibleMessages, workLine, type OptionCardData, type WireBot, type WireMessage } from "../src/lib/model.ts";
 import { connectionLine } from "../src/ui/connection-line.ts";
 
 const bot = (fields: Partial<WireBot> = {}): WireBot => ({ id: "b1", threadId: "t1", name: "Scout", title: "", description: "", notifications: true, color: "blue", avatarUrl: null, unread: false, ...fields }) as WireBot;
@@ -165,8 +165,15 @@ describe("cards", () => {
   it("answers a card without a live request by marking it and sending the answer", () => {
     expect(cardAnswerRequests("b 1", "t1", "m/1", card({ options: ["Yes", "No"] }), "Yes")).toEqual([
       { method: "PATCH", path: "/api/bots/b%201/cards/m%2F1", json: { answered: "Yes", dismissed: true, threadId: "t1" } },
-      { method: "POST", path: "/api/bots/b%201/messages", json: { text: "Yes", threadId: "t1" } },
+      { method: "POST", path: "/api/bots/b%201/messages", json: { text: "Yes", threadId: "t1", sendId: "answer-m_1______" } },
     ]);
+  });
+
+  it("gives every answer to the same card the same valid sendId", () => {
+    const id = answerSendId("01J/long:id");
+    expect(id).toBe(answerSendId("01J/long:id"));
+    expect(id).toMatch(/^[A-Za-z0-9_-]{16,80}$/);
+    expect(answerSendId("x".repeat(200))).toHaveLength(80);
   });
 });
 
@@ -185,7 +192,9 @@ describe("what rows say", () => {
   it("describes the connection: a countdown while waiting, 'off' once offline, and why it stopped", () => {
     const now = 1_000_000;
     expect(connectionLine({ kind: "waiting", retryAt: now + 4_200, attempt: 2, offline: false }, now)!.text).toBe("Reconnecting in 5s…");
-    expect(connectionLine({ kind: "waiting", retryAt: now + 15_000, attempt: 6, offline: true }, now)!.text).toMatch(/^Computer is off/);
+    expect(connectionLine({ kind: "waiting", retryAt: now + 15_000, attempt: 6, offline: true }, now)!.text).toMatch(/^Can't reach the computer/);
+    expect(connectionLine({ kind: "waiting", retryAt: now + 15_000, attempt: 6, offline: true }, now, false)!.text).toMatch(/^This iPhone is offline/);
+    expect(connectionLine({ kind: "stopped", reason: "removed" }, now, false)!.text).toMatch(/removed/);
     expect(connectionLine({ kind: "stopped", reason: "removed" }, now)!.tone).toBe("stop");
     expect(connectionLine({ kind: "connecting", route: "wss://relay.example.com/v1/phone", attempt: 0 }, now)!.text).toMatch(/relay/);
   });
@@ -243,5 +252,51 @@ describe("pinned bots", () => {
     const bot = (id: string, extra: Partial<WireBot> = {}) => ({ id, name: id, threadId: `t-${id}`, ...extra }) as WireBot;
     const model = { ...emptyModel(), bots: [bot("main", { defaultBot: {} }), bot("a", { unread: true }), bot("b", { pinned: true })] };
     expect(homeSections(model).team.map((item) => item.id)).toEqual(["b", "a"]);
+  });
+});
+
+describe("requests only the computer can answer", () => {
+  const bot = (fields: Partial<WireBot> = {}) => ({ id: "b1", name: "Ada", threadId: "t1", ...fields }) as WireBot;
+  const secret = (id: string, at: number, fields = {}) => ({ id, role: "bot", kind: "secret", at, secret: { target: "custom", label: "Shop API key", description: "", placeholder: "", helpUrl: "", requestKey: id, ...fields } }) as unknown as WireMessage;
+  const signIn = (id: string, at: number, fields = {}) => ({ id, role: "bot", kind: "signin", at, signIn: { url: "https://shop.example", site: "shop.example", place: { kind: "loopback" }, ...fields } }) as unknown as WireMessage;
+
+  it("lists open password and sign-in requests, newest first, and keeps their bot out of the bare waiting list", () => {
+    let model = emptyModel();
+    model = reduce(model, { type: "fleet", bots: [
+      { ...bot({ activity: "waiting-on-you" }), messages: [secret("s1", 10), signIn("g1", 20), secret("s2", 30, { provided: true })] },
+    ] });
+    const { handoffs, waiting } = openAsks(model);
+    expect(handoffs.map((item) => [item.message.id, item.kind])).toEqual([["g1", "signin"], ["s1", "secret"]]);
+    expect(waiting).toEqual([]);
+  });
+
+  it("drops a request once the computer settles it", () => {
+    for (const fields of [{ provided: true }, { savedAt: 1 }, { dismissed: true }, { superseded: true }, { stopped: true }]) {
+      expect(handoffText(secret("s", 1, fields)).settled).not.toBeNull();
+    }
+    for (const fields of [{ done: true }, { cancelled: true }, { superseded: true }, { stopped: true }, { answeredInChat: true }, { savedLogin: "shop.example" }]) {
+      const model = reduce(emptyModel(), { type: "fleet", bots: [{ ...bot(), messages: [signIn("g", 1, fields)] }] });
+      expect(openAsks(model).handoffs).toEqual([]);
+    }
+    expect(handoffText(signIn("g", 1))).toEqual({ title: "Wants you to sign in to shop.example", reason: undefined, settled: null });
+  });
+});
+
+describe("the outbox across restarts", () => {
+  it("reads back only well-formed saved messages, each waiting for the person to send it again", () => {
+    const saved = [{ sendId: "ios-a-1", botId: "b1", threadId: "t1", text: "hi", at: 5, error: "old" }, { sendId: 3 }, null];
+    expect(restoredOutbox(saved)).toEqual([{ sendId: "ios-a-1", botId: "b1", threadId: "t1", text: "hi", at: 5, error: NOT_CONFIRMED }]);
+    expect(restoredOutbox("nope")).toEqual([]);
+  });
+
+  it("drops a message the computer already shows, so a lost reply does not leave a copy to send twice", () => {
+    const model = reduce(emptyModel(), { type: "thread", threadId: "t1", messages: [{ id: "m1", role: "user", kind: "text", text: "hi", sendId: "ios-a-1" } as WireMessage], more: false });
+    const outbox = [
+      { sendId: "ios-a-1", botId: "b1", threadId: "t1", text: "hi", at: 5 },
+      { sendId: "ios-a-2", botId: "b1", threadId: "t1", text: "there", at: 6 },
+    ];
+    expect(unconfirmedSends(outbox, model).map((item) => item.sendId)).toEqual(["ios-a-2"]);
+    const kept = outbox.slice(1);
+    expect(unconfirmedSends(kept, model)).toBe(kept);
   });
 });

@@ -5,13 +5,14 @@ import { AppState } from "react-native";
 
 import type { ConnectionStatus } from "../core/connection.ts";
 import { ApiError, FtbotClient } from "../lib/client.ts";
-import { busyThread, cardAnswerRequests, emptyModel, liveTurnId, reduce, unreadThreads, type Model, type OptionCardData, type Outgoing, type ServerFrame, type WireBot, type WireMessage } from "../lib/model.ts";
+import { busyThread, cardAnswerRequests, emptyModel, unconfirmedSends, liveTurnId, reduce, unreadThreads, type Model, type OptionCardData, type Outgoing, type ServerFrame, type WireBot, type WireMessage } from "../lib/model.ts";
 import * as Crypto from "expo-crypto";
 import { toBase64 } from "../core/bytes.ts";
 import type { Routine, RoutineRun } from "../lib/routines.ts";
 import { modelChangeRequest, type InstancesResponse, type ModelSelection, type WireInstance } from "../lib/models.ts";
+import { clearOutbox, loadOutbox, outboxOwner, saveOutbox } from "../lib/outbox-store.ts";
 import { clearPairing, loadPairing, savePairing, type Pairing } from "../lib/pairing-store.ts";
-import { nativeSocketFactory } from "../../modules/ftbot-socket/index.ts";
+import { nativeSocketFactory, watchNetwork } from "../../modules/ftbot-socket/index.ts";
 import type { WidgetOther, WidgetValues } from "../../../../packages/phone-protocol/src/widget.ts";
 
 const PAGE = 50;
@@ -22,6 +23,8 @@ interface FtbotContext {
   /** undefined while the Keychain is read. */
   pairing: Pairing | null | undefined;
   status: ConnectionStatus | null;
+  /** False while iOS reports no network path at all. */
+  online: boolean;
   model: Model;
   /** The computer's AI engines and their models; null until read, or when this phone may not read them (paired for
    * chat only). */
@@ -93,7 +96,10 @@ export function FtbotProvider({ children }: { children: ReactNode }) {
   const [error, setError] = useState<string | null>(null);
   const [model, dispatch] = useReducer(reduce, undefined, emptyModel);
   const [outbox, setOutbox] = useState<Outgoing[]>([]);
+  const [online, setOnline] = useState(true);
+  const outboxRead = useRef<string | null>(null);
   const images = useRef(new Map<string, Promise<string>>());
+  const answering = useRef(new Set<string>());
   const [engines, setEngines] = useState<WireInstance[] | null>(null);
   const clientRef = useRef<FtbotClient | null>(null);
 
@@ -121,6 +127,39 @@ export function FtbotProvider({ children }: { children: ReactNode }) {
     dispatch({ type: "fleet", bots: fleet.bots });
     dispatch({ type: "reloaded" });
   }, []);
+
+  const networkPath = useRef<string | null>(null);
+  useEffect(() => watchNetwork((path) => {
+    setOnline(path.online);
+    const key = `${path.online}:${path.wifi}:${path.cellular}`;
+    const changed = networkPath.current !== null && networkPath.current !== key;
+    networkPath.current = key;
+    if (changed && path.online) clientRef.current?.connection.networkChanged();
+  }), []);
+
+  useEffect(() => {
+    if (!pairing) return;
+    const owner = outboxOwner(pairing);
+    let current = true;
+    loadOutbox(owner).catch(() => []).then((saved) => {
+      if (!current) return;
+      outboxRead.current = owner;
+      setOutbox((items) => [...saved.filter((item) => !items.some((live) => live.sendId === item.sendId)), ...items]);
+    });
+    return () => {
+      current = false;
+      outboxRead.current = null;
+    };
+  }, [pairing]);
+
+  useEffect(() => {
+    if (!pairing || outboxRead.current !== outboxOwner(pairing)) return;
+    saveOutbox(outboxRead.current, outbox).catch(() => {});
+  }, [pairing, outbox]);
+
+  useEffect(() => {
+    setOutbox((items) => unconfirmedSends(items, model));
+  }, [model]);
 
   // One client per pairing: connect, load, then follow events until the pairing changes.
   useEffect(() => {
@@ -172,7 +211,9 @@ export function FtbotProvider({ children }: { children: ReactNode }) {
   // pairing until a new one works, since anyone on the Wi-Fi could fake that close (see README).
   useEffect(() => {
     if (status?.kind !== "stopped" || status.reason !== "removed") return;
-    void clearPairing().then(() => {
+    outboxRead.current = null;
+    setOutbox([]);
+    void Promise.all([clearPairing(), clearOutbox().catch(() => {})]).then(() => {
       setStatus(null);
       setPairing(null);
     });
@@ -251,6 +292,7 @@ export function FtbotProvider({ children }: { children: ReactNode }) {
   const value = useMemo<FtbotContext>(() => ({
     pairing,
     status,
+    online,
     model,
     engines,
     error,
@@ -260,7 +302,8 @@ export function FtbotProvider({ children }: { children: ReactNode }) {
     },
     async unpair() {
       // A phone cannot remove itself on the computer; it forgets the pairing, and the computer lists it until removed there.
-      await clearPairing();
+      outboxRead.current = null;
+      await Promise.all([clearPairing(), clearOutbox().catch(() => {})]);
       setStatus(null);
       setOutbox([]);
       images.current.clear();
@@ -347,10 +390,16 @@ export function FtbotProvider({ children }: { children: ReactNode }) {
       await client().api("POST", `/api/bots/${encodeURIComponent(bot.id)}/interrupt`, { threadId, ...(turnId ? { turnId } : {}) });
     },
     async answer(botId, threadId, messageId, card, answer) {
-      for (const step of cardAnswerRequests(botId, threadId, messageId, card, answer)) {
-        await client().api(step.method, step.path, step.json);
+      if (answering.current.has(messageId)) return;
+      answering.current.add(messageId);
+      try {
+        for (const step of cardAnswerRequests(botId, threadId, messageId, card, answer)) {
+          await client().api(step.method, step.path, step.json);
+        }
+        dispatch({ type: "cardAnswered", threadId, messageId, answer });
+      } finally {
+        answering.current.delete(messageId);
       }
-      dispatch({ type: "cardAnswered", threadId, messageId, answer });
     },
     markRead(bot) {
       if (!bot.unread) return;
@@ -398,7 +447,7 @@ export function FtbotProvider({ children }: { children: ReactNode }) {
     markUnread(bot) {
       clientRef.current?.api("PATCH", `/api/bots/${encodeURIComponent(bot.id)}`, { unread: true }).catch(() => {});
     },
-  }), [pairing, status, model, engines, error, loadAll, readEngines, outbox, deliver]);
+  }), [pairing, status, online, model, engines, error, loadAll, readEngines, outbox, deliver]);
 
   return <Context.Provider value={value}>{children}</Context.Provider>;
 }
