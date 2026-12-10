@@ -1,6 +1,7 @@
 // The app's view of one computer and how its event frames change it. Plain functions, so they are tested in Node.
 import { splitAttachmentTags } from "./attachments.ts";
 import type { OptionCardData, ServerFrame, WireBot, WireMessage } from "../../../../packages/phone-protocol/src/wire.ts";
+import { signInCardWaits } from "../../../../packages/phone-protocol/src/sign-in-request.ts";
 
 export type { OptionCardData, ServerFrame, WireBot, WireMessage };
 
@@ -244,7 +245,7 @@ export function handoffOpen(message: WireMessage): HandoffKind | null {
   const secret = message.secret;
   if (secret) return secret.provided || secret.savedAt || secret.dismissed || secret.superseded || secret.stopped ? null : "secret";
   const signIn = message.signIn;
-  if (signIn) return signIn.done || signIn.cancelled || signIn.superseded || signIn.stopped || signIn.answeredInChat || signIn.savedLogin ? null : "signin";
+  if (signIn) return signInCardWaits(signIn) && !signIn.savedLogin ? "signin" : null;
   return null;
 }
 
@@ -255,8 +256,9 @@ export function handoffText(message: WireMessage): { title: string; reason?: str
     const settled = open ? null : secret.provided || secret.savedAt ? "Saved on the computer" : secret.stopped ? "Stopped" : "No longer needed";
     return { title: `Wants a password or key: ${secret.label}`, reason: secret.reason, settled };
   }
-  const settled = open ? null : signIn?.done || signIn?.savedLogin ? "Signed in" : signIn?.cancelled ? "Cancelled" : signIn?.stopped ? "Stopped" : "No longer needed";
-  return { title: `Wants you to sign in to ${signIn?.site ?? "a site"}`, reason: signIn?.reason, settled };
+  const settled = open ? null : signIn?.done || signIn?.savedLogin ? "Done" : signIn?.cancelled ? "Cancelled" : signIn?.expired ? "Expired" : signIn?.stopped ? "Stopped" : "No longer needed";
+  const title = signIn?.instruction?.trim() || `Wants you to sign in to ${signIn?.site ?? "a site"}`;
+  return { title, reason: signIn?.reason, settled };
 }
 
 /** Everything waiting on the person that the phone has loaded: each bot's open cards and computer-only requests in any

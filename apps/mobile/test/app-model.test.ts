@@ -274,11 +274,13 @@ describe("requests only the computer can answer", () => {
     for (const fields of [{ provided: true }, { savedAt: 1 }, { dismissed: true }, { superseded: true }, { stopped: true }]) {
       expect(handoffText(secret("s", 1, fields)).settled).not.toBeNull();
     }
-    for (const fields of [{ done: true }, { cancelled: true }, { superseded: true }, { stopped: true }, { answeredInChat: true }, { savedLogin: "shop.example" }]) {
+    for (const fields of [{ done: true }, { cancelled: true }, { expired: true }, { superseded: true }, { stopped: true }, { answeredInChat: true }, { savedLogin: "shop.example" }]) {
       const model = reduce(emptyModel(), { type: "fleet", bots: [{ ...bot(), messages: [signIn("g", 1, fields)] }] });
       expect(openAsks(model).handoffs).toEqual([]);
     }
     expect(handoffText(signIn("g", 1))).toEqual({ title: "Wants you to sign in to shop.example", reason: undefined, settled: null });
+    expect(handoffText(signIn("g", 1, { instruction: "Solve the captcha on the checkout page" })).title).toBe("Solve the captcha on the checkout page");
+    expect(handoffText(signIn("g", 1, { expired: true })).settled).toBe("Expired");
   });
 });
 

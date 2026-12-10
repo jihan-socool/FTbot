@@ -452,7 +452,7 @@ export function HandoffCard({ message }: { message: WireMessage }) {
     <View style={[styles.card, { backgroundColor: theme.surface }]}>
       <View style={styles.cardLabel}>
         <SymbolView name={secret ? "key" : "person.badge.key"} size={13} tintColor={kind ? theme.needs : theme.faint} />
-        <Text style={[type.footnote, { color: kind ? theme.needs : theme.faint, fontWeight: "600" }]}>{secret ? "Password" : "Sign-in"}</Text>
+        <Text style={[type.footnote, { color: kind ? theme.needs : theme.faint, fontWeight: "600" }]}>{secret ? "Password" : message.signIn?.instruction ? "Your turn" : "Sign-in"}</Text>
       </View>
       <Text style={[type.headline, { color: theme.text }]}>{title}</Text>
       {reason ? <Text style={[type.subhead, { color: theme.muted }]}>{reason}</Text> : null}
