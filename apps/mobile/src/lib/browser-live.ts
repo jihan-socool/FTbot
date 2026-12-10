@@ -1,3 +1,4 @@
+import { fromBase64 } from "../core/bytes.ts";
 import type { ServerEvent } from "../core/http.ts";
 
 export type Controller = "you" | "bot" | "someone" | "nobody";
@@ -37,15 +38,17 @@ const read = (data: string): Record<string, unknown> | null => {
   }
 };
 
+const HEADER_CHARS = 4096;
+
 function jpegSize(base64: string): { width: number; height: number } | null {
-  let binary: string;
+  let bytes: Uint8Array;
   try {
-    binary = atob(base64);
+    bytes = fromBase64(base64.slice(0, HEADER_CHARS));
   } catch {
     return null;
   }
-  const byte = (at: number) => binary.charCodeAt(at);
-  for (let at = 2; at + 9 < binary.length;) {
+  const byte = (at: number) => bytes[at]!;
+  for (let at = 2; at + 9 < bytes.length;) {
     if (byte(at) !== 0xff) return null;
     const marker = byte(at + 1);
     if (marker >= 0xc0 && marker <= 0xc2) return { height: (byte(at + 5) << 8) | byte(at + 6), width: (byte(at + 7) << 8) | byte(at + 8) };
