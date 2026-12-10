@@ -30,6 +30,9 @@ export default function BrowserScreen() {
   const holding = useRef(false);
   holding.current = mine;
 
+  const calls = useRef({ browserLive, browserAction });
+  calls.current = { browserLive, browserAction };
+
   const act = (body: Record<string, unknown>) => {
     const id = viewer.current;
     if (!bot || !threadId || !id) return Promise.resolve();
@@ -45,7 +48,7 @@ export default function BrowserScreen() {
     setEnded(false);
     void (async () => {
       try {
-        stream = await browserLive(bot.id, threadId);
+        stream = await calls.current.browserLive(bot.id, threadId);
         if (stopped) { stream.close(); return; }
         for await (const event of stream.events) {
           if (stopped) break;
@@ -62,7 +65,7 @@ export default function BrowserScreen() {
       if (holding.current && id) void browserAction(bot.id, threadId, id, { type: "release" }).catch(() => undefined);
       stream?.close();
     };
-  }, [open, bot?.id, threadId, attempt, browserLive, browserAction]);
+  }, [open, bot?.id, threadId, attempt]);
 
   const frame = live.frame;
   useEffect(() => {
