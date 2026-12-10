@@ -106,6 +106,8 @@ describe("what the app may do", () => {
     ["POST", "/api/threads/th_1/respond"],
     ["GET", "/api/search"],
     ["GET", "/api/bots/bot_123/skills"],
+    ["GET", "/api/bots/bot_123/memory/file"],
+    ["PUT", "/api/bots/bot_123/memory/file"],
     ["POST", "/api/attachments"],
     ["GET", "/api/attachments/avatar-123.webp"],
     ["GET", "/api/attachments/voice-note-1.mp3"],
