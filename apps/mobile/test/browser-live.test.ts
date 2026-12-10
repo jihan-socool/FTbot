@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { LIVE_START, click, controllerOf, key, liveEvent, pagePoint, scroll, webAddress } from "../src/lib/browser-live.ts";
+import { LIVE_START, click, controllerOf, key, liveEvent, pagePoint, pageSize, scroll, webAddress } from "../src/lib/browser-live.ts";
 
 const event = (name: string, data: unknown) => ({ id: null, event: name, data: JSON.stringify(data) });
 
@@ -15,6 +15,16 @@ describe("watching a bot's browser", () => {
     expect(liveEvent(state, event("frame", { seq: 4, data: "BBBB", metadata: {} })).frame?.seq).toBe(3);
     expect(liveEvent(state, { id: null, event: "frame", data: "not json" })).toBe(state);
     expect(liveEvent(state, event("error", { retryable: false, message: "browser control is off" })).error).toEqual({ message: "browser control is off", retryable: false });
+  });
+
+  it("sizes the page by the picture when the window is taller than the page", () => {
+    const sof = (width: number, height: number) =>
+      Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x04, 0x00, 0x00, 0xff, 0xc0, 0x00, 0x11, 0x08, height >> 8, height & 255, width >> 8, width & 255, 0x03, 0, 0]).toString("base64");
+    expect(pageSize(sof(1280, 577), 1280, 720)).toEqual({ width: 1280, height: 577 });
+    expect(pageSize(sof(640, 400), 1280, 800)).toEqual({ width: 1280, height: 800 });
+    expect(pageSize("AAAA", 1280, 800)).toEqual({ width: 1280, height: 800 });
+    const state = liveEvent(LIVE_START, event("frame", { seq: 1, data: sof(1280, 577), metadata: { deviceWidth: 1280, deviceHeight: 720 } }));
+    expect(state.frame).toMatchObject({ width: 1280, height: 577 });
   });
 
   it("names who holds the browser", () => {

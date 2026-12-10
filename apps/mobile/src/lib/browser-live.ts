@@ -37,6 +37,31 @@ const read = (data: string): Record<string, unknown> | null => {
   }
 };
 
+function jpegSize(base64: string): { width: number; height: number } | null {
+  let binary: string;
+  try {
+    binary = atob(base64);
+  } catch {
+    return null;
+  }
+  const byte = (at: number) => binary.charCodeAt(at);
+  for (let at = 2; at + 9 < binary.length;) {
+    if (byte(at) !== 0xff) return null;
+    const marker = byte(at + 1);
+    if (marker >= 0xc0 && marker <= 0xc2) return { height: (byte(at + 5) << 8) | byte(at + 6), width: (byte(at + 7) << 8) | byte(at + 8) };
+    at += 2 + ((byte(at + 2) << 8) | byte(at + 3));
+  }
+  return null;
+}
+
+/** Frame metadata can describe the window, not the page: headless Chrome reports 1280×720 for a 1280×577 page. */
+export function pageSize(base64: string, width: number, height: number): { width: number; height: number } {
+  const image = jpegSize(base64);
+  if (!image || !image.width) return { width, height };
+  const depicted = image.height * width / image.width;
+  return Math.abs(depicted - height) <= Math.max(1, width / image.width) ? { width, height } : { width, height: Math.round(depicted) };
+}
+
 export function controllerOf(data: { held?: unknown; owned?: unknown; controlling?: unknown }): Controller {
   if (data.owned === true) return data.controlling === true ? "you" : "someone";
   return data.held === true ? "bot" : "nobody";
@@ -55,7 +80,7 @@ export function liveEvent(state: LiveState, event: ServerEvent): LiveState {
       const width = Number(metadata.deviceWidth);
       const height = Number(metadata.deviceHeight);
       if (typeof data.data !== "string" || typeof data.seq !== "number" || !(width > 0) || !(height > 0)) return state;
-      return { ...state, waiting: false, frame: { seq: data.seq, uri: `data:image/jpeg;base64,${data.data}`, width, height } };
+      return { ...state, waiting: false, frame: { seq: data.seq, uri: `data:image/jpeg;base64,${data.data}`, ...pageSize(data.data, width, height) } };
     }
     case "url":
       return typeof data.url === "string" ? { ...state, url: data.url } : state;
