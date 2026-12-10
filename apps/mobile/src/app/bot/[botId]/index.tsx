@@ -94,7 +94,7 @@ export default function BotSettingsScreen() {
         <Row label="Skills" onPress={() => router.push({ pathname: "/bot/[botId]/skills", params: { botId: bot.id } })} disabled={!open} last />
       </Section>
 
-      <Section footer="Tell me on this iPhone when the bot needs you or finishes.">
+      <Section footer="Tell me when the bot needs you or finishes, on the computer and this iPhone.">
         <View style={listStyles.row}>
           <Text style={[type.body, { color: theme.text, flex: 1 }]}>Notifications</Text>
           <Switch value={notify} disabled={!open} accessibilityLabel="Notifications" onValueChange={toggleNotifications} />
