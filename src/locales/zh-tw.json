@@ -2452,6 +2452,7 @@
   "chat.openProfileAria": "開啟 {name} 的角色資料",
   "chat.showConversations": "查看與 {name} 的對話",
   "chat.find": "在對話中尋找",
+  "chat.openInWindow": "在新視窗中開啟",
   "chat.findShortcut": "在對話中尋找（⌘F）",
   "chat.stop": "停止",
   "chat.stopTurn": "停止這個回合",
