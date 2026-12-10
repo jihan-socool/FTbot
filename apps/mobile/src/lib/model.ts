@@ -81,9 +81,11 @@ export function reduce(model: Model, action: Action): Model {
         if (messages) {
           const fresh = new Set(messages.map((message) => message.id));
           const loaded = threads[bot.threadId];
-          const joins = loaded?.some((message) => fresh.has(message.id)) === true;
-          // Keep older pages the phone already read when the newest page joins them; after a gap, start over from it.
-          threads[bot.threadId] = joins ? [...loaded!.filter((message) => !fresh.has(message.id)), ...messages] : messages;
+          const leaf = leaves[bot.threadId];
+          const leafLoaded = leaf != null && !fresh.has(leaf) && loaded?.some((message) => message.id === leaf) === true;
+          const joins = loaded !== undefined && (messages.length === 0 || leafLoaded || loaded.some((message) => fresh.has(message.id)));
+          const older = joins ? loaded.filter((message) => !fresh.has(message.id)) : [];
+          threads[bot.threadId] = [...older, ...messages];
           if (!joins) more[bot.threadId] = hasMore === true;
         }
         return bot as WireBot;
