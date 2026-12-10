@@ -253,6 +253,12 @@ export default function BotsScreen() {
         contentContainerStyle={{ paddingBottom: 16 + barHeight }}
         scrollIndicatorInsets={{ bottom: barHeight }}
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={async () => { setRefreshing(true); await refresh(); setRefreshing(false); }} />}
+        ListFooterComponent={needle && connected ? (
+          <Pressable accessibilityRole="button" onPress={() => router.push({ pathname: "/search", params: { q: query.trim() } })} style={styles.searchMessages}>
+            <SymbolView name="text.magnifyingglass" size={16} tintColor={theme.unread} />
+            <Text style={[styles.preview, { color: theme.unread }]} numberOfLines={1}>Search messages for “{query.trim()}”</Text>
+          </Pressable>
+        ) : undefined}
         ListEmptyComponent={
           needle ? (
             <Text style={[styles.preview, styles.empty, { color: theme.muted }]}>Nothing matches “{query.trim()}”.</Text>
@@ -315,6 +321,7 @@ const styles = StyleSheet.create({
   swipeAction: { width: 84, alignItems: "center", justifyContent: "center", gap: 4 },
   swipeLabel: { color: "#FFFFFF", fontSize: 13, fontWeight: "600" },
   error: { paddingHorizontal: 20, paddingBottom: 8 },
+  searchMessages: { flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: 20, paddingVertical: 14 },
   searchBar: { position: "absolute", left: 0, right: 0, bottom: 0, paddingHorizontal: 16, paddingTop: 6 },
   search: { flexDirection: "row", alignItems: "center", gap: 8, height: 44, borderRadius: 22, paddingHorizontal: 14 },
   searchInput: { flex: 1, fontSize: 17, height: 44 },
