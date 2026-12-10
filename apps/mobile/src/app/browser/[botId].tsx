@@ -62,8 +62,9 @@ export default function BrowserScreen() {
     return () => {
       stopped = true;
       const id = viewer.current;
-      if (holding.current && id) void browserAction(bot.id, threadId, id, { type: "release" }).catch(() => undefined);
-      stream?.close();
+      const closing = stream;
+      if (holding.current && id) void calls.current.browserAction(bot.id, threadId, id, { type: "release" }).catch(() => undefined).finally(() => closing?.close());
+      else closing?.close();
     };
   }, [open, bot?.id, threadId, attempt]);
 
