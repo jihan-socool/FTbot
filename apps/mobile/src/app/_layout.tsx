@@ -133,6 +133,7 @@ export default function RootLayout() {
             <Stack.Screen name="bot/[botId]/text" options={{ title: "", headerBackTitle: "Back", headerShadowVisible: false, headerStyle: { backgroundColor: theme.background } }} />
             <Stack.Screen name="group/[groupId]" options={{ title: "", headerBackTitle: "Chats", headerShadowVisible: false, headerStyle: { backgroundColor: theme.background } }} />
             <Stack.Screen name="group/new" options={{ title: "New channel", presentation: "modal" }} />
+            <Stack.Screen name="browser/[botId]" options={{ title: "Browser", headerBackTitle: "Chat", headerShadowVisible: false, headerStyle: { backgroundColor: theme.background } }} />
             <Stack.Screen name="search" options={{ title: "Search messages", headerBackTitle: "Back", headerShadowVisible: false, headerStyle: { backgroundColor: theme.background } }} />
             <Stack.Screen name="bot/[botId]/skills" options={{ title: "Skills", headerBackTitle: "Back", headerShadowVisible: false, headerStyle: { backgroundColor: theme.background } }} />
             <Stack.Screen name="pair" options={{ title: "Pair with your computer", presentation: "modal" }} />

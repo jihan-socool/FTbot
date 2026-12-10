@@ -1,0 +1,156 @@
+import { fromBase64 } from "../core/bytes.ts";
+import type { ServerEvent } from "../core/http.ts";
+
+export type Controller = "you" | "bot" | "someone" | "nobody";
+
+export interface LiveTab {
+  tabId: string;
+  title: string;
+  url: string;
+  active: boolean;
+}
+
+export interface LiveFrame {
+  seq: number;
+  uri: string;
+  width: number;
+  height: number;
+}
+
+export interface LiveState {
+  viewerId: string | null;
+  frame: LiveFrame | null;
+  url: string;
+  tabs: LiveTab[];
+  controller: Controller;
+  waiting: boolean;
+  error: { message: string; retryable: boolean } | null;
+}
+
+export const LIVE_START: LiveState = { viewerId: null, frame: null, url: "", tabs: [], controller: "nobody", waiting: false, error: null };
+
+const read = (data: string): Record<string, unknown> | null => {
+  try {
+    const value: unknown = JSON.parse(data);
+    return value && typeof value === "object" && !Array.isArray(value) ? value as Record<string, unknown> : null;
+  } catch {
+    return null;
+  }
+};
+
+const HEADER_CHARS = 4096;
+
+function jpegSize(base64: string): { width: number; height: number } | null {
+  let bytes: Uint8Array;
+  try {
+    bytes = fromBase64(base64.slice(0, HEADER_CHARS));
+  } catch {
+    return null;
+  }
+  const byte = (at: number) => bytes[at]!;
+  for (let at = 2; at + 9 < bytes.length;) {
+    if (byte(at) !== 0xff) return null;
+    const marker = byte(at + 1);
+    if (marker >= 0xc0 && marker <= 0xc2) return { height: (byte(at + 5) << 8) | byte(at + 6), width: (byte(at + 7) << 8) | byte(at + 8) };
+    at += 2 + ((byte(at + 2) << 8) | byte(at + 3));
+  }
+  return null;
+}
+
+/** Frame metadata can describe the window, not the page: headless Chrome reports 1280×720 for a 1280×577 page. */
+export function pageSize(base64: string, width: number, height: number): { width: number; height: number } {
+  const image = jpegSize(base64);
+  if (!image || !image.width) return { width, height };
+  const depicted = image.height * width / image.width;
+  return Math.abs(depicted - height) <= Math.max(1, width / image.width) ? { width, height } : { width, height: Math.round(depicted) };
+}
+
+export function controllerOf(data: { held?: unknown; owned?: unknown; controlling?: unknown }): Controller {
+  if (data.owned === true) return data.controlling === true ? "you" : "someone";
+  return data.held === true ? "bot" : "nobody";
+}
+
+export function liveEvent(state: LiveState, event: ServerEvent): LiveState {
+  const data = read(event.data);
+  if (!data) return state;
+  switch (event.event) {
+    case "ready":
+      return typeof data.viewerId === "string" && data.viewerId ? { ...state, viewerId: data.viewerId, waiting: false, error: null } : state;
+    case "waiting":
+      return { ...state, waiting: true };
+    case "frame": {
+      const metadata = (data.metadata ?? {}) as { deviceWidth?: unknown; deviceHeight?: unknown };
+      const width = Number(metadata.deviceWidth);
+      const height = Number(metadata.deviceHeight);
+      if (typeof data.data !== "string" || typeof data.seq !== "number" || !(width > 0) || !(height > 0)) return state;
+      return { ...state, waiting: false, frame: { seq: data.seq, uri: `data:image/jpeg;base64,${data.data}`, ...pageSize(data.data, width, height) } };
+    }
+    case "url":
+      return typeof data.url === "string" ? { ...state, url: data.url } : state;
+    case "tabs":
+      return Array.isArray(data.tabs) ? { ...state, tabs: data.tabs.filter((tab): tab is LiveTab => typeof tab?.tabId === "string") } : state;
+    case "control":
+      return { ...state, controller: controllerOf(data) };
+    case "error":
+      return { ...state, error: { message: typeof data.message === "string" ? data.message : "The browser view stopped.", retryable: data.retryable === true } };
+    default:
+      return state;
+  }
+}
+
+export interface Shown {
+  width: number;
+  height: number;
+}
+
+export function pagePoint(at: { x: number; y: number }, shown: Shown, frame: Pick<LiveFrame, "width" | "height">): { x: number; y: number } {
+  const clamp = (value: number, max: number) => Math.min(Math.max(value, 0), max);
+  return {
+    x: Math.round(clamp(at.x * frame.width / shown.width, frame.width)),
+    y: Math.round(clamp(at.y * frame.height / shown.height, frame.height)),
+  };
+}
+
+export function click(at: { x: number; y: number }) {
+  const press = (eventType: "mousePressed" | "mouseReleased") => ({ type: "input_mouse", eventType, x: at.x, y: at.y, button: "left", clickCount: 1 });
+  return { type: "input_batch", events: [{ type: "input_mouse", eventType: "mouseMoved", x: at.x, y: at.y }, press("mousePressed"), press("mouseReleased")] };
+}
+
+export function scroll(at: { x: number; y: number }, deltaX: number, deltaY: number) {
+  const bound = (value: number) => Math.max(-10_000, Math.min(10_000, Math.round(value)));
+  return { type: "input_mouse", eventType: "mouseWheel", x: at.x, y: at.y, deltaX: bound(deltaX), deltaY: bound(deltaY) };
+}
+
+const KEYS = { Enter: { code: 13, text: "\r" }, Backspace: { code: 8 } } as const;
+
+export function key(name: keyof typeof KEYS) {
+  const spec = KEYS[name];
+  const press = (eventType: "keyDown" | "keyUp") => ({
+    type: "input_keyboard", eventType, key: name, code: name, windowsVirtualKeyCode: spec.code,
+    ...(eventType === "keyDown" && "text" in spec ? { text: spec.text } : {}),
+  });
+  return { type: "input_batch", events: [press("keyDown"), press("keyUp")] };
+}
+
+export function typed(text: string) {
+  return { type: "input_keyboard", eventType: "char", text: text.slice(0, 4096) };
+}
+
+export function webAddress(value: string): string | null {
+  const text = value.trim();
+  if (!text) return null;
+  const withScheme = /^[a-z][a-z\d+.-]*:/i.test(text) ? text : `https://${text}`;
+  try {
+    const url = new URL(withScheme);
+    return (url.protocol === "https:" || url.protocol === "http:") && url.hostname.includes(".") ? url.href : null;
+  } catch {
+    return null;
+  }
+}
+
+export const CONTROL_LINE: Record<Controller, string> = {
+  you: "You have the browser. The bot waits until you hand it back.",
+  bot: "The bot is using the browser.",
+  someone: "You have the browser on another device.",
+  nobody: "Take over to tap and type in the page.",
+};

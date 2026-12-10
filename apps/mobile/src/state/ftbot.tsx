@@ -4,6 +4,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useReducer,
 import { AppState } from "react-native";
 
 import type { ConnectionStatus } from "../core/connection.ts";
+import type { EventStream } from "../core/http.ts";
 import { ApiError, FtbotClient } from "../lib/client.ts";
 import { busyThread, cardAnswerRequests, emptyModel, liveTurnId, reduce, unreadThreads, type BotQueuedMessages, type Model, type OptionCardData, type SearchHit, type Outgoing, type ServerFrame, type WireBot, type WireGroup, type WireMessage } from "../lib/model.ts";
 import * as Crypto from "expo-crypto";
@@ -80,6 +81,9 @@ interface FtbotContext {
   sendQueuedNow(bot: WireBot, threadId: string, queueId: string): Promise<void>;
   removeQueued(bot: WireBot, threadId: string, queueId: string): Promise<void>;
   search(query: string, threadId?: string): Promise<SearchHit[]>;
+  /** Watches a bot's browser: frames, tabs, address and who holds it, until `close`. */
+  browserLive(botId: string, threadId: string): Promise<EventStream>;
+  browserAction(botId: string, threadId: string, viewerId: string, body: Record<string, unknown>): Promise<void>;
   /** Presses a button of a bot's widget, as the desktop sends it: the server turns it into the person's answer. */
   press(bot: WireBot, threadId: string, message: WireMessage, ref: string, values?: WidgetValues, other?: WidgetOther): Promise<void>;
   /** Reads the computer's engines again. */
@@ -452,6 +456,12 @@ export function FtbotProvider({ children }: { children: ReactNode }) {
     },
     async removeQueued(bot, threadId, queueId) {
       await client().api("DELETE", `/api/bots/${encodeURIComponent(bot.id)}/queue/${encodeURIComponent(queueId)}`, { threadId });
+    },
+    browserLive(botId, threadId) {
+      return client().stream(`/api/bots/${encodeURIComponent(botId)}/browser/live?threadId=${encodeURIComponent(threadId)}`);
+    },
+    async browserAction(botId, threadId, viewerId, body) {
+      await client().api("POST", `/api/bots/${encodeURIComponent(botId)}/browser/action?threadId=${encodeURIComponent(threadId)}`, { ...body, viewerId });
     },
     async search(query, threadId) {
       const params = new URLSearchParams({ q: query, ...(threadId ? { threadId } : {}) });
