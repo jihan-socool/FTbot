@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { applyFrame, botStatus, cardAnswerRequests, cardOpen, busyThread, currentStep, quietRow, threadWorking, emptyModel, homeSections, liveTurnId, unreadThreads, lastLine, messageText, openAsks, reduce, visibleMessages, workLine, type OptionCardData, type WireBot, type WireMessage } from "../src/lib/model.ts";
+import { applyFrame, chatRows, firstUnread, botStatus, cardAnswerRequests, cardOpen, busyThread, currentStep, quietRow, threadWorking, emptyModel, homeSections, liveTurnId, unreadThreads, lastLine, messageText, openAsks, reduce, visibleMessages, workLine, type OptionCardData, type WireBot, type WireMessage } from "../src/lib/model.ts";
 import { connectionLine } from "../src/ui/connection-line.ts";
 
 const bot = (fields: Partial<WireBot> = {}): WireBot => ({ id: "b1", threadId: "t1", name: "Scout", title: "", description: "", notifications: true, color: "blue", avatarUrl: null, unread: false, ...fields }) as WireBot;
@@ -109,6 +109,13 @@ describe("the fleet and what needs you", () => {
     expect(model.more.t2).toBe(true);
   });
 
+  it("starts a thread over from the newest page when it doesn't join what was loaded", () => {
+    let model = reduce(emptyModel(), { type: "thread", threadId: "t1", messages: [text("m1", "a"), text("m2", "b")], more: false });
+    model = reduce(model, { type: "fleet", bots: [{ ...bot(), messages: [text("m8", "h"), text("m9", "i")], hasMore: true }] });
+    expect(model.threads.t1!.map((message) => message.id)).toEqual(["m8", "m9"]);
+    expect(model.more.t1).toBe(true);
+  });
+
   it("lists open cards newest first, and bots waiting on you without a loaded card", () => {
     let model = reduce(emptyModel(), {
       type: "fleet",
@@ -123,6 +130,13 @@ describe("the fleet and what needs you", () => {
     expect(waiting.map((item) => item.id)).toEqual(["b"]);
     model = reduce(model, { type: "cardAnswered", threadId: "ta", messageId: "q3", answer: "Deny" });
     expect(openAsks(model).asks.map((item) => item.message.id)).toEqual(["q1", "q4"]);
+  });
+
+  it("keeps open cards from a bot's other loaded threads after it switches chats", () => {
+    let model = reduce(emptyModel(), { type: "bots", bots: [bot({ threadId: "t2", tasks: [{ threadId: "t1", title: "One" }, { threadId: "t2", title: "Two" }] as WireBot["tasks"] })] });
+    model = reduce(model, { type: "thread", threadId: "t1", messages: [{ ...text("q1", ""), kind: "options", card: card() } as WireMessage], more: false });
+    model = reduce(model, { type: "thread", threadId: "t2", messages: [{ ...text("i1", ""), kind: "options", card: card(), helperIntro: true } as WireMessage], more: false });
+    expect(openAsks(model).asks.map((item) => [item.threadId, item.message.id])).toEqual([["t1", "q1"]]);
   });
 });
 
@@ -197,5 +211,31 @@ describe("home", () => {
     expect(lastLine(model, bot())).toEqual({ text: "hello there", at: undefined, mine: true });
     expect(workLine(model.threads.t1![2]!)).toBe("tools: Bash ×1");
     expect(workLine({ id: "m4", role: "bot", kind: "activity", tool: { name: "Bash" } } as WireMessage)).toBe("Bash");
+  });
+});
+
+describe("chat dividers", () => {
+  const at = (day: number, hour: number, minute = 0) => new Date(2026, 11, day, hour, minute).getTime();
+  const line = (id: string, role: "user" | "bot", time: number) => ({ id, role, kind: "text", text: id, at: time }) as WireMessage;
+
+  it("marks a new day and an hour of quiet, not every message", () => {
+    const rows = chatRows([line("a", "user", at(5, 9)), line("b", "bot", at(5, 9, 2)), line("c", "user", at(5, 11)), line("d", "bot", at(6, 8))]);
+    expect(rows.map((row) => (row.kind === "time" ? `time:${row.day}` : row.kind === "message" ? row.message.id : row.kind))).toEqual(
+      ["time:true", "a", "b", "time:false", "c", "time:true", "d"]);
+  });
+
+  it("puts New messages above the bot's first reply since the person last wrote", () => {
+    const messages = [line("a", "user", at(5, 9)), line("b", "bot", at(5, 9, 1)), line("c", "bot", at(5, 9, 2))];
+    expect(firstUnread(messages)).toBe("b");
+    expect(chatRows(messages, "b").map((row) => row.kind)).toEqual(["time", "message", "unread", "message", "message"]);
+    expect(firstUnread([...messages, line("d", "user", at(5, 9, 3))])).toBeNull();
+  });
+});
+
+describe("pinned bots", () => {
+  it("come first on the home screen, after the main bot", () => {
+    const bot = (id: string, extra: Partial<WireBot> = {}) => ({ id, name: id, threadId: `t-${id}`, ...extra }) as WireBot;
+    const model = { ...emptyModel(), bots: [bot("main", { defaultBot: {} }), bot("a", { unread: true }), bot("b", { pinned: true })] };
+    expect(homeSections(model).team.map((item) => item.id)).toEqual(["b", "a"]);
   });
 });

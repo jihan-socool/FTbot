@@ -20,6 +20,9 @@ export interface HttpRequest {
   token?: string;
   /** Sent as JSON. */
   json?: unknown;
+  /** Sent as is, with `contentType`; ignored when `json` is set. */
+  body?: Uint8Array;
+  contentType?: string;
   headers?: Record<string, string>;
 }
 
@@ -96,7 +99,7 @@ function requestHead(request: HttpRequest, body: Uint8Array | null, extra: Recor
     "Accept-Encoding": "identity",
     Connection: "close",
     ...(request.token ? { Authorization: `Bearer ${request.token}` } : {}),
-    ...(body ? { "Content-Type": "application/json", "Content-Length": String(body.length) } : {}),
+    ...(body ? { "Content-Type": request.json === undefined ? request.contentType ?? "application/octet-stream" : "application/json", "Content-Length": String(body.length) } : {}),
     ...extra,
     ...request.headers,
   };
@@ -178,7 +181,7 @@ async function* bodyChunks(reader: StreamReader, status: number, headers: Map<st
 
 /** One request on a new stream. The stream ends with the response. */
 export async function request(session: PhoneSession, req: HttpRequest): Promise<HttpResponse> {
-  const body = req.json === undefined ? null : utf8(JSON.stringify(req.json));
+  const body = req.json !== undefined ? utf8(JSON.stringify(req.json)) : req.body ?? null;
   const stream = session.openStream();
   try {
     await stream.write(body ? concat(requestHead(req, body, {}), body) : requestHead(req, null, {}));
