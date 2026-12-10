@@ -1,8 +1,10 @@
 # FTbot: build an installable DMG for Apple silicon Macs on GitHub's macOS runners.
 #
-# No Apple Developer account is needed: the app is ad-hoc signed ("-"), not notarized. On the Mac, open the DMG,
-# drag FTbot to Applications, then right-click it and choose Open the first time (or allow it in
-# System Settings > Privacy & Security). macOS may ask again for Accessibility and Screen Recording after each new build.
+# With the MAC_CERT_P12_BASE64 and MAC_CERT_PASSWORD secrets, the app is signed with that Developer ID certificate.
+# Without them, it is signed with a self-signed certificate kept in ~/.ftbot-signing on the build Mac. The app is not
+# notarized. macOS 15 keys a Keychain "Always Allow" of an app without a Team ID to its code hash, so only a Developer
+# ID build keeps it across builds.
+# On another Mac, open the DMG, drag FTbot to Applications, then right-click it and choose Open the first time.
 #
 # Run it from the Actions tab (Build FTbot for Mac > Run workflow), or push a tag such as v0.1.0.
 # The DMG is attached to the run as an artifact named FTbot-mac-arm64.
@@ -10,6 +12,15 @@ name: Build FTbot for Mac
 
 on:
   workflow_dispatch:
+    inputs:
+      install:
+        description: Also install FTbot into /Applications on the build Mac and leave it open
+        type: boolean
+        default: false
+      check:
+        description: Only check that the FTbot installed on the build Mac answers, without building
+        type: boolean
+        default: false
   push:
     tags: ["v*"]
 
@@ -17,12 +28,38 @@ permissions:
   contents: read
 
 concurrency:
-  group: build-mac-${{ github.ref }}
+  group: build-mac-${{ github.ref }}-${{ inputs.check && 'check' || 'build' }}
   cancel-in-progress: true
 
 jobs:
+  installed:
+    name: Check the installed FTbot
+    if: inputs.check
+    runs-on: [self-hosted, macOS, ARM64]
+    timeout-minutes: 5
+    steps:
+      - name: Report which signing this Mac can use
+        env:
+          MAC_CERT_P12_BASE64: ${{ secrets.MAC_CERT_P12_BASE64 }}
+          MAC_CERT_PASSWORD: ${{ secrets.MAC_CERT_PASSWORD }}
+        run: |
+          [ -n "$MAC_CERT_P12_BASE64" ] && echo "MAC_CERT_P12_BASE64: set" || echo "MAC_CERT_P12_BASE64: not set"
+          [ -n "$MAC_CERT_PASSWORD" ] && echo "MAC_CERT_PASSWORD: set" || echo "MAC_CERT_PASSWORD: not set"
+          security find-identity -v -p codesigning | grep -E "Developer ID|Apple Development|Apple Distribution|valid identities" || true
+          codesign -dv /Applications/FTbot.app 2>&1 | grep -E "^(Authority|TeamIdentifier)=" || true
+      - run: |
+          defaults read /Applications/FTbot.app/Contents/Info.plist CFBundleShortVersionString
+          ps -axo pid,etime,command | grep "[/]Applications/FTbot.app/Contents/MacOS/FTbot" || true
+          answered=""
+          for port in 8799 18799 28799; do
+            if curl -fsS --max-time 3 "http://127.0.0.1:$port/api/health" | grep -q '"app":"ftbot"'; then answered=$port; break; fi
+          done
+          tail -n 15 "$HOME/Library/Logs/FTbot/server.log" || true
+          test -n "$answered" || { echo "::error::the installed FTbot does not answer"; exit 1; }
+          echo "Installed FTbot answers on port $answered"
   mac:
-    name: macOS arm64 DMG (ad-hoc signed)
+    name: macOS arm64 DMG
+    if: ${{ !inputs.check }}
     runs-on: [self-hosted, macOS, ARM64]
     timeout-minutes: 120
     steps:
@@ -49,17 +86,82 @@ jobs:
           pnpm build:speech
           pnpm build:cua
 
-      - name: Package the DMG (Apple silicon, ad-hoc signed)
+      - name: Set up the signing certificate on this Mac
+        env:
+          MAC_CERT_P12_BASE64: ${{ secrets.MAC_CERT_P12_BASE64 }}
+          MAC_CERT_PASSWORD: ${{ secrets.MAC_CERT_PASSWORD }}
+        run: |
+          if [ -n "$MAC_CERT_P12_BASE64" ]; then
+            keychain="$RUNNER_TEMP/developer-id.keychain-db"
+            pw=$(uuidgen)
+            security delete-keychain "$keychain" 2>/dev/null || true
+            security create-keychain -p "$pw" "$keychain"
+            security set-keychain-settings -lut 21600 "$keychain"
+            security unlock-keychain -p "$pw" "$keychain"
+            p12="$RUNNER_TEMP/developer-id.p12"
+            ( umask 077 && printf '%s' "$MAC_CERT_P12_BASE64" | base64 --decode > "$p12" )
+            security import "$p12" -k "$keychain" -P "$MAC_CERT_PASSWORD" -T /usr/bin/codesign
+            rm -f "$p12"
+            ca=.github/certs/DeveloperIDG2CA.cer
+            shasum -a 256 -c "$ca.sha256"
+            security find-certificate -c "Developer ID Certification Authority" "$keychain" > /dev/null 2>&1 || security import "$ca" -k "$keychain"
+            security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$pw" "$keychain" > /dev/null
+            searched=()
+            while IFS= read -r entry; do entry="${entry#"${entry%%[![:space:]]*}"}"; entry="${entry#\"}"; searched+=("${entry%\"}"); done < <(security list-keychains -d user)
+            security list-keychains -d user -s "$keychain" "${searched[@]}"
+            hash=$(security find-identity -v -p codesigning "$keychain" | awk '/"Developer ID Application/ {print $2; exit}')
+            test -n "$hash" || { echo "::error::MAC_CERT_P12_BASE64 has no Developer ID Application identity"; exit 1; }
+            echo "Signing with Developer ID ($hash)"
+            echo "FTBOT_MAC_SIGN_IDENTITY=$hash" >> "$GITHUB_ENV"
+            echo "FTBOT_MAC_SIGN_KEYCHAIN=$keychain" >> "$GITHUB_ENV"
+            echo "FTBOT_MAC_SIGN_TIMESTAMP=apple" >> "$GITHUB_ENV"
+            exit 0
+          fi
+          dir="$HOME/.ftbot-signing"
+          keychain="$dir/ftbot-signing.keychain-db"
+          name="FTbot Local Signing"
+          mkdir -p "$dir" && chmod 700 "$dir"
+          if [ ! -f "$keychain" ]; then
+            ( umask 077 && /usr/bin/openssl rand -hex 24 > "$dir/keychain-password" )
+            pw=$(cat "$dir/keychain-password")
+            tmp=$(mktemp -d)
+            printf '%s\n' '[req]' 'distinguished_name=dn' 'x509_extensions=ext' 'prompt=no' '[dn]' "CN=$name" \
+              '[ext]' 'basicConstraints=critical,CA:false' 'keyUsage=critical,digitalSignature' 'extendedKeyUsage=critical,codeSigning' > "$tmp/cert.cnf"
+            /usr/bin/openssl req -x509 -newkey rsa:2048 -nodes -days 3650 -config "$tmp/cert.cnf" -keyout "$tmp/key.pem" -out "$tmp/cert.pem"
+            /usr/bin/openssl pkcs12 -export -inkey "$tmp/key.pem" -in "$tmp/cert.pem" -name "$name" -out "$tmp/id.p12" -passout "pass:$pw"
+            security create-keychain -p "$pw" "$keychain"
+            security set-keychain-settings "$keychain"
+            security import "$tmp/id.p12" -k "$keychain" -P "$pw" -T /usr/bin/codesign
+            security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$pw" "$keychain" > /dev/null
+            rm -rf "$tmp"
+          fi
+          security unlock-keychain -p "$(cat "$dir/keychain-password")" "$keychain"
+          searched=()
+          while IFS= read -r entry; do entry="${entry#"${entry%%[![:space:]]*}"}"; entry="${entry#\"}"; searched+=("${entry%\"}"); done < <(security list-keychains -d user)
+          if ! printf '%s\n' "${searched[@]}" | grep -qxF "$keychain"; then
+            security list-keychains -d user -s "$keychain" "${searched[@]}"
+          fi
+          security find-identity -p codesigning "$keychain"
+          hash=$(security find-certificate -c "$name" -Z "$keychain" | awk '/SHA-1 hash:/ {print $3; exit}')
+          test -n "$hash" || { echo "::error::no $name certificate in $keychain"; exit 1; }
+          echo "Signing with $name ($hash)"
+          echo "FTBOT_MAC_SIGN_IDENTITY=$hash" >> "$GITHUB_ENV"
+          echo "FTBOT_MAC_SIGN_KEYCHAIN=$keychain" >> "$GITHUB_ENV"
+
+      - name: Package the DMG (Apple silicon, signed)
+        id: package
         env:
           NODE_OPTIONS: --max-old-space-size=4096
           CSC_IDENTITY_AUTO_DISCOVERY: "false"
-        run: pnpm exec electron-builder --mac dmg --arm64 --publish never -c.mac.identity=- -c.dmg.sign=false
+        run: pnpm exec electron-builder --mac dmg --arm64 --publish never -c.mac.identity=- -c.mac.sign=./scripts/mac-sign-local-identity.mjs -c.dmg.sign=false
 
       - name: Check the app's signature
         run: |
           app=$(find release -maxdepth 2 -name '*.app' -type d | head -1)
           test -n "$app" || { echo "::error::no .app was produced"; exit 1; }
           codesign --verify --deep --strict --verbose=2 "$app"
+          codesign -dvv "$app" 2>&1 | grep -E "^(Identifier|Authority|TeamIdentifier)="
+          codesign -d -r- "$app" 2>&1 | grep designated
           ls -lh release/*.dmg
 
       - name: Check the packaged server and the bots' browser start
@@ -74,7 +176,12 @@ jobs:
           log="$RUNNER_TEMP/ftbot-launch.log"
           home="$RUNNER_TEMP/ftbot-home"
           rm -rf "$home" && mkdir -p "$home"
-          HOME="$home" OMB_DATA_DIR="$home/.ftbot" "$app/Contents/MacOS/FTbot" --user-data-dir="$home/user-data" > "$log" 2>&1 &
+          busy=""
+          for port in 8799 18799 28799; do
+            if curl -fsS --max-time 2 "http://127.0.0.1:$port/api/health" 2>/dev/null | grep -q '"app":"ftbot"'; then busy="$busy $port"; fi
+          done
+          test -z "$busy" || echo "Another FTbot already answers on:$busy (not counted)"
+          HOME="$home" OMB_DATA_DIR="$home/.ftbot" "$app/Contents/MacOS/FTbot" --user-data-dir="$home/user-data" --use-mock-keychain > "$log" 2>&1 &
           pid=$!
           show_logs() {
             echo "--- app output"; tail -n 80 "$log" || true
@@ -83,6 +190,7 @@ jobs:
           answered=""
           for second in $(seq 1 120); do
             for port in 8799 18799 28799; do
+              case " $busy " in *" $port "*) continue ;; esac
               if curl -fsS --max-time 2 "http://127.0.0.1:$port/api/health" 2>/dev/null | grep -q '"app":"ftbot"'; then
                 answered=$port; break 2
               fi
@@ -96,7 +204,9 @@ jobs:
           show_logs
           kill "$pid" || true
           sleep 5
-          pkill -f "FTbot.app/Contents" || true
+          pkill -f "$app/Contents" || true
+          sleep 3
+          pkill -9 -f "$app/Contents" || true
 
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
@@ -104,3 +214,50 @@ jobs:
           path: release/*.dmg
           if-no-files-found: error
           retention-days: 14
+
+      - name: Install FTbot into Applications on this Mac and open it
+        if: inputs.install && !cancelled() && steps.package.outcome == 'success'
+        run: |
+          pkill -f "/Applications/FTbot.app/Contents" || true
+          for _ in $(seq 1 30); do pgrep -f "/Applications/FTbot.app/Contents" > /dev/null || break; sleep 1; done
+          pkill -9 -f "/Applications/FTbot.app/Contents" || true
+          sleep 1
+          rm -rf /Applications/.FTbot.app.new /Applications/.FTbot.app.old
+          ditto release/mac-arm64/FTbot.app /Applications/.FTbot.app.new
+          xattr -dr com.apple.quarantine /Applications/.FTbot.app.new || true
+          if [ -d /Applications/FTbot.app ]; then mv /Applications/FTbot.app /Applications/.FTbot.app.old; fi
+          mv /Applications/.FTbot.app.new /Applications/FTbot.app
+          rm -rf /Applications/.FTbot.app.old
+          env -u RUNNER_TRACKING_ID open -a /Applications/FTbot.app
+          answered=""
+          for second in $(seq 1 600); do
+            for port in 8799 18799 28799; do
+              if curl -fsS --max-time 2 "http://127.0.0.1:$port/api/health" 2>/dev/null | grep -q '"app":"ftbot"'; then
+                answered=$port; break 2
+              fi
+            done
+            sleep 1
+          done
+          if [ -z "$answered" ]; then
+            echo "::error::the installed FTbot never answered"
+            tail -n 30 "$HOME/Library/Logs/FTbot"/*.log || true
+            ps -axo pid,etime,command | grep "[F]Tbot.app" || true
+            pid=$(pgrep -f "/Applications/FTbot.app/Contents/MacOS/FTbot" | head -1)
+            mkdir -p "$RUNNER_TEMP/diagnostics"
+            if [ -n "$pid" ]; then sample "$pid" 3 -file "$RUNNER_TEMP/diagnostics/main-sample.txt" >/dev/null 2>&1 || true; fi
+            exit 1
+          fi
+          echo "Installed FTbot answered on port $answered after about ${second}s"
+          defaults read /Applications/FTbot.app/Contents/Info.plist CFBundleShortVersionString
+
+      - if: inputs.install && !cancelled()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: FTbot-installed-diagnostics
+          path: ${{ runner.temp }}/diagnostics/
+          if-no-files-found: warn
+          retention-days: 14
+
+      - name: Remove the Developer ID keychain from this Mac
+        if: always()
+        run: security delete-keychain "$RUNNER_TEMP/developer-id.keychain-db" 2>/dev/null || true
