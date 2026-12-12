@@ -12,6 +12,7 @@ import { toBase64 } from "../core/bytes.ts";
 import type { AppTrigger, Routine, RoutineRun, WebhookTrigger } from "../lib/routines.ts";
 import type { Api } from "../lib/bot-settings.ts";
 import { modelChangeRequest, type InstancesResponse, type ModelSelection, type WireInstance } from "../lib/models.ts";
+import { clearDrafts } from "../lib/draft-store.ts";
 import { clearOutbox, loadOutbox, outboxOwner, saveOutbox } from "../lib/outbox-store.ts";
 import { clearPairing, loadPairing, savePairing, type Pairing } from "../lib/pairing-store.ts";
 import { nativeSocketFactory, watchNetwork } from "../../modules/ftbot-socket/index.ts";
@@ -240,7 +241,7 @@ export function FtbotProvider({ children }: { children: ReactNode }) {
     if (status?.kind !== "stopped" || status.reason !== "removed") return;
     outboxRead.current = null;
     setOutbox([]);
-    void Promise.all([clearPairing(), clearOutbox().catch(() => {})]).then(() => {
+    void Promise.all([clearPairing(), clearOutbox().catch(() => {}), clearDrafts()]).then(() => {
       setStatus(null);
       setPairing(null);
     });
@@ -330,7 +331,7 @@ export function FtbotProvider({ children }: { children: ReactNode }) {
     async unpair() {
       // A phone cannot remove itself on the computer; it forgets the pairing, and the computer lists it until removed there.
       outboxRead.current = null;
-      await Promise.all([clearPairing(), clearOutbox().catch(() => {})]);
+      await Promise.all([clearPairing(), clearOutbox().catch(() => {}), clearDrafts()]);
       setStatus(null);
       setOutbox([]);
       images.current.clear();

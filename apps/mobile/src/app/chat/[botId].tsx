@@ -19,6 +19,8 @@ import { File } from "expo-file-system";
 import { FILE_MAX_BYTES } from "../../../../../packages/phone-protocol/src/upload-limits.ts";
 import { fromBase64 } from "../../core/bytes.ts";
 import { attachmentTagLines, composeMessage, pictureType, withExtension, type Attached } from "../../lib/attachments.ts";
+import { loadDrafts, saveDraft } from "../../lib/draft-store.ts";
+import { outboxOwner } from "../../lib/outbox-store.ts";
 import { useCovered } from "../../ui/lock.ts";
 import { type, useTheme } from "../../ui/theme.ts";
 
@@ -36,7 +38,7 @@ export default function ChatScreen() {
   const insets = useSafeAreaInsets();
   const { botId } = useLocalSearchParams<{ botId: string }>();
   const router = useRouter();
-  const { model, engines, status, outbox, upload, loadThread, send, retrySend, discardSend, edit, react, stop, answer, press, markRead, retry, newChat, switchChat, patchChat, deleteChat, sendQueuedNow, removeQueued } = useFtbot();
+  const { pairing, model, engines, status, outbox, upload, loadThread, send, retrySend, discardSend, edit, react, stop, answer, press, markRead, retry, newChat, switchChat, patchChat, deleteChat, sendQueuedNow, removeQueued } = useFtbot();
   const [editing, setEditing] = useState<{ threadId: string; messageId: string; draft: string; tags: string[] } | null>(null);
   const [selecting, setSelecting] = useState<string | null>(null);
   const covered = useCovered();
@@ -57,14 +59,34 @@ export default function ChatScreen() {
     setAttachedBy((all) => ({ ...all, [key]: change(all[key] ?? []) }));
   const uploading = attached.some((item) => !item.path && !item.error);
   const ready = attached.filter((item) => item.path);
+  const owner = pairing ? outboxOwner(pairing) : null;
   const [draft, setDraftText] = useState("");
-  const setDraft = (text: string) => {
+  const keep = (key: string, text: string) => {
+    if (owner && botId) saveDraft(owner, `${botId}:${key}`, text);
+  };
+  const setDraft = (text: string, saved = true) => {
     drafts.current[draftKey] = text;
     setDraftText(text);
+    if (saved) keep(draftKey, text);
   };
   useEffect(() => {
     setDraftText(drafts.current[draftKey] ?? "");
   }, [draftKey]);
+  useEffect(() => {
+    if (!owner || !botId) return;
+    let current = true;
+    const prefix = `${botId}:`;
+    void loadDrafts(owner).then((saved) => {
+      if (!current) return;
+      for (const [key, text] of Object.entries(saved)) {
+        if (key.startsWith(prefix)) drafts.current[key.slice(prefix.length)] ??= text;
+      }
+      setDraftText(drafts.current[shownKey.current] ?? "");
+    });
+    return () => {
+      current = false;
+    };
+  }, [owner, botId]);
   const [sending, setSending] = useState(false);
   const [loadingOlder, setLoadingOlder] = useState(false);
   const loadedFor = useRef<string | null>(null);
@@ -202,8 +224,12 @@ export default function ChatScreen() {
     setSending(true);
     try {
       const created = await newChat(bot);
-      if ((drafts.current.new ?? "") !== typed) drafts.current[created] = drafts.current.new ?? "";
+      if ((drafts.current.new ?? "") !== typed) {
+        drafts.current[created] = drafts.current.new ?? "";
+        keep(created, drafts.current[created]);
+      }
       drafts.current.new = "";
+      keep("new", "");
       setFresh(false);
       void send(bot, text, created);
     } catch (error) {
@@ -220,8 +246,9 @@ export default function ChatScreen() {
       select: setSelecting,
       ...(open ? { react: (emoji: string, on: boolean) => void react(threadId, message.id, emoji, on).catch(failed) } : {}),
       ...(editable ? { edit: (text: string) => {
+        if (editing && editing.threadId !== threadId) drafts.current[editing.threadId] = editing.draft;
         setEditing((current) => ({ threadId, messageId: message.id, draft: current?.threadId === threadId ? current.draft : draft, tags: attachmentTagLines(messageText(message) ?? "") }));
-        setDraft(text);
+        setDraft(text, false);
       } } : {}),
       ...(open && message.kind === "text" ? { pin: {
         pinned: pinned?.id === message.id,
@@ -484,7 +511,7 @@ export default function ChatScreen() {
           </MenuView>}
           <TextInput
             value={draft}
-            onChangeText={setDraft}
+            onChangeText={(text) => setDraft(text, !editingHere)}
             placeholder={bot ? `Message ${bot.name}` : "Message"}
             placeholderTextColor={theme.muted}
             multiline
