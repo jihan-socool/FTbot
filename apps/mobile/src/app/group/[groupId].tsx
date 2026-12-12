@@ -185,7 +185,7 @@ export default function GroupScreen() {
                 <MessageBubble
                   message={item}
                   threadId={threadId}
-                  actions={threadId ? { ...(open ? { react: (emoji: string, on: boolean) => void react(threadId, item.id, emoji, on).catch(failed) } : {}) } : undefined}
+                  actions={threadId ? (open ? { react: (emoji: string, on: boolean) => void react(threadId, item.id, emoji, on).catch(failed) } : {}) : undefined}
                   onAnswer={card && threadId ? (choice) => card.requestId
                     ? answer(item.from?.botId ?? members[0]?.id ?? "", threadId, item.id, card, choice)
                     : Promise.reject(new Error("Answer this on the computer.")) : undefined}
