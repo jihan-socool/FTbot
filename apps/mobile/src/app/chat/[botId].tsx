@@ -497,7 +497,7 @@ export default function ChatScreen() {
               <SymbolView name="stop.fill" size={14} tintColor={theme.background} />
             </Pressable>
           ) : null}
-          {!working || draft.trim() ? (
+          {!working || draft.trim() || (!editingHere && ready.length > 0) ? (
             <Pressable accessibilityRole="button" accessibilityLabel="Send" disabled={!canSend} onPress={() => void submit()} style={[styles.send, { backgroundColor: canSend ? theme.accent : theme.surfaceRaised }]}>
               {sending ? <ActivityIndicator color={theme.accentText} /> : <SymbolView name="arrow.up" size={16} weight="bold" tintColor={canSend ? theme.accentText : theme.muted} />}
             </Pressable>
