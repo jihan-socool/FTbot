@@ -4385,6 +4385,8 @@
   "relay.settings.server": "中继服务器",
   "relay.settings.default": "{app} 中继",
   "relay.settings.own": "你自己的中继。用 {command} 修改。",
+  "relay.settings.key": "中继服务器用的密钥",
+  "relay.settings.keyHint": "把这一行写进中继服务器上的 relay.env，然后重启中继。这是这台电脑密钥的公开那一半，私钥不会离开这台电脑。",
   "relay.settings.status": "状态",
   "relay.settings.connected": "已连接",
   "relay.settings.connectedVia": "已通过 {node} 连接",

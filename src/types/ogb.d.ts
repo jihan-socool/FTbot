@@ -622,6 +622,8 @@ export interface CompanionAccountState {
   problem?: "unconfigured" | "unreachable" | "sign_in" | "busy" | "limit" | "update" | "address" | "failed";
   /** The person's own relay hostnames (`ftbot relay use`): phones go through it with no account. */
   ownRelay?: string[];
+  /** With `ownRelay`: the relay server's relay.env line, `RELAY_TOKEN_KEYS='…'`, holding only this computer's public key. */
+  ownRelaySetting?: string;
 }
 
 export type AndroidUsbDevice = {

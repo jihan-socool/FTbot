@@ -10713,6 +10713,8 @@
   "relay.settings.problem.timeout": "Sem resposta em 6 segundos.",
   "relay.settings.problem.tls": "A conexão segura falhou. Verifique o certificado do relay.",
   "relay.settings.problem.failed": "A conexão falhou.",
+  "relay.settings.key": "Chave para o servidor de relay",
+  "relay.settings.keyHint": "Coloque esta linha no relay.env do servidor de relay e reinicie o relay. É a metade pública da chave deste computador; a metade privada nunca sai deste computador.",
   "remote.diagnosis.copy": "Copiar diagnóstico",
   "remote.diagnosis.copied": "Copiado",
   "remote.diagnosis.copyNote": "Não inclui e-mail, endereço, código nem chave.",

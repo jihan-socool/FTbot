@@ -44,6 +44,10 @@ It should print the server's address. DNS can take a few minutes to update.
 
 ## 2. Make the Mac's relay key
 
+An installed FTbot starts with the built-in relay `ccodex.pro` and makes its key by itself: open Settings → Phone &
+devices → Relay, and **Key for the relay server** shows the line for step 3 with a Copy button. For another relay,
+use the command below.
+
 On the Mac, in Terminal, in this repository's folder (FTbot is not on npm, and this needs nothing installed):
 
 ```sh

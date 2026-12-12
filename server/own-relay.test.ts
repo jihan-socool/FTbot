@@ -10,7 +10,7 @@ import { descriptorFor, encodeDescriptor, parseDescriptor } from "../companion/s
 import { generateKeyPair } from "../companion/src/e2e/noise.ts";
 import {
   OWN_RELAY_FILE, OWN_RELAY_KEY_FILE, mintOwnRelayGrant, normalizeOwnRelayHosts, ownRelayGrant, ownRelayKey, ownRelayTokenKeys,
-  readOwnRelayHosts, removeOwnRelayHosts, writeOwnRelayHosts,
+  ownRelayServerSetting, readOwnRelayHosts, removeOwnRelayHosts, seedOwnRelayHosts, writeOwnRelayHosts,
 } from "../electron/own-relay.mjs";
 import { validRelayGrant } from "../electron/relay-token.mjs";
 import { parseArgs } from "./cli.ts";
@@ -45,6 +45,28 @@ describe("a relay of the person's own", () => {
     expect(ownRelayGrant(dir)?.nodes).toEqual(["relay.example.com"]);
     removeOwnRelayHosts(dir);
     expect(ownRelayGrant(dir)).toBeNull();
+  });
+
+  it("starts with the built-in relay once, and keeps a relay the person set or turned off", () => {
+    expect(seedOwnRelayHosts(dir, ["ccodex.pro"])).toEqual(["ccodex.pro"]);
+    writeOwnRelayHosts(dir, ["relay.example.com"]);
+    expect(seedOwnRelayHosts(dir, ["ccodex.pro"])).toEqual(["relay.example.com"]);
+    removeOwnRelayHosts(dir);
+    expect(seedOwnRelayHosts(dir, ["ccodex.pro"])).toEqual([]);
+    expect(ownRelayGrant(dir)).toBeNull();
+  });
+
+  it("keeps a relay an older build turned off by deleting its settings file", () => {
+    writeOwnRelayHosts(dir, ["relay.example.com"]);
+    ownRelayKey(dir);
+    rmSync(join(dir, OWN_RELAY_FILE));
+    expect(seedOwnRelayHosts(dir, ["ccodex.pro"])).toEqual([]);
+  });
+
+  it("gives the relay.env line with only the public half of the key", () => {
+    const line = ownRelayServerSetting(dir);
+    expect(line).toMatch(/^RELAY_TOKEN_KEYS='\{"k1":"[A-Za-z0-9_-]{43}"\}'$/);
+    expect(line).not.toContain(JSON.parse(readFileSync(join(dir, OWN_RELAY_KEY_FILE), "utf8")).privateKey);
   });
 
   it("ignores a hand-edited settings file with a host that is not a plain hostname", () => {
