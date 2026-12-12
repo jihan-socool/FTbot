@@ -19,9 +19,11 @@ export interface Model {
   queued: BotQueuedMessages;
   /** The event stream asked for a full reload (a frame was missed). */
   stale: boolean;
+  /** The bot list has loaded from the computer at least once since pairing. */
+  synced: boolean;
 }
 
-export const emptyModel = (): Model => ({ bots: [], groups: [], threads: {}, more: {}, leaves: {}, queued: {}, stale: false });
+export const emptyModel = (): Model => ({ bots: [], groups: [], threads: {}, more: {}, leaves: {}, queued: {}, stale: false, synced: false });
 
 export type Action =
   | { type: "bots"; bots: WireBot[] }
@@ -110,7 +112,7 @@ export function reduce(model: Model, action: Action): Model {
         absorbPage(pages, group.threadId, { messages, hasMore, activeLeafId });
         return group as WireGroup;
       }) ?? model.groups;
-      return { ...model, bots, groups, queued: action.queued ?? model.queued, ...pages };
+      return { ...model, bots, groups, queued: action.queued ?? model.queued, ...pages, synced: true };
     }
     case "sent": {
       const list = upsertMessage(model.threads[action.threadId], action.message, false);
@@ -535,4 +537,15 @@ export interface SearchHit {
   groupId?: string;
   name: string;
   task?: string;
+}
+
+/** How many things wait on the person, and a line naming the newest, from the same list the inbox shows. */
+export function needsYou(model: Model): { count: number; first: string | null } {
+  const { asks, handoffs, waiting } = openAsks(model);
+  const requests = [
+    ...asks.map((ask) => ({ at: ask.message.at ?? 0, line: `${ask.bot.name}: ${ask.message.card.title}` })),
+    ...handoffs.map((handoff) => ({ at: handoff.message.at ?? 0, line: `${handoff.bot.name}: ${handoffText(handoff.message).title} · on the computer` })),
+  ].sort((a, b) => b.at - a.at);
+  const first = requests[0]?.line ?? (waiting[0] ? `${waiting[0].name} needs you` : null);
+  return { count: requests.length + waiting.length, first };
 }
