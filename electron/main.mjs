@@ -2767,13 +2767,6 @@ app.whenReady().then(async () => { launchRecord.mark("ready");
     clearCache: () => session.defaultSession.clearCache(),
     log: slog,
   });
-  if (app.isPackaged && !desktopRemoteAccess) {
-    try {
-      seedOwnRelayHosts(desktopDataDir(), BUILT_IN_RELAY_HOSTS);
-    } catch (error) {
-      slog(`built-in relay not set up: ${error instanceof Error ? error.message : String(error)}`);
-    }
-  }
   if (process.platform === "win32" || process.platform === "linux") {
     try {
       const tray = createSystemTray({ Tray, Menu, nativeImage, iconPath: APP_ICON, t: nativeT,
@@ -2854,6 +2847,13 @@ app.whenReady().then(async () => { launchRecord.mark("ready");
   });
   secureCredentials = secureCredentialState.read();
   if (app.isPackaged) await ensurePhoneSecretIdentity();
+  if (app.isPackaged && !desktopCompanionAccess(secureCredentials)) {
+    try {
+      seedOwnRelayHosts(desktopDataDir(), BUILT_IN_RELAY_HOSTS);
+    } catch (error) {
+      slog(`built-in relay not set up: ${error instanceof Error ? error.message : String(error)}`);
+    }
+  }
   companionE2E = createDesktopCompanionE2E({ isPackaged: app.isPackaged, appVersion: app.getVersion(), dataDir: desktopDataDir, readCredentials: () => secureCredentialState?.read() ?? secureCredentials, updateCredentials: updateSecureCredentialDocument, powerMonitor, log: slog, onState: phoneLinkFact.observe });
   void companionE2E.start();
   desktopRemoteAccess = desktopCompanionAccess(secureCredentials);
