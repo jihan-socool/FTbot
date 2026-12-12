@@ -1,13 +1,13 @@
-// Everything waiting on the person in one place: approvals and questions from every bot, answered right here, and
-// bots that say they need you, a tap away from their chat.
+// Everything waiting on the person in one place: approvals and questions from every bot, answered right here; password
+// and sign-in requests, which only the computer takes; and bots that say they need you, a tap away from their chat.
 import { useRouter } from "expo-router";
 import { SymbolView } from "expo-symbols";
 import { useState } from "react";
 import { FlatList, Pressable, RefreshControl, StyleSheet, Text, View } from "react-native";
 
-import { openAsks, type Ask, type WireBot } from "../lib/model.ts";
+import { openAsks, type Ask, type Handoff, type WireBot } from "../lib/model.ts";
 import { useFtbot } from "../state/ftbot.tsx";
-import { BotAvatar, CardView, ConnectionBanner } from "../ui/components.tsx";
+import { BotAvatar, CardView, ConnectionBanner, HandoffCard } from "../ui/components.tsx";
 import { useTheme } from "../ui/theme.ts";
 
 const ago = (at: number | undefined) => {
@@ -19,35 +19,45 @@ const ago = (at: number | undefined) => {
   return hours < 24 ? `${hours} h ago` : `${Math.round(hours / 24)} d ago`;
 };
 
-type Row = { kind: "ask"; ask: Ask } | { kind: "bot"; bot: WireBot };
+type Row = { kind: "ask"; ask: Ask } | { kind: "handoff"; handoff: Handoff } | { kind: "bot"; bot: WireBot };
+
+const rowKey = (row: Row) => (row.kind === "ask" ? `ask:${row.ask.message.id}` : row.kind === "handoff" ? `handoff:${row.handoff.message.id}` : `bot:${row.bot.id}`);
 
 export default function InboxScreen() {
   const theme = useTheme();
   const router = useRouter();
-  const { status, model, refresh, retry, answer } = useFtbot();
+  const { status, model, refresh, retry, answer, switchChat } = useFtbot();
   const [refreshing, setRefreshing] = useState(false);
-  const { asks, waiting } = openAsks(model);
-  const rows: Row[] = [...asks.map((ask) => ({ kind: "ask" as const, ask })), ...waiting.map((bot) => ({ kind: "bot" as const, bot }))];
+  const { asks, handoffs, waiting } = openAsks(model);
+  const rows: Row[] = [
+    ...asks.map((ask) => ({ kind: "ask" as const, ask })),
+    ...handoffs.map((handoff) => ({ kind: "handoff" as const, handoff })),
+    ...waiting.map((bot) => ({ kind: "bot" as const, bot })),
+  ];
   const openChat = (bot: WireBot) => router.push({ pathname: "/chat/[botId]", params: { botId: bot.id } });
+  const openAsk = async ({ bot, threadId }: Ask | Handoff) => {
+    if (threadId !== bot.threadId) await switchChat(bot, threadId).catch(() => {});
+    openChat(bot);
+  };
 
   return (
     <View style={{ flex: 1, backgroundColor: theme.background }}>
       <ConnectionBanner status={status} onRetry={retry} />
       <FlatList
         data={rows}
-        keyExtractor={(row) => (row.kind === "ask" ? `ask:${row.ask.message.id}` : `bot:${row.bot.id}`)}
+        keyExtractor={rowKey}
         contentContainerStyle={{ paddingHorizontal: 16, paddingTop: 8, paddingBottom: 40, gap: 18 }}
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={async () => { setRefreshing(true); await refresh(); setRefreshing(false); }} />}
         ListEmptyComponent={
           <View style={styles.emptyBox}>
             <SymbolView name="checkmark.circle" size={40} tintColor={theme.faint} />
             <Text style={[styles.emptyTitle, { color: theme.text }]}>All caught up</Text>
-            <Text style={[styles.secondary, { color: theme.muted, textAlign: "center" }]}>Approvals and questions from your bots show up here.</Text>
+            <Text style={[styles.secondary, { color: theme.muted, textAlign: "center" }]}>Approvals, questions and sign-in requests from your bots show up here.</Text>
           </View>
         }
         renderItem={({ item: row }) => row.kind === "ask" ? (
           <View style={{ gap: 6 }}>
-            <Pressable onPress={() => openChat(row.ask.bot)} style={({ pressed }) => [styles.from, pressed && { opacity: 0.55 }]} accessibilityRole="link">
+            <Pressable onPress={() => void openAsk(row.ask)} style={({ pressed }) => [styles.from, pressed && { opacity: 0.55 }]} accessibilityRole="link">
               <BotAvatar bot={row.ask.bot} size={28} />
               <Text style={[styles.name, { color: theme.text }]} numberOfLines={1}>{row.ask.bot.name}</Text>
               <Text style={[styles.time, { color: theme.faint }]}>{ago(row.ask.message.at)}</Text>
@@ -56,6 +66,15 @@ export default function InboxScreen() {
               card={row.ask.message.card}
               onAnswer={(choice) => answer(row.ask.bot.id, row.ask.threadId, row.ask.message.id, row.ask.message.card, choice)}
             />
+          </View>
+        ) : row.kind === "handoff" ? (
+          <View style={{ gap: 6 }}>
+            <Pressable onPress={() => void openAsk(row.handoff)} style={({ pressed }) => [styles.from, pressed && { opacity: 0.55 }]} accessibilityRole="link">
+              <BotAvatar bot={row.handoff.bot} size={28} />
+              <Text style={[styles.name, { color: theme.text }]} numberOfLines={1}>{row.handoff.bot.name}</Text>
+              <Text style={[styles.time, { color: theme.faint }]}>{ago(row.handoff.message.at)}</Text>
+            </Pressable>
+            <HandoffCard message={row.handoff.message} />
           </View>
         ) : (
           <Pressable

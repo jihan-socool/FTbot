@@ -13,6 +13,8 @@ function routeLabel(route: string): string {
   return `Direct · ${route.replace(/^wss?:\/\//, "").replace(/\/v1\/e2e$/, "")}`;
 }
 
+const CANCELLED = new Set(["user_cancel", "system_cancel", "app_cancel"]);
+
 export default function SettingsScreen() {
   const theme = useTheme();
   const router = useRouter();
@@ -28,7 +30,10 @@ export default function SettingsScreen() {
       const enrolled = await LocalAuthentication.isEnrolledAsync();
       if (!enrolled) return Alert.alert("Face ID is not set up", "Set up Face ID or a passcode in Settings first.");
       const result = await LocalAuthentication.authenticateAsync({ promptMessage: "Turn on the FTbot lock" });
-      if (!result.success) return;
+      if (!result.success) {
+        if (!CANCELLED.has(result.error)) Alert.alert("Face ID didn't turn on", result.warning ?? result.error);
+        return;
+      }
     }
     await saveLockEnabled(next);
     setLock(next);
@@ -58,7 +63,7 @@ export default function SettingsScreen() {
       <Section title="Privacy" footer="Ask for Face ID when FTbot opens and when you come back to it.">
         <View style={[styles.row, { borderBottomWidth: 0 }]}>
           <Text style={[type.body, { color: theme.text, flex: 1 }]}>Lock with Face ID</Text>
-          <Switch value={lock} onValueChange={(next) => void toggleLock(next)} />
+          <Switch value={lock} accessibilityLabel="Lock with Face ID" onValueChange={(next) => void toggleLock(next)} />
         </View>
       </Section>
 

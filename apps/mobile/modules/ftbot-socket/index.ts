@@ -19,6 +19,14 @@ interface NativeSocket {
   addListener(event: "onOpen", listener: (event: { id: string }) => void): Subscription;
   addListener(event: "onMessage", listener: (event: { id: string; data: string; binary: boolean }) => void): Subscription;
   addListener(event: "onClose", listener: (event: { id: string; code: number }) => void): Subscription;
+  addListener(event: "onNetwork", listener: (event: NetworkPath) => void): Subscription;
+  watchNetwork(): void;
+}
+
+export interface NetworkPath {
+  online: boolean;
+  wifi: boolean;
+  cellular: boolean;
 }
 
 const native = requireNativeModule<NativeSocket>("FtbotSocket");
@@ -27,6 +35,13 @@ let next = 0;
 
 /** Writes to the iOS system log, where a Release build's console output does not go. */
 export const nativeLog = (message: string) => native.log(message.slice(0, 2000));
+
+/** Calls `listener` with the iPhone's network path (NWPathMonitor), now and on each change. */
+export function watchNetwork(listener: (path: NetworkPath) => void): () => void {
+  const subscription = native.addListener("onNetwork", listener);
+  native.watchNetwork();
+  return () => subscription.remove();
+}
 
 let verbose = false;
 /** Logs each socket's frames, for debugging a connection. */

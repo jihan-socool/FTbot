@@ -1,5 +1,7 @@
 // The app's view of one computer and how its event frames change it. Plain functions, so they are tested in Node.
+import { splitAttachmentTags } from "./attachments.ts";
 import type { OptionCardData, ServerFrame, WireBot, WireMessage } from "../../../../packages/phone-protocol/src/wire.ts";
+import { signInCardWaits } from "../../../../packages/phone-protocol/src/sign-in-request.ts";
 
 export type { OptionCardData, ServerFrame, WireBot, WireMessage };
 
@@ -23,6 +25,8 @@ export type Action =
   | { type: "fleet"; bots: Array<WireBot & { messages?: WireMessage[]; hasMore?: boolean; activeLeafId?: string | null }> }
   | { type: "thread"; threadId: string; messages: WireMessage[]; more: boolean; older?: boolean; leaf?: string | null }
   | { type: "sent"; threadId: string; message: WireMessage }
+  /** A changed message (a reaction) that leaves the thread's branch where it is. */
+  | { type: "patched"; threadId: string; message: WireMessage }
   | { type: "cardAnswered"; threadId: string; messageId: string; answer: string }
   | { type: "frame"; frame: ServerFrame }
   | { type: "reloaded" }
@@ -76,12 +80,14 @@ export function reduce(model: Model, action: Action): Model {
       const bots = action.bots.map(({ messages, hasMore, activeLeafId, ...bot }) => {
         if (activeLeafId !== undefined) leaves[bot.threadId] = activeLeafId;
         if (messages) {
-          const loaded = threads[bot.threadId];
-          // Keep older pages the phone already read; the fleet carries only the newest.
           const fresh = new Set(messages.map((message) => message.id));
-          const older = loaded ? loaded.filter((message) => !fresh.has(message.id)) : [];
+          const loaded = threads[bot.threadId];
+          const leaf = leaves[bot.threadId];
+          const leafLoaded = leaf != null && !fresh.has(leaf) && loaded?.some((message) => message.id === leaf) === true;
+          const joins = loaded !== undefined && (messages.length === 0 || leafLoaded || loaded.some((message) => fresh.has(message.id)));
+          const older = joins ? loaded.filter((message) => !fresh.has(message.id)) : [];
           threads[bot.threadId] = [...older, ...messages];
-          if (!loaded) more[bot.threadId] = hasMore === true;
+          if (!joins) more[bot.threadId] = hasMore === true;
         }
         return bot as WireBot;
       });
@@ -90,6 +96,10 @@ export function reduce(model: Model, action: Action): Model {
     case "sent": {
       const list = upsertMessage(model.threads[action.threadId], action.message, false);
       return list ? { ...model, threads: { ...model.threads, [action.threadId]: list }, leaves: adoptLeaf(model.leaves, action.threadId, action.message) } : model;
+    }
+    case "patched": {
+      const list = upsertMessage(model.threads[action.threadId], action.message, true);
+      return list ? { ...model, threads: { ...model.threads, [action.threadId]: list } } : model;
     }
     case "cardAnswered": {
       const list = model.threads[action.threadId];
@@ -173,6 +183,9 @@ export function cardNeedsComputer(card: OptionCardData): boolean {
     || card.webhookRequest || card.appTriggerRequest || card.profileRequest || card.modelRequest);
 }
 
+/** One sendId per card, so an answer sent again after a lost reply stays one message on the computer. */
+export const answerSendId = (messageId: string): string => `answer-${messageId.replace(/[^A-Za-z0-9_-]/g, "_")}`.padEnd(16, "_").slice(0, 80);
+
 export type CardRequest = { method: "POST" | "PATCH"; path: string; json: unknown };
 
 /** The requests that answer a card as the desktop app does (src/state/store.tsx, src/lib/card-answer.ts): a live
@@ -186,7 +199,7 @@ export function cardAnswerRequests(botId: string, threadId: string, messageId: s
   }
   return [
     { method: "PATCH", path: `/api/bots/${enc(botId)}/cards/${enc(messageId)}`, json: { answered: answer, dismissed: true, threadId } },
-    { method: "POST", path: `/api/bots/${enc(botId)}/messages`, json: { text: answer, threadId } },
+    { method: "POST", path: `/api/bots/${enc(botId)}/messages`, json: { text: answer, threadId, sendId: answerSendId(messageId) } },
   ];
 }
 
@@ -218,18 +231,58 @@ export interface Ask {
   message: WireMessage & { card: OptionCardData };
 }
 
-/** Everything waiting on the person that the phone has loaded: each bot's open cards in its current thread, newest
- * first, then bots that say they need you without a loaded card (their chat shows why). */
-export function openAsks(model: Model): { asks: Ask[]; waiting: WireBot[] } {
+export type HandoffKind = "secret" | "signin";
+
+/** A request only the computer can answer, since the phone never takes a password or a site's sign-in. */
+export interface Handoff {
+  bot: WireBot;
+  threadId: string;
+  message: WireMessage;
+  kind: HandoffKind;
+}
+
+export function handoffOpen(message: WireMessage): HandoffKind | null {
+  const secret = message.secret;
+  if (secret) return secret.provided || secret.savedAt || secret.dismissed || secret.superseded || secret.stopped ? null : "secret";
+  const signIn = message.signIn;
+  if (signIn) return signInCardWaits(signIn) && !signIn.savedLogin ? "signin" : null;
+  return null;
+}
+
+export function handoffText(message: WireMessage): { title: string; reason?: string; settled: string | null } {
+  const { secret, signIn } = message;
+  const open = handoffOpen(message) !== null;
+  if (secret) {
+    const settled = open ? null : secret.provided || secret.savedAt ? "Saved on the computer" : secret.stopped ? "Stopped" : "No longer needed";
+    return { title: `Wants a password or key: ${secret.label}`, reason: secret.reason, settled };
+  }
+  const settled = open ? null : signIn?.done || signIn?.savedLogin ? "Done" : signIn?.cancelled ? "Cancelled" : signIn?.expired ? "Expired" : signIn?.stopped ? "Stopped" : "No longer needed";
+  const instruction = signIn?.instruction?.trim();
+  if (instruction) return { title: instruction, reason: [`On ${signIn?.site}`, signIn?.reason].filter(Boolean).join(" · "), settled };
+  return { title: `Wants you to sign in to ${signIn?.site ?? "a site"}`, reason: signIn?.reason, settled };
+}
+
+/** Everything waiting on the person that the phone has loaded: each bot's open cards and computer-only requests in any
+ * of its loaded threads, newest first, then bots that say they need you without a loaded request (their chat shows why). */
+export function openAsks(model: Model): { asks: Ask[]; handoffs: Handoff[]; waiting: WireBot[] } {
   const asks: Ask[] = [];
+  const handoffs: Handoff[] = [];
   for (const bot of model.bots) {
-    for (const message of visibleMessages(model, bot.threadId) ?? []) {
-      if (cardOpen(message.card)) asks.push({ bot, threadId: bot.threadId, message: message as Ask["message"] });
+    for (const threadId of new Set([bot.threadId, ...(bot.tasks ?? []).map((task) => task.threadId)])) {
+      for (const message of visibleMessages(model, threadId) ?? []) {
+        if (message.helperIntro) continue;
+        if (cardOpen(message.card)) asks.push({ bot, threadId, message: message as Ask["message"] });
+        const kind = handoffOpen(message);
+        if (kind) handoffs.push({ bot, threadId, message, kind });
+      }
     }
   }
-  asks.sort((a, b) => (b.message.at ?? 0) - (a.message.at ?? 0));
-  const waiting = model.bots.filter((bot) => bot.activity === "waiting-on-you" && !asks.some((ask) => ask.bot.id === bot.id));
-  return { asks, waiting };
+  const newest = (a: { message: WireMessage }, b: { message: WireMessage }) => (b.message.at ?? 0) - (a.message.at ?? 0);
+  asks.sort(newest);
+  handoffs.sort(newest);
+  const listed = new Set([...asks, ...handoffs].map((item) => item.bot.id));
+  const waiting = model.bots.filter((bot) => bot.activity === "waiting-on-you" && !listed.has(bot.id));
+  return { asks, handoffs, waiting };
 }
 
 const taskBusy = (task: NonNullable<WireBot["tasks"]>[number]) => task.busy === true || task.activity === "working";
@@ -275,7 +328,9 @@ export function lastLine(model: Model, bot: WireBot): { text: string; at?: numbe
   const messages = visibleMessages(model, bot.threadId) ?? [];
   for (let i = messages.length - 1; i >= 0; i--) {
     const message = messages[i]!;
-    const text = messageText(message)?.replace(/\s+/g, " ").trim();
+    const raw = messageText(message);
+    const split = raw === null ? null : splitAttachmentTags(raw);
+    const text = (split?.text || split?.tagged.map((item) => (item.kind === "image" ? "Photo" : item.name)).join(", "))?.replace(/\s+/g, " ").trim();
     if (text) return { text, at: message.at, mine: message.role === "user" };
   }
   return null;
@@ -291,7 +346,7 @@ export function homeSections(model: Model): { main: WireBot | null; team: WireBo
   const team = model.bots
     .filter((bot) => bot !== main && !bot.hidden)
     .map((bot, index) => ({ bot, index }))
-    .sort((a, b) => rank(a.bot) - rank(b.bot) || a.index - b.index)
+    .sort((a, b) => Number(!a.bot.pinned) - Number(!b.bot.pinned) || rank(a.bot) - rank(b.bot) || a.index - b.index)
     .map(({ bot }) => bot);
   return { main, team };
 }
@@ -301,7 +356,7 @@ const STATUS_PREFIX = /^(recovery|notice|stopped):\s*/;
 /** Rows the desktop hides unless tool calls are shown (src/components/chat-bubble.ts quietRow): turn digests, and
  * plain tool steps that did not fail. Status rows (stopped, recovery, notice) and failed steps stay. */
 export function quietRow(message: WireMessage): boolean {
-  if (message.kind === "digest") return true;
+  if (message.kind === "digest" || message.reaction) return true;
   if (message.kind !== "activity" || !message.tool) return false;
   const extra = message as WireMessage & Partial<Record<"comm" | "threadRef" | "relay" | "checkBack" | "dataResult", unknown>>;
   if (extra.comm || extra.threadRef || extra.relay || extra.checkBack || extra.dataResult) return false;
@@ -330,4 +385,72 @@ export function workLine(message: WireMessage): string | null {
     return text || null;
   }
   return null;
+}
+
+/** A message the phone is sending or could not send; `error` once it failed. */
+export const NOT_CONFIRMED = "The computer did not confirm this message before FTbot closed.";
+
+/** Saved messages read back after a restart: never sent again by themselves, since the person decides. */
+export function restoredOutbox(raw: unknown): Outgoing[] {
+  if (!Array.isArray(raw)) return [];
+  return raw
+    .filter((item): item is Outgoing => !!item && typeof item.sendId === "string" && typeof item.botId === "string"
+      && typeof item.threadId === "string" && typeof item.text === "string" && typeof item.at === "number")
+    .map(({ sendId, botId, threadId, text, at }) => ({ sendId, botId, threadId, text, at, error: NOT_CONFIRMED }));
+}
+
+/** The outbox without messages the computer already shows, sent before the phone heard back. */
+export function unconfirmedSends(outbox: Outgoing[], model: Model): Outgoing[] {
+  const left = outbox.filter((item) => !model.threads[item.threadId]?.some((message) => message.sendId === item.sendId));
+  return left.length === outbox.length ? outbox : left;
+}
+
+export interface Outgoing {
+  sendId: string;
+  botId: string;
+  threadId: string;
+  text: string;
+  at: number;
+  error?: string;
+}
+
+export type ChatRow =
+  | { kind: "message"; key: string; message: WireMessage }
+  | { kind: "outgoing"; key: string; outgoing: Outgoing }
+  | { kind: "time"; key: string; at: number; day: boolean }
+  | { kind: "unread"; key: string };
+
+const HOUR = 3_600_000;
+
+/** The chat's rows oldest first: a time line where a new day starts or after an hour of quiet, and a "New messages"
+ * line above `firstUnreadId`. */
+export function chatRows(messages: WireMessage[], firstUnreadId?: string | null, outbox: Outgoing[] = []): ChatRow[] {
+  const rows: ChatRow[] = [];
+  let last: number | undefined;
+  for (const message of messages) {
+    const at = message.at;
+    if (at) {
+      const day = last === undefined || new Date(at).toDateString() !== new Date(last).toDateString();
+      if (day || at - last! >= HOUR) rows.push({ kind: "time", key: `time:${message.id}`, at, day });
+      last = at;
+    }
+    if (message.id === firstUnreadId) rows.push({ kind: "unread", key: `unread:${message.id}` });
+    rows.push({ kind: "message", key: message.id, message });
+  }
+  const arrived = new Set(messages.map((message) => message.sendId).filter(Boolean));
+  for (const outgoing of outbox) {
+    if (!arrived.has(outgoing.sendId)) rows.push({ kind: "outgoing", key: `out:${outgoing.sendId}`, outgoing });
+  }
+  return rows;
+}
+
+/** Where "New messages" goes in a chat opened unread: the bot's first line after the person last wrote. */
+export function firstUnread(messages: WireMessage[]): string | null {
+  let first: string | null = null;
+  for (let index = messages.length - 1; index >= 0; index--) {
+    const message = messages[index]!;
+    if (message.role === "user") break;
+    if (!quietRow(message)) first = message.id;
+  }
+  return first;
 }
