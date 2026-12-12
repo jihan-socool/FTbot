@@ -56,13 +56,13 @@ end encrypted either way: the relay passes bytes it cannot read.
 
 | Flow | Node tests | Simulator | Real iPhone |
 | --- | --- | --- | --- |
-| Pairing, encryption, relay and direct routes | Yes | Not yet | Not yet |
-| Send text, receive the reply | Yes (client and model) | Not yet | Not yet |
-| Unsent text kept across a restart, one message on the computer | Yes (logic) | Not yet | Not yet |
-| Needs you: approvals, questions, password and sign-in requests | Yes (logic) | Not yet | Not yet |
+| Pairing, encryption, relay and direct routes | Yes | Direct over Wi-Fi, from a link; relay not yet | Not yet |
+| Send text, receive the reply | Yes (client and model) | Yes | Not yet |
+| Unsent text kept across a restart, one message on the computer | Yes (logic) | Yes | Not yet |
+| Needs you: approvals, questions, password and sign-in requests | Yes (logic) | Approvals and questions; password and sign-in not yet | Not yet |
 | Wi-Fi to cellular and back without pairing again | Connection logic only | Not possible | Not yet |
 | Background and foreground on the same session | Connection logic only | Not yet | Not yet |
-| Unpairing, and removal on the computer | Yes (logic) | Not yet | Not yet |
+| Unpairing, and removal on the computer | Yes (logic) | Yes | Not yet |
 | Face ID lock hides chats and pictures | No | Not yet | Not yet |
 
 ## Run the app

@@ -14,6 +14,10 @@ import { nativeSocketFactory } from "../../modules/ftbot-socket/index.ts";
 
 const isPairingLink = (text: string) => /^ftbot(-dev|-next)?:\/\/pair\?/i.test(text.trim());
 
+// expo-linking's useLinkingURL keeps returning the last opened link, so a remount (after the computer removed this
+// iPhone, say) would pair again with a one-time token already spent.
+const openedLinks = new Set<string>();
+
 export default function PairScreen() {
   const theme = useTheme();
   const router = useRouter();
@@ -51,7 +55,8 @@ export default function PairScreen() {
 
   // Opened from the Camera app or a link: ftbot://pair?…
   useEffect(() => {
-    if (launchUrl && isPairingLink(launchUrl) && !scanned.current) {
+    if (launchUrl && isPairingLink(launchUrl) && !scanned.current && !openedLinks.has(launchUrl)) {
+      openedLinks.add(launchUrl);
       scanned.current = true;
       void pair(launchUrl);
     }
