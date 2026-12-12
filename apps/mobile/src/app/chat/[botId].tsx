@@ -246,6 +246,7 @@ export default function ChatScreen() {
       select: setSelecting,
       ...(open ? { react: (emoji: string, on: boolean) => void react(threadId, message.id, emoji, on).catch(failed) } : {}),
       ...(editable ? { edit: (text: string) => {
+        if (editing && editing.threadId !== threadId) drafts.current[editing.threadId] = editing.draft;
         setEditing((current) => ({ threadId, messageId: message.id, draft: current?.threadId === threadId ? current.draft : draft, tags: attachmentTagLines(messageText(message) ?? "") }));
         setDraft(text, false);
       } } : {}),
