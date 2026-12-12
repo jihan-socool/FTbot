@@ -9,6 +9,7 @@ import {
   type WidgetField, type WidgetOther, type WidgetValues,
 } from "../../../../packages/phone-protocol/src/widget.ts";
 import { type, useTheme } from "./theme.ts";
+import { useCovered } from "./lock.ts";
 import { snapTime } from "./time.ts";
 
 const DAY_NAMES: Record<string, string> = { mon: "M", tue: "T", wed: "W", thu: "T", fri: "F", sat: "S", sun: "S" };
@@ -227,6 +228,7 @@ export function DateField({ kind, label, value, min, max, step, clearable, disab
   const theme = useTheme();
   const [open, setOpen] = useState(false);
   const [draft, setDraft] = useState(value);
+  const covered = useCovered();
   const show = () => {
     const now = fromDate(new Date(), kind);
     setDraft(value || (kind === "time" ? snapTime(now, min, max, step) : now));
@@ -250,7 +252,7 @@ export function DateField({ kind, label, value, min, max, step, clearable, disab
           <SymbolView name="xmark.circle.fill" size={20} tintColor={theme.faint} />
         </Pressable>
       ) : null}
-      <Modal visible={open} animationType="slide" presentationStyle="pageSheet" onRequestClose={() => setOpen(false)}>
+      <Modal visible={open && !covered} animationType="slide" presentationStyle="pageSheet" onRequestClose={() => setOpen(false)}>
         <View style={[styles.sheet, { backgroundColor: theme.background }]}>
           <View style={styles.sheetBar}>
             <Pressable accessibilityRole="button" hitSlop={8} onPress={() => setOpen(false)}>
