@@ -11,7 +11,7 @@ import { ActionSheetIOS, ActivityIndicator, Alert, Image, Modal, Pressable, Scro
 import { REACTIONS } from "../../../../packages/phone-protocol/src/reactions.ts";
 
 import type { ConnectionStatus } from "../core/connection.ts";
-import { connectionLine } from "./connection-line.ts";
+import { connectionLine, quietDrop } from "./connection-line.ts";
 import { botStatus, cardNeedsComputer, cardOpen, handoffOpen, handoffText, messageText, workLine, type OptionCardData, type Outgoing, type WireBot, type WireMessage } from "../lib/model.ts";
 import { isPlanetBody, planetForColor, type PlanetBodyId } from "../../../../packages/phone-protocol/src/planet-bodies.ts";
 import { widgetActions, widgetFields, widgetInitialValues, widgetScope, widgetToText, type WidgetOther, type WidgetValues } from "../../../../packages/phone-protocol/src/widget.ts";
@@ -20,24 +20,29 @@ import { WidgetForm } from "./widget-form.tsx";
 import { PlanetAvatar } from "./planet-avatar.tsx";
 import { botColor, type, useTheme, type Theme } from "./theme.ts";
 import { useCovered } from "./lock.ts";
-import { dividerTime } from "./time.ts";
+import { dividerTime, rowTime } from "./time.ts";
 
 export function ConnectionBanner({ status, onRetry }: { status: ConnectionStatus | null; onRetry(): void }) {
   const theme = useTheme();
-  const { online } = useFtbot();
+  const { online, droppedAt, model } = useFtbot();
   const [now, setNow] = useState(Date.now());
   useEffect(() => {
-    if (status?.kind !== "waiting") return;
+    setNow(Date.now());
+    if (status?.kind !== "waiting" && droppedAt === null) return;
     const timer = setInterval(() => setNow(Date.now()), 1000);
     return () => clearInterval(timer);
-  }, [status]);
+  }, [status, droppedAt]);
   const line = connectionLine(status, now, online);
-  if (!line) return null;
+  if (!line || quietDrop(line.tone, droppedAt, now)) return null;
+  const asOf = model.synced && droppedAt !== null && status?.kind !== "stopped" ? `Last updated ${rowTime(droppedAt, now)}` : null;
   const color = line.tone === "stop" ? theme.danger : line.tone === "warn" ? theme.needs : theme.muted;
   return (
     <View style={[styles.banner, { backgroundColor: theme.surfaceRaised, borderColor: theme.border }]} accessibilityRole="summary">
       {line.tone === "info" && !line.retry ? <ActivityIndicator size="small" color={theme.muted} /> : null}
-      <Text style={[type.footnote, { color, flex: 1 }]}>{line.text}</Text>
+      <View style={{ flex: 1, gap: 2 }}>
+        <Text style={[type.footnote, { color }]}>{line.text}</Text>
+        {asOf ? <Text style={[type.footnote, { color: theme.faint }]}>{asOf}</Text> : null}
+      </View>
       {line.retry ? (
         <Pressable onPress={onRetry} hitSlop={10} accessibilityRole="button">
           <Text style={[type.footnote, { color: theme.accent, fontWeight: "600" }]}>Try again</Text>
