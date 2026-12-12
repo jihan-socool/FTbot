@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
-import { applyFrame, botStatus, cardAnswerRequests, cardOpen, busyThread, currentStep, quietRow, threadWorking, emptyModel, homeSections, liveTurnId, unreadThreads, lastLine, messageText, openAsks, reduce, visibleMessages, workLine, type OptionCardData, type WireBot, type WireMessage } from "../src/lib/model.ts";
-import { connectionLine } from "../src/ui/connection-line.ts";
+import { answerSendId, applyFrame, handoffText, NOT_CONFIRMED, restoredOutbox, unconfirmedSends, chatRows, firstUnread, botStatus, cardAnswerRequests, cardOpen, busyThread, currentStep, quietRow, threadWorking, emptyModel, homeSections, liveTurnId, unreadThreads, lastLine, messageText, openAsks, reduce, visibleMessages, workLine, groupMembers, groupWorking, homeChannels, threadLastLine, contextUse, openChats, pinnedMessage, type OptionCardData, type WireBot, type WireGroup, type WireMessage } from "../src/lib/model.ts";
+import { connectionLine, connectionSummary, routeHost, routeKind } from "../src/ui/connection-line.ts";
 
 const bot = (fields: Partial<WireBot> = {}): WireBot => ({ id: "b1", threadId: "t1", name: "Scout", title: "", description: "", notifications: true, color: "blue", avatarUrl: null, unread: false, ...fields }) as WireBot;
 const text = (id: string, body: string, role: "bot" | "user" = "bot"): WireMessage => ({ id, role, kind: "text", text: body }) as WireMessage;
@@ -109,6 +109,19 @@ describe("the fleet and what needs you", () => {
     expect(model.more.t2).toBe(true);
   });
 
+  it("replaces a loaded thread when the newest page does not reach it, so older pages fill the gap", () => {
+    let model = reduce(emptyModel(), { type: "thread", threadId: "t1", messages: [text("m1", "a"), text("m2", "b")], more: false });
+    model = reduce(model, { type: "fleet", bots: [{ ...bot(), messages: [text("m8", "h"), text("m9", "i")], hasMore: true }] });
+    expect(model.threads.t1!.map((message) => message.id)).toEqual(["m8", "m9"]);
+    expect(model.more.t1).toBe(true);
+  });
+
+  it("keeps a loaded older branch the thread still shows when the newest page holds only other branches", () => {
+    let model = reduce(emptyModel(), { type: "thread", threadId: "t1", messages: [text("m1", "a"), text("m2", "b")], more: false, leaf: "m2" });
+    model = reduce(model, { type: "fleet", bots: [{ ...bot(), messages: [text("m8", "h"), text("m9", "i")], hasMore: true, activeLeafId: "m2" }] });
+    expect(model.threads.t1!.map((message) => message.id)).toEqual(["m1", "m2", "m8", "m9"]);
+  });
+
   it("lists open cards newest first, and bots waiting on you without a loaded card", () => {
     let model = reduce(emptyModel(), {
       type: "fleet",
@@ -123,6 +136,13 @@ describe("the fleet and what needs you", () => {
     expect(waiting.map((item) => item.id)).toEqual(["b"]);
     model = reduce(model, { type: "cardAnswered", threadId: "ta", messageId: "q3", answer: "Deny" });
     expect(openAsks(model).asks.map((item) => item.message.id)).toEqual(["q1", "q4"]);
+  });
+
+  it("keeps open cards from a bot's other loaded threads after it switches chats", () => {
+    let model = reduce(emptyModel(), { type: "bots", bots: [bot({ threadId: "t2", tasks: [{ threadId: "t1", title: "One" }, { threadId: "t2", title: "Two" }] as WireBot["tasks"] })] });
+    model = reduce(model, { type: "thread", threadId: "t1", messages: [{ ...text("q1", ""), kind: "options", card: card() } as WireMessage], more: false });
+    model = reduce(model, { type: "thread", threadId: "t2", messages: [{ ...text("i1", ""), kind: "options", card: card(), helperIntro: true } as WireMessage], more: false });
+    expect(openAsks(model).asks.map((item) => [item.threadId, item.message.id])).toEqual([["t1", "q1"]]);
   });
 });
 
@@ -145,8 +165,15 @@ describe("cards", () => {
   it("answers a card without a live request by marking it and sending the answer", () => {
     expect(cardAnswerRequests("b 1", "t1", "m/1", card({ options: ["Yes", "No"] }), "Yes")).toEqual([
       { method: "PATCH", path: "/api/bots/b%201/cards/m%2F1", json: { answered: "Yes", dismissed: true, threadId: "t1" } },
-      { method: "POST", path: "/api/bots/b%201/messages", json: { text: "Yes", threadId: "t1" } },
+      { method: "POST", path: "/api/bots/b%201/messages", json: { text: "Yes", threadId: "t1", sendId: "answer-m_1______" } },
     ]);
+  });
+
+  it("gives every answer to the same card the same valid sendId", () => {
+    const id = answerSendId("01J/long:id");
+    expect(id).toBe(answerSendId("01J/long:id"));
+    expect(id).toMatch(/^[A-Za-z0-9_-]{16,80}$/);
+    expect(answerSendId("x".repeat(200))).toHaveLength(80);
   });
 });
 
@@ -165,7 +192,9 @@ describe("what rows say", () => {
   it("describes the connection: a countdown while waiting, 'off' once offline, and why it stopped", () => {
     const now = 1_000_000;
     expect(connectionLine({ kind: "waiting", retryAt: now + 4_200, attempt: 2, offline: false }, now)!.text).toBe("Reconnecting in 5s…");
-    expect(connectionLine({ kind: "waiting", retryAt: now + 15_000, attempt: 6, offline: true }, now)!.text).toMatch(/^Computer is off/);
+    expect(connectionLine({ kind: "waiting", retryAt: now + 15_000, attempt: 6, offline: true }, now)!.text).toMatch(/^Can't reach the computer/);
+    expect(connectionLine({ kind: "waiting", retryAt: now + 15_000, attempt: 6, offline: true }, now, false)!.text).toMatch(/^This iPhone is offline/);
+    expect(connectionLine({ kind: "stopped", reason: "removed" }, now, false)!.text).toMatch(/removed/);
     expect(connectionLine({ kind: "stopped", reason: "removed" }, now)!.tone).toBe("stop");
     expect(connectionLine({ kind: "connecting", route: "wss://relay.example.com/v1/phone", attempt: 0 }, now)!.text).toMatch(/relay/);
   });
@@ -197,5 +226,166 @@ describe("home", () => {
     expect(lastLine(model, bot())).toEqual({ text: "hello there", at: undefined, mine: true });
     expect(workLine(model.threads.t1![2]!)).toBe("tools: Bash ×1");
     expect(workLine({ id: "m4", role: "bot", kind: "activity", tool: { name: "Bash" } } as WireMessage)).toBe("Bash");
+  });
+});
+
+describe("chat dividers", () => {
+  const at = (day: number, hour: number, minute = 0) => new Date(2026, 11, day, hour, minute).getTime();
+  const line = (id: string, role: "user" | "bot", time: number) => ({ id, role, kind: "text", text: id, at: time }) as WireMessage;
+
+  it("marks a new day and an hour of quiet, not every message", () => {
+    const rows = chatRows([line("a", "user", at(5, 9)), line("b", "bot", at(5, 9, 2)), line("c", "user", at(5, 11)), line("d", "bot", at(6, 8))]);
+    expect(rows.map((row) => (row.kind === "time" ? `time:${row.day}` : row.kind === "message" ? row.message.id : row.kind))).toEqual(
+      ["time:true", "a", "b", "time:false", "c", "time:true", "d"]);
+  });
+
+  it("puts New messages above the bot's first reply since the person last wrote", () => {
+    const messages = [line("a", "user", at(5, 9)), line("b", "bot", at(5, 9, 1)), line("c", "bot", at(5, 9, 2))];
+    expect(firstUnread(messages)).toBe("b");
+    expect(chatRows(messages, "b").map((row) => row.kind)).toEqual(["time", "message", "unread", "message", "message"]);
+    expect(firstUnread([...messages, line("d", "user", at(5, 9, 3))])).toBeNull();
+  });
+});
+
+describe("pinned bots", () => {
+  it("come first on the home screen, after the main bot", () => {
+    const bot = (id: string, extra: Partial<WireBot> = {}) => ({ id, name: id, threadId: `t-${id}`, ...extra }) as WireBot;
+    const model = { ...emptyModel(), bots: [bot("main", { defaultBot: {} }), bot("a", { unread: true }), bot("b", { pinned: true })] };
+    expect(homeSections(model).team.map((item) => item.id)).toEqual(["b", "a"]);
+  });
+});
+
+describe("requests only the computer can answer", () => {
+  const bot = (fields: Partial<WireBot> = {}) => ({ id: "b1", name: "Ada", threadId: "t1", ...fields }) as WireBot;
+  const secret = (id: string, at: number, fields = {}) => ({ id, role: "bot", kind: "secret", at, secret: { target: "custom", label: "Shop API key", description: "", placeholder: "", helpUrl: "", requestKey: id, ...fields } }) as unknown as WireMessage;
+  const signIn = (id: string, at: number, fields = {}) => ({ id, role: "bot", kind: "signin", at, signIn: { url: "https://shop.example", site: "shop.example", place: { kind: "loopback" }, ...fields } }) as unknown as WireMessage;
+
+  it("lists open password and sign-in requests, newest first, and keeps their bot out of the bare waiting list", () => {
+    let model = emptyModel();
+    model = reduce(model, { type: "fleet", bots: [
+      { ...bot({ activity: "waiting-on-you" }), messages: [secret("s1", 10), signIn("g1", 20), secret("s2", 30, { provided: true })] },
+    ] });
+    const { handoffs, waiting } = openAsks(model);
+    expect(handoffs.map((item) => [item.message.id, item.kind])).toEqual([["g1", "signin"], ["s1", "secret"]]);
+    expect(waiting).toEqual([]);
+  });
+
+  it("drops a request once the computer settles it", () => {
+    for (const fields of [{ provided: true }, { savedAt: 1 }, { dismissed: true }, { superseded: true }, { stopped: true }]) {
+      expect(handoffText(secret("s", 1, fields)).settled).not.toBeNull();
+    }
+    for (const fields of [{ done: true }, { cancelled: true }, { expired: true }, { superseded: true }, { stopped: true }, { answeredInChat: true }, { savedLogin: "shop.example" }]) {
+      const model = reduce(emptyModel(), { type: "fleet", bots: [{ ...bot(), messages: [signIn("g", 1, fields)] }] });
+      expect(openAsks(model).handoffs).toEqual([]);
+    }
+    expect(handoffText(signIn("g", 1))).toEqual({ title: "Wants you to sign in to shop.example", reason: undefined, settled: null });
+    expect(handoffText(signIn("g", 1, { instruction: "Solve the captcha", reason: "To check out" }))).toMatchObject({ title: "Solve the captcha", reason: "On shop.example · To check out" });
+    expect(handoffText(signIn("g", 1, { expired: true })).settled).toBe("Expired");
+  });
+});
+
+describe("the outbox across restarts", () => {
+  it("reads back only well-formed saved messages, each waiting for the person to send it again", () => {
+    const saved = [{ sendId: "ios-a-1", botId: "b1", threadId: "t1", text: "hi", at: 5, error: "old" }, { sendId: 3 }, null];
+    expect(restoredOutbox(saved)).toEqual([{ sendId: "ios-a-1", botId: "b1", threadId: "t1", text: "hi", at: 5, error: NOT_CONFIRMED }]);
+    expect(restoredOutbox("nope")).toEqual([]);
+  });
+
+  it("drops a message the computer already shows, so a lost reply does not leave a copy to send twice", () => {
+    const model = reduce(emptyModel(), { type: "thread", threadId: "t1", messages: [{ id: "m1", role: "user", kind: "text", text: "hi", sendId: "ios-a-1" } as WireMessage], more: false });
+    const outbox = [
+      { sendId: "ios-a-1", botId: "b1", threadId: "t1", text: "hi", at: 5 },
+      { sendId: "ios-a-2", botId: "b1", threadId: "t1", text: "there", at: 6 },
+    ];
+    expect(unconfirmedSends(outbox, model).map((item) => item.sendId)).toEqual(["ios-a-2"]);
+    const kept = outbox.slice(1);
+    expect(unconfirmedSends(kept, model)).toBe(kept);
+  });
+});
+
+describe("channels", () => {
+  const room = (fields: Partial<WireGroup> = {}): WireGroup => ({ id: "g1", threadId: "gt1", name: "Launch", memberIds: ["b1", "b2"], unread: false, createdAt: 1, ...fields }) as WireGroup;
+
+  it("seeds each channel's thread from the bot list, and follows group frames", () => {
+    let model = reduce(emptyModel(), { type: "fleet", bots: [bot()], groups: [{ ...room(), messages: [text("m1", "hi")], hasMore: true }] });
+    expect(model.groups.map((group) => group.id)).toEqual(["g1"]);
+    expect(model.threads.gt1!.map((message) => message.id)).toEqual(["m1"]);
+    expect(model.more.gt1).toBe(true);
+    expect("messages" in model.groups[0]!).toBe(false);
+    model = applyFrame(model, { kind: "group", group: room({ busyBotId: "b2", unread: true }) });
+    expect(groupWorking(model.groups[0]!)).toBe(true);
+    expect(model.groups[0]!.unread).toBe(true);
+    model = applyFrame(model, { kind: "group", group: room({ busyBotId: null, working: true, tasks: [{ threadId: "gt1", title: "", createdAt: 1, working: true }, { threadId: "other", title: "", createdAt: 1, working: false }] }) });
+    expect(groupWorking(model.groups[0]!)).toBe(true);
+    model = applyFrame(model, { kind: "group", group: room({ working: true, tasks: [{ threadId: "gt1", title: "", createdAt: 1, working: false }, { threadId: "other", title: "", createdAt: 1, working: true }] }) });
+    expect(groupWorking(model.groups[0]!)).toBe(false);
+    model = applyFrame(model, { kind: "group", group: room({ id: "g2", threadId: "gt2", name: "Support" }) });
+    model = applyFrame(model, { kind: "group.deleted", groupId: "g1" });
+    expect(model.groups.map((group) => group.id)).toEqual(["g2"]);
+  });
+
+  it("keeps the channels it had when a fleet arrives without them", () => {
+    let model = reduce(emptyModel(), { type: "fleet", bots: [bot()], groups: [room()] });
+    model = reduce(model, { type: "fleet", bots: [bot()] });
+    expect(model.groups).toHaveLength(1);
+  });
+
+  it("lists rooms the person made, unread first, then the newest talk, with who said the last line", () => {
+    const said = { ...text("m1", "Shipped", "bot"), at: 50, from: { botId: "b2", name: "Writer", color: "red" } } as WireMessage;
+    const model = reduce(emptyModel(), {
+      type: "fleet",
+      bots: [bot(), bot({ id: "b2", threadId: "t2", name: "Writer" })],
+      groups: [room({ id: "old", threadId: "o", createdAt: 10 }), { ...room({ id: "new", threadId: "n", createdAt: 5 }), messages: [said] }, room({ id: "dm", threadId: "d", dm: true }), room({ id: "unread", threadId: "u", unread: true })],
+    });
+    expect(homeChannels(model).map((group) => group.id)).toEqual(["unread", "new", "old"]);
+    expect(threadLastLine(model, "n")).toEqual({ text: "Shipped", at: 50, mine: false, from: "Writer" });
+    expect(groupMembers(model, room({ memberIds: ["b2", "gone", "b1"] })).map((member) => member.name)).toEqual(["Writer", "Scout"]);
+  });
+});
+
+describe("chat extras", () => {
+  it("keeps the computer's waiting messages from the bot list and the live frame", () => {
+    let model = reduce(emptyModel(), { type: "fleet", bots: [bot()], queued: { t1: [{ queueId: "q1", text: "and the price?" }] } });
+    expect(model.queued.t1?.[0]?.text).toBe("and the price?");
+    model = reduce(model, { type: "fleet", bots: [bot()] });
+    expect(model.queued.t1).toHaveLength(1);
+    model = applyFrame(model, { kind: "bot.queued", queues: {} });
+    expect(model.queued).toEqual({});
+  });
+
+  it("lists only chats that are not hidden, and finds the pinned message", () => {
+    const tasks = [
+      { threadId: "t1", title: "Main", createdAt: 1, pinnedMessageId: "m2" },
+      { threadId: "t2", title: "Old", createdAt: 2, archivedAt: 5 },
+    ] as WireBot["tasks"];
+    const scout = bot({ tasks });
+    expect(openChats(scout).map((task) => task.threadId)).toEqual(["t1"]);
+    const model = reduce(emptyModel(), { type: "thread", threadId: "t1", messages: [{ id: "m1", role: "user", kind: "text", text: "hi", at: 1 }, { id: "m2", role: "bot", kind: "text", text: "Prices are in the sheet.", at: 2 }] as WireMessage[], more: false });
+    expect(pinnedMessage(model, scout)?.message?.text).toBe("Prices are in the sheet.");
+    expect(pinnedMessage(emptyModel(), scout)).toEqual({ id: "m2" });
+    expect(pinnedMessage(model, bot({ tasks: [{ threadId: "t1", title: "", createdAt: 1 }] as WireBot["tasks"] }))).toBeUndefined();
+  });
+
+  it("says how full the chat's context is", () => {
+    expect(contextUse(undefined)).toBeNull();
+    expect(contextUse({ threadId: "t1", title: "", createdAt: 1, usage: { input: 1, output: 1, costUsd: null, turns: 1, context: { tokens: 45_200, window: 200_000 } } })).toBe("Context: 45k of 200k tokens (23%)");
+    expect(contextUse({ threadId: "t1", title: "", createdAt: 1, usage: { input: 1, output: 1, costUsd: null, turns: 1, context: { tokens: 800 } } })).toBe("Context: 800 tokens");
+  });
+});
+
+describe("how the phone reaches the computer", () => {
+  it("names the way in words and keeps the address for the details page", () => {
+    expect(connectionSummary({ kind: "open", route: "wss://ccodex.pro/v1/phone" } as never)).toBe("Connected through the relay");
+    expect(connectionSummary({ kind: "open", route: "ws://192.168.3.19:8810/v1/e2e" } as never)).toBe("Connected on this network");
+    expect(connectionSummary({ kind: "waiting", retryAt: 0, attempt: 6, offline: true })).toBe("Can't reach the computer");
+    expect(routeKind("wss://ccodex.pro/v1/phone")).toBe("relay");
+    expect(routeHost("ws://192.168.3.19:8810/v1/e2e")).toBe("192.168.3.19:8810");
+  });
+});
+
+describe("editing a message with attachments", () => {
+  it("keeps the attachment lines", async () => {
+    const { attachmentTagLines } = await import("../src/lib/attachments.ts");
+    expect(attachmentTagLines('look\n\n<attached-image path="/u/a.png" name="a.png" />')).toEqual(['<attached-image path="/u/a.png" name="a.png" />']);
   });
 });

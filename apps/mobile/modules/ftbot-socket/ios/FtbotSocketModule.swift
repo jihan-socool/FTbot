@@ -3,6 +3,7 @@
 // which sends none. Bytes cross the bridge as base64; the records are at most 64 KiB, so that costs little.
 import ExpoModulesCore
 import Foundation
+import Network
 
 final class FtbotSocketConnection: NSObject, URLSessionWebSocketDelegate {
   let id: String
@@ -111,11 +112,27 @@ final class FtbotSocketConnection: NSObject, URLSessionWebSocketDelegate {
 public class FtbotSocketModule: Module {
   private var connections: [String: FtbotSocketConnection] = [:]
   private let lock = NSLock()
+  private var pathMonitor: NWPathMonitor?
 
   public func definition() -> ModuleDefinition {
     Name("FtbotSocket")
 
-    Events("onOpen", "onMessage", "onClose")
+    Events("onOpen", "onMessage", "onClose", "onNetwork")
+
+    Function("watchNetwork") {
+      self.lock.lock(); defer { self.lock.unlock() }
+      if self.pathMonitor != nil { return }
+      let monitor = NWPathMonitor()
+      monitor.pathUpdateHandler = { [weak self] path in
+        self?.sendEvent("onNetwork", [
+          "online": path.status == .satisfied,
+          "wifi": path.usesInterfaceType(.wifi),
+          "cellular": path.usesInterfaceType(.cellular),
+        ])
+      }
+      monitor.start(queue: DispatchQueue(label: "ftbot.network"))
+      self.pathMonitor = monitor
+    }
 
     Function("connect") { (id: String, url: String, subprotocol: String) in
       guard let target = URL(string: url), target.scheme == "ws" || target.scheme == "wss" else {

@@ -5,6 +5,7 @@
     "version": "0.1.0",
     "scheme": "ftbot",
     "orientation": "portrait",
+    "icon": "./assets/icon.png",
     "userInterfaceStyle": "automatic",
     "newArchEnabled": true,
     "ios": {
@@ -12,14 +13,16 @@
       "supportsTablet": false,
       "deploymentTarget": "16.4",
       "infoPlist": {
-        "NSCameraUsageDescription": "FTbot reads the QR code your computer shows, to pair with it.",
+        "NSCameraUsageDescription": "FTbot uses the camera to read your computer's pairing QR code and to take photos you send to your bots.",
         "NSFaceIDUsageDescription": "FTbot can ask for Face ID before it shows your bots and chats.",
         "NSLocalNetworkUsageDescription": "FTbot connects to FTbot on your computer over this Wi-Fi network.",
         "NSAppTransportSecurity": {
           "NSAllowsLocalNetworking": true
         },
-        "ITSAppUsesNonExemptEncryption": false
-      }
+        "ITSAppUsesNonExemptEncryption": false,
+        "NSPhotoLibraryUsageDescription": "FTbot lets you pick photos to send to your bots."
+      },
+      "buildNumber": "2"
     },
     "plugins": [
       "expo-router",

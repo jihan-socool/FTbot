@@ -5,7 +5,7 @@ import { Connection, type ConnectionStatus } from "../core/connection.ts";
 import { dialRoute, isRelayRoute, type PairedComputer } from "../core/dial-route.ts";
 import type { SocketFactory } from "../core/dial.ts";
 import { followEvents, type FollowedEvents } from "../core/follow.ts";
-import { openEvents, request, type HttpRequest } from "../core/http.ts";
+import { openEvents, request, type EventStream, type HttpRequest } from "../core/http.ts";
 import { parsePairingLink, phoneRoutes } from "../core/pairing.ts";
 import type { Pairing } from "./pairing-store.ts";
 
@@ -62,6 +62,28 @@ export class FtbotClient {
     const text = response.text();
     if (response.status >= 400) throw new ApiError(response.status, errorText(response.status, text));
     return (text ? JSON.parse(text) : undefined) as T;
+  }
+
+  async bytes(path: string, json?: unknown): Promise<{ bytes: Uint8Array; mime: string }> {
+    const session = await this.connection.session();
+    const response = await request(session, { method: json === undefined ? "GET" : "POST", path, token: this.pairing.token, ...(json === undefined ? {} : { json }) });
+    if (response.status >= 400) throw new ApiError(response.status, errorText(response.status, response.text()));
+    return { bytes: response.body, mime: response.headers.get("content-type")?.split(";")[0]?.trim() || "application/octet-stream" };
+  }
+
+  async upload<T>(path: string, body: Uint8Array, contentType: string): Promise<T> {
+    const session = await this.connection.session();
+    const response = await request(session, { method: "POST", path, token: this.pairing.token, body, contentType });
+    const text = response.text();
+    if (response.status >= 400) throw new ApiError(response.status, errorText(response.status, text));
+    return JSON.parse(text) as T;
+  }
+
+  /** One event stream that ends when the computer or the phone closes it, without resuming. */
+  async stream(path: string): Promise<EventStream> {
+    const opened = await openEvents(await this.connection.session(), path, { token: this.pairing.token });
+    if (opened.status >= 400) throw new ApiError(opened.status, errorText(opened.status, opened.refusal ?? ""));
+    return opened;
   }
 
   /** The computer's events, `?screens=off` since the phone draws no live screens yet. */

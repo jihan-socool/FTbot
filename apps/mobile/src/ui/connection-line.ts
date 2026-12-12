@@ -1,9 +1,13 @@
 // The connection banner's words, apart from React Native so tests can read them.
 import type { ConnectionStatus } from "../core/connection.ts";
 
-/** What the connection is doing, in words; null while it is open. Follows the core's guidance: a countdown only while
- * waiting, "Computer is off" (not an error) once the fast tries are used up. */
-export function connectionLine(status: ConnectionStatus | null, now: number): { text: string; retry: boolean; tone: "info" | "warn" | "stop" } | null {
+/** What the connection is doing, in words; null while it is open. A countdown only while waiting; once the fast tries
+ * are used up, that the computer can't be reached, which is not an error; and that the iPhone itself is offline when
+ * iOS says so, since then no try can work. */
+export function connectionLine(status: ConnectionStatus | null, now: number, online = true): { text: string; retry: boolean; tone: "info" | "warn" | "stop" } | null {
+  if (!online && status?.kind !== "open" && status?.kind !== "stopped") {
+    return { text: "This iPhone is offline. FTbot reconnects when it's back online.", retry: false, tone: "warn" };
+  }
   if (!status) return { text: "Connecting…", retry: false, tone: "info" };
   switch (status.kind) {
     case "open":
@@ -12,7 +16,7 @@ export function connectionLine(status: ConnectionStatus | null, now: number): { 
       return { text: status.route.includes("/v1/phone") ? "Connecting through the relay…" : "Connecting on this network…", retry: false, tone: "info" };
     case "waiting": {
       const seconds = Math.max(0, Math.ceil((status.retryAt - now) / 1000));
-      if (status.offline) return { text: `Computer is off or unreachable. Trying again in ${seconds}s.`, retry: true, tone: "warn" };
+      if (status.offline) return { text: `Can't reach the computer right now. It may be asleep or on another network. Trying again in ${seconds}s.`, retry: true, tone: "warn" };
       return { text: seconds > 0 ? `Reconnecting in ${seconds}s…` : "Reconnecting…", retry: true, tone: "info" };
     }
     case "stopped":
@@ -21,4 +25,19 @@ export function connectionLine(status: ConnectionStatus | null, now: number): { 
       if (status.reason === "untrusted") return { text: "The computer's key does not match this pairing. Pair again from the computer.", retry: false, tone: "stop" };
       return { text: "Disconnected.", retry: false, tone: "warn" };
   }
+}
+
+export type RouteKind = "relay" | "direct";
+
+export const routeKind = (route: string): RouteKind => (route.endsWith("/v1/phone") ? "relay" : "direct");
+
+export const routeHost = (route: string): string => route.replace(/^wss?:\/\//, "").replace(/\/v1\/(phone|e2e)$/, "");
+
+/** How the open connection reaches the computer, in words, without the address. */
+export function connectionSummary(status: ConnectionStatus | null): string {
+  if (status?.kind === "open") return routeKind(status.route) === "relay" ? "Connected through the relay" : "Connected on this network";
+  if (status?.kind === "connecting") return "Connecting…";
+  if (status?.kind === "waiting") return status.offline ? "Can't reach the computer" : "Reconnecting…";
+  if (status?.kind === "stopped") return "Not connected";
+  return "Connecting…";
 }

@@ -73,6 +73,13 @@ describe("the app client", () => {
     expect(seen.filter((name) => name === "message")).toHaveLength(3);
   });
 
+  it("turns a refused event stream into an ApiError with the computer's reason", async () => {
+    const error = await client().stream("/api/missing").catch((cause: unknown) => cause);
+    expect(error).toBeInstanceOf(ApiError);
+    expect((error as ApiError).status).toBeGreaterThanOrEqual(400);
+    expect((error as ApiError).message).not.toBe("");
+  });
+
   it("reports a refused pairing code without hanging", async () => {
     const outcome = await pairWithLink("ftbot://pair?nonsense=1", "Test iPhone", webSocketFactory());
     expect(outcome.outcome).toBe("reject");

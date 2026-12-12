@@ -84,6 +84,8 @@ describe("what the app may do", () => {
     ["POST", "/api/bots/bot_123/computer/viewer-close"],
     ["POST", "/api/bots/bot_123/local-computer/screenshot"],
     ["POST", "/api/bots/bot_123/local-computer/join"],
+    ["PATCH", "/api/groups/room-1"],
+    ["DELETE", "/api/groups/room-1"],
     ["POST", "/api/groups/room-1/messages"],
     ["POST", "/api/groups/room-1/interrupt"],
     ["DELETE", "/api/groups/room-1/queue/queue_1"],
@@ -106,6 +108,8 @@ describe("what the app may do", () => {
     ["POST", "/api/threads/th_1/respond"],
     ["GET", "/api/search"],
     ["GET", "/api/bots/bot_123/skills"],
+    ["GET", "/api/bots/bot_123/memory/file"],
+    ["PUT", "/api/bots/bot_123/memory/file"],
     ["POST", "/api/attachments"],
     ["GET", "/api/attachments/avatar-123.webp"],
     ["GET", "/api/attachments/voice-note-1.mp3"],
@@ -153,6 +157,14 @@ describe("what it may not", () => {
   it("does not list phones to a phone", () => {
     expect(ask("GET", "/api/phones")?.status).toBe(404);
     expect(ask("DELETE", "/api/phones/companion%3Ad1")?.status).toBe(404);
+  });
+
+  it("lets a phone read the webhook and app-event lists, but not a webhook's address or a change", () => {
+    expect(allowed("GET", "/api/webhooks")).toBe(true);
+    expect(allowed("GET", "/api/app-triggers")).toBe(true);
+    expect(allowed("GET", "/api/webhooks/wh_1/address")).toBe(false);
+    expect(allowed("PATCH", "/api/webhooks/wh_1")).toBe(false);
+    expect(allowed("POST", "/api/app-triggers")).toBe(false);
   });
 
   it("refuses host configuration, and says where it happens", () => {
@@ -354,7 +366,7 @@ describe("what it may not", () => {
     expect(allowed("POST", "/api/bots/bot_123/secret-cards/msg_2/provided")).toBe(false);
     expect(allowed("POST", "/api/bots/bot_123/sign-in-cards/msg_3/resume")).toBe(false);
     expect(allowed("GET", "/api/bots/bot_123/sign-in-cards/msg_3/done")).toBe(false);
-    expect(allowed("PATCH", "/api/groups/room-1")).toBe(false);
+    expect(allowed("PUT", "/api/groups/room-1")).toBe(false);
     expect(allowed("GET", "/api/limit-resets/continue")).toBe(false);
     expect(allowed("DELETE", "/api/limit-resets/continue")).toBe(false);
     expect(allowed("GET", "/api/limit-resets")).toBe(false);
@@ -478,6 +490,10 @@ describe("browser control", () => {
     expect(allowed("GET", "/api/bots/b1/browser/action")).toBe(false);
     expect(allowed("POST", "/api/bots/b1/browser/restart")).toBe(false);
     expect(allowed("GET", "/api/bots/b1/browser")).toBe(false);
+    expect(allowed("GET", "/api/browser-sites")).toBe(true);
+    expect(allowed("POST", "/api/browser-sites/sign-out")).toBe(true);
+    expect(allowed("DELETE", "/api/browser-sites")).toBe(false);
+    expect(isBrowserControlAccess("POST", "/api/browser-sites/sign-out")).toBe(true);
   });
 
   it("classifies exactly the two routes as needing the browser capability", () => {

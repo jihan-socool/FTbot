@@ -42,6 +42,12 @@ export const BROWSER_ACTION_ROUTE = {
   path: /^\/api\/bots\/[\w-]+\/browser\/action$/,
 } as const;
 
+/** Which sites a bot's browser is signed in to, and signing out of them. */
+export const BROWSER_SITES_ROUTES = [
+  { method: "GET", path: /^\/api\/browser-sites$/ },
+  { method: "POST", path: /^\/api\/browser-sites\/sign-out$/ },
+] as const;
+
 /** The harness grants it only while a person holds that bot's computer. */
 export const LOCAL_VM_JOIN_ROUTE = {
   method: "POST",
@@ -74,7 +80,8 @@ export function isCloudDesktopAccess(method: string, path: string): boolean {
  * already past the line. */
 export function isBrowserControlAccess(method: string, path: string): boolean {
   return (method === BROWSER_LIVE_ROUTE.method && BROWSER_LIVE_ROUTE.path.test(path))
-    || (method === BROWSER_ACTION_ROUTE.method && BROWSER_ACTION_ROUTE.path.test(path));
+    || (method === BROWSER_ACTION_ROUTE.method && BROWSER_ACTION_ROUTE.path.test(path))
+    || BROWSER_SITES_ROUTES.some((route) => route.method === method && route.path.test(path));
 }
 
 /** Every request the iOS app makes, and nothing else. Paths arrive undecoded
@@ -141,6 +148,10 @@ const ALLOWED: ReadonlyArray<{ method: string; path: RegExp }> = [
   // Read-only: a bot's skills by name, with what each is for and whether it is on. Adding, editing and switching them
   // stay on the host.
   { method: "GET", path: /^\/api\/bots\/[\w-]+\/skills$/ },
+  // A bot's memory documents, which are content like its soul. The harness accepts only paths inside the memory
+  // folder and refuses a save over a newer version.
+  { method: "GET", path: /^\/api\/bots\/[\w-]+\/memory\/file$/ },
+  { method: "PUT", path: /^\/api\/bots\/[\w-]+\/memory\/file$/ },
   // The bot's Data, read-only: the sheet and tables, a page of rows (a POST
   // only for its body), a chart card's picture. Running SQL stays on the host.
   { method: "GET", path: /^\/api\/bots\/[\w-]+\/data$/ },
@@ -165,11 +176,15 @@ const ALLOWED: ReadonlyArray<{ method: string; path: RegExp }> = [
   // Behind a second per-device capability check in the proxy.
   BROWSER_LIVE_ROUTE,
   BROWSER_ACTION_ROUTE,
+  ...BROWSER_SITES_ROUTES,
   // Behind the computer-access capability, like the cloud desktop.
   LOCAL_VM_SCREENSHOT_ROUTE,
   // Behind the same capability, while a person holds the computer.
   LOCAL_VM_JOIN_ROUTE,
   { method: "POST", path: /^\/api\/groups$/ },
+  // Rename or mark read (the harness refuses other fields from a paired phone), and delete, as for a bot.
+  { method: "PATCH", path: /^\/api\/groups\/[\w-]+$/ },
+  { method: "DELETE", path: /^\/api\/groups\/[\w-]+$/ },
   { method: "POST", path: /^\/api\/groups\/[\w-]+\/messages$/ },
   { method: "POST", path: /^\/api\/groups\/[\w-]+\/interrupt$/ },
   { method: "DELETE", path: /^\/api\/groups\/[\w-]+\/queue\/[\w-]+$/ },
@@ -242,6 +257,8 @@ const ALLOWED: ReadonlyArray<{ method: string; path: RegExp }> = [
   { method: "DELETE", path: /^\/api\/routines\/[\w-]+$/ },
   { method: "POST", path: /^\/api\/routines\/[\w-]+\/run$/ },
   { method: "POST", path: /^\/api\/routine-runs\/[\w-]+\/(?:cancel|seen)$/ },
+  { method: "GET", path: /^\/api\/webhooks$/ },
+  { method: "GET", path: /^\/api\/app-triggers$/ },
   // The stopped turn's "Continue when your limit resets": a one-time automation in an existing
   // conversation, less than POST /api/routines already allows.
   { method: "POST", path: /^\/api\/limit-resets\/continue$/ },

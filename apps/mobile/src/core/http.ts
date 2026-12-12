@@ -20,6 +20,9 @@ export interface HttpRequest {
   token?: string;
   /** Sent as JSON. */
   json?: unknown;
+  /** Sent as is, with `contentType`; ignored when `json` is set. */
+  body?: Uint8Array;
+  contentType?: string;
   headers?: Record<string, string>;
 }
 
@@ -96,7 +99,7 @@ function requestHead(request: HttpRequest, body: Uint8Array | null, extra: Recor
     "Accept-Encoding": "identity",
     Connection: "close",
     ...(request.token ? { Authorization: `Bearer ${request.token}` } : {}),
-    ...(body ? { "Content-Type": "application/json", "Content-Length": String(body.length) } : {}),
+    ...(body ? { "Content-Type": request.json === undefined ? request.contentType ?? "application/octet-stream" : "application/json", "Content-Length": String(body.length) } : {}),
     ...extra,
     ...request.headers,
   };
@@ -178,7 +181,7 @@ async function* bodyChunks(reader: StreamReader, status: number, headers: Map<st
 
 /** One request on a new stream. The stream ends with the response. */
 export async function request(session: PhoneSession, req: HttpRequest): Promise<HttpResponse> {
-  const body = req.json === undefined ? null : utf8(JSON.stringify(req.json));
+  const body = req.json !== undefined ? utf8(JSON.stringify(req.json)) : req.body ?? null;
   const stream = session.openStream();
   try {
     await stream.write(body ? concat(requestHead(req, body, {}), body) : requestHead(req, null, {}));
@@ -215,6 +218,8 @@ export interface EventStream {
   events: AsyncGenerator<ServerEvent>;
   /** Stops reading and abandons the stream. */
   close(): void;
+  /** The body of a refusal (status 400 or more), which is not an event stream. */
+  refusal?: string;
 }
 
 /** Splits an event stream into events, per the WHATWG rules: `field: value` lines, a blank line dispatches, `:` is a
@@ -264,6 +269,12 @@ export async function openEvents(session: PhoneSession, path: string, options: {
     const reader = new StreamReader(stream);
     const { status, headers } = await readHead(reader);
     const decoder = new TextDecoder();
+    if (status >= 400) {
+      let refusal = "";
+      for await (const chunk of bodyChunks(reader, status, headers, "GET")) refusal += decoder.decode(chunk, { stream: true });
+      stream.reset();
+      return { status, headers, events: (async function* () {})(), close: () => undefined, refusal };
+    }
     let closed = false;
     async function* events(): AsyncGenerator<ServerEvent> {
       const parser = new EventParser();
