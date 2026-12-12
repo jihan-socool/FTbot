@@ -1,28 +1,32 @@
 // The app's view of one computer and how its event frames change it. Plain functions, so they are tested in Node.
 import { splitAttachmentTags } from "./attachments.ts";
-import type { OptionCardData, ServerFrame, WireBot, WireMessage } from "../../../../packages/phone-protocol/src/wire.ts";
+import type { BotQueuedMessages, OptionCardData, ServerFrame, WireBot, WireGroup, WireMessage } from "../../../../packages/phone-protocol/src/wire.ts";
 import { signInCardWaits } from "../../../../packages/phone-protocol/src/sign-in-request.ts";
 
-export type { OptionCardData, ServerFrame, WireBot, WireMessage };
+export type { BotQueuedMessages, OptionCardData, ServerFrame, WireBot, WireGroup, WireMessage };
 
 export interface Model {
   bots: WireBot[];
+  /** Channels: rooms where several bots and the person talk in one thread. */
+  groups: WireGroup[];
   /** Loaded threads, oldest message first. */
   threads: Record<string, WireMessage[]>;
   /** Threads with older messages still on the computer. */
   more: Record<string, boolean>;
   /** Each loaded thread's active leaf: after an edit or a branch switch, the thread shows only the path to it. */
   leaves: Record<string, string | null>;
+  /** Messages the person sent while a bot worked, waiting for its turn to end, by thread. */
+  queued: BotQueuedMessages;
   /** The event stream asked for a full reload (a frame was missed). */
   stale: boolean;
 }
 
-export const emptyModel = (): Model => ({ bots: [], threads: {}, more: {}, leaves: {}, stale: false });
+export const emptyModel = (): Model => ({ bots: [], groups: [], threads: {}, more: {}, leaves: {}, queued: {}, stale: false });
 
 export type Action =
   | { type: "bots"; bots: WireBot[] }
   /** GET /api/bots?messages=N: every bot with the newest messages of its current thread. */
-  | { type: "fleet"; bots: Array<WireBot & { messages?: WireMessage[]; hasMore?: boolean; activeLeafId?: string | null }> }
+  | { type: "fleet"; bots: Array<WireBot & Page>; groups?: Array<WireGroup & Page>; queued?: BotQueuedMessages }
   | { type: "thread"; threadId: string; messages: WireMessage[]; more: boolean; older?: boolean; leaf?: string | null }
   | { type: "sent"; threadId: string; message: WireMessage }
   /** A changed message (a reaction) that leaves the thread's branch where it is. */
@@ -31,6 +35,29 @@ export type Action =
   | { type: "frame"; frame: ServerFrame }
   | { type: "reloaded" }
   | { type: "reset" };
+
+type Page = { messages?: WireMessage[]; hasMore?: boolean; activeLeafId?: string | null };
+
+function absorbPage(model: Pick<Model, "threads" | "more" | "leaves">, threadId: string, { messages, hasMore, activeLeafId }: Page): void {
+  if (activeLeafId !== undefined) model.leaves[threadId] = activeLeafId;
+  if (!messages) return;
+  const fresh = new Set(messages.map((message) => message.id));
+  const loaded = model.threads[threadId];
+  const leaf = model.leaves[threadId];
+  const leafLoaded = leaf != null && !fresh.has(leaf) && loaded?.some((message) => message.id === leaf) === true;
+  const joins = loaded !== undefined && (messages.length === 0 || leafLoaded || loaded.some((message) => fresh.has(message.id)));
+  const older = joins ? loaded.filter((message) => !fresh.has(message.id)) : [];
+  model.threads[threadId] = [...older, ...messages];
+  if (!joins) model.more[threadId] = hasMore === true;
+}
+
+function mergeGroup(groups: WireGroup[], group: WireGroup): WireGroup[] {
+  const index = groups.findIndex((item) => item.id === group.id);
+  if (index < 0) return [...groups, group];
+  const next = groups.slice();
+  next[index] = { ...groups[index]!, ...group };
+  return next;
+}
 
 function upsertMessage(list: WireMessage[] | undefined, message: WireMessage, patch: boolean): WireMessage[] | undefined {
   if (!list) return undefined;
@@ -74,24 +101,16 @@ export function reduce(model: Model, action: Action): Model {
       return { ...model, threads: { ...model.threads, [action.threadId]: messages }, more: { ...model.more, [action.threadId]: action.more }, leaves };
     }
     case "fleet": {
-      const threads = { ...model.threads };
-      const more = { ...model.more };
-      const leaves = { ...model.leaves };
+      const pages = { threads: { ...model.threads }, more: { ...model.more }, leaves: { ...model.leaves } };
       const bots = action.bots.map(({ messages, hasMore, activeLeafId, ...bot }) => {
-        if (activeLeafId !== undefined) leaves[bot.threadId] = activeLeafId;
-        if (messages) {
-          const fresh = new Set(messages.map((message) => message.id));
-          const loaded = threads[bot.threadId];
-          const leaf = leaves[bot.threadId];
-          const leafLoaded = leaf != null && !fresh.has(leaf) && loaded?.some((message) => message.id === leaf) === true;
-          const joins = loaded !== undefined && (messages.length === 0 || leafLoaded || loaded.some((message) => fresh.has(message.id)));
-          const older = joins ? loaded.filter((message) => !fresh.has(message.id)) : [];
-          threads[bot.threadId] = [...older, ...messages];
-          if (!joins) more[bot.threadId] = hasMore === true;
-        }
+        absorbPage(pages, bot.threadId, { messages, hasMore, activeLeafId });
         return bot as WireBot;
       });
-      return { ...model, bots, threads, more, leaves };
+      const groups = action.groups?.map(({ messages, hasMore, activeLeafId, ...group }) => {
+        absorbPage(pages, group.threadId, { messages, hasMore, activeLeafId });
+        return group as WireGroup;
+      }) ?? model.groups;
+      return { ...model, bots, groups, queued: action.queued ?? model.queued, ...pages };
     }
     case "sent": {
       const list = upsertMessage(model.threads[action.threadId], action.message, false);
@@ -131,6 +150,12 @@ export function applyFrame(model: Model, frame: ServerFrame): Model {
       return { ...model, bots: mergeBot(model.bots, frame.bot, frame.tasksPartial === true) };
     case "bot.deleted":
       return { ...model, bots: model.bots.filter((bot) => bot.id !== frame.botId) };
+    case "group":
+      return { ...model, groups: mergeGroup(model.groups, frame.group) };
+    case "group.deleted":
+      return { ...model, groups: model.groups.filter((group) => group.id !== frame.groupId) };
+    case "bot.queued":
+      return { ...model, queued: frame.queues };
     case "bots.order": {
       const rank = new Map(frame.botIds.map((id, index) => [id, index]));
       return { ...model, bots: model.bots.slice().sort((a, b) => (rank.get(a.id) ?? 1e9) - (rank.get(b.id) ?? 1e9)) };
@@ -325,15 +350,35 @@ export const botWorking = (bot: WireBot): boolean => botStatus(bot).tone === "wo
 
 /** The newest line of the bot's current thread that a person would read, for its home row. */
 export function lastLine(model: Model, bot: WireBot): { text: string; at?: number; mine: boolean } | null {
-  const messages = visibleMessages(model, bot.threadId) ?? [];
+  return threadLastLine(model, bot.threadId);
+}
+
+export function threadLastLine(model: Model, threadId: string): { text: string; at?: number; mine: boolean; from?: string } | null {
+  const messages = visibleMessages(model, threadId) ?? [];
   for (let i = messages.length - 1; i >= 0; i--) {
     const message = messages[i]!;
     const raw = messageText(message);
     const split = raw === null ? null : splitAttachmentTags(raw);
     const text = (split?.text || split?.tagged.map((item) => (item.kind === "image" ? "Photo" : item.name)).join(", "))?.replace(/\s+/g, " ").trim();
-    if (text) return { text, at: message.at, mine: message.role === "user" };
+    if (text) return { text, at: message.at, mine: message.role === "user", ...(message.from ? { from: message.from.name } : {}) };
   }
   return null;
+}
+
+export function homeChannels(model: Model): WireGroup[] {
+  const at = (group: WireGroup) => threadLastLine(model, group.threadId)?.at ?? group.createdAt;
+  return model.groups
+    .filter((group) => !group.dm)
+    .slice()
+    .sort((a, b) => Number(b.unread) - Number(a.unread) || at(b) - at(a));
+}
+
+export const groupMembers = (model: Model, group: WireGroup): WireBot[] =>
+  group.memberIds.map((id) => model.bots.find((bot) => bot.id === id)).filter((bot): bot is WireBot => Boolean(bot));
+
+export function groupWorking(group: WireGroup): boolean {
+  const task = group.tasks?.find((item) => item.threadId === group.threadId);
+  return task ? task.working === true : group.working === true || Boolean(group.busyBotId);
 }
 
 /** Home's order: the person's main bot pinned on top, then the bots that need them, then working, unread, the rest. */
@@ -396,7 +441,7 @@ export function restoredOutbox(raw: unknown): Outgoing[] {
   return raw
     .filter((item): item is Outgoing => !!item && typeof item.sendId === "string" && typeof item.botId === "string"
       && typeof item.threadId === "string" && typeof item.text === "string" && typeof item.at === "number")
-    .map(({ sendId, botId, threadId, text, at }) => ({ sendId, botId, threadId, text, at, error: NOT_CONFIRMED }));
+    .map(({ sendId, botId, groupId, threadId, text, at }) => ({ sendId, botId, ...(typeof groupId === "string" ? { groupId } : {}), threadId, text, at, error: NOT_CONFIRMED }));
 }
 
 /** The outbox without messages the computer already shows, sent before the phone heard back. */
@@ -408,6 +453,8 @@ export function unconfirmedSends(outbox: Outgoing[], model: Model): Outgoing[] {
 export interface Outgoing {
   sendId: string;
   botId: string;
+  /** Set for a message to a channel; `botId` is then empty. */
+  groupId?: string;
   threadId: string;
   text: string;
   at: number;
@@ -453,4 +500,39 @@ export function firstUnread(messages: WireMessage[]): string | null {
     if (!quietRow(message)) first = message.id;
   }
   return first;
+}
+
+type Chat = NonNullable<WireBot["tasks"]>[number];
+
+export const openChats = (bot: WireBot): Chat[] => (bot.tasks ?? []).filter((task) => task.archivedAt === undefined);
+
+const tokens = (count: number) => (count >= 1000 ? `${Math.round(count / 1000)}k` : String(count));
+
+export function contextUse(chat: Chat | undefined): string | null {
+  const context = chat?.usage?.context;
+  if (!context?.tokens) return null;
+  if (!context.window) return `Context: ${tokens(context.tokens)} tokens`;
+  return `Context: ${tokens(context.tokens)} of ${tokens(context.window)} tokens (${Math.round((context.tokens / context.window) * 100)}%)`;
+}
+
+export function pinnedMessage(model: Model, bot: WireBot): { id: string; message?: WireMessage } | undefined {
+  const id = bot.tasks?.find((task) => task.threadId === bot.threadId)?.pinnedMessageId;
+  if (!id) return undefined;
+  const message = model.threads[bot.threadId]?.find((item) => item.id === id);
+  return message ? { id, message } : { id };
+}
+
+export interface SearchHit {
+  threadId: string;
+  messageId: string;
+  at: number;
+  role: string;
+  snippet: string;
+  matchStart: number;
+  matchLength: number;
+  from?: string;
+  botId?: string;
+  groupId?: string;
+  name: string;
+  task?: string;
 }

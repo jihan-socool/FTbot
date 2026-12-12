@@ -126,8 +126,16 @@ export default function RootLayout() {
             <Stack.Screen name="index" options={{ headerShown: false }} />
             <Stack.Screen name="inbox" options={{ title: "Needs you", headerBackTitle: "Bots", headerShadowVisible: false, headerStyle: { backgroundColor: theme.background } }} />
         <Stack.Screen name="routines" options={{ title: "Routines", headerBackTitle: "Back", headerShadowVisible: false, headerStyle: { backgroundColor: theme.background } }} />
+            <Stack.Screen name="routine/[routineId]" options={{ title: "", headerBackTitle: "Routines", headerShadowVisible: false, headerStyle: { backgroundColor: theme.background } }} />
         <Stack.Screen name="settings" options={{ title: "Settings", headerBackTitle: "Bots", headerShadowVisible: false, headerStyle: { backgroundColor: theme.background } }} />
             <Stack.Screen name="chat/[botId]" options={{ title: "", headerBackTitle: "Bots" }} />
+            <Stack.Screen name="bot/[botId]/index" options={{ title: "Bot settings", headerBackTitle: "Chat", headerShadowVisible: false, headerStyle: { backgroundColor: theme.background } }} />
+            <Stack.Screen name="bot/[botId]/text" options={{ title: "", headerBackTitle: "Back", headerShadowVisible: false, headerStyle: { backgroundColor: theme.background } }} />
+            <Stack.Screen name="group/[groupId]" options={{ title: "", headerBackTitle: "Chats", headerShadowVisible: false, headerStyle: { backgroundColor: theme.background } }} />
+            <Stack.Screen name="group/new" options={{ title: "New channel", presentation: "modal" }} />
+            <Stack.Screen name="browser/[botId]" options={{ title: "Browser", headerBackTitle: "Chat", headerShadowVisible: false, headerStyle: { backgroundColor: theme.background } }} />
+            <Stack.Screen name="search" options={{ title: "Search messages", headerBackTitle: "Back", headerShadowVisible: false, headerStyle: { backgroundColor: theme.background } }} />
+            <Stack.Screen name="bot/[botId]/skills" options={{ title: "Skills", headerBackTitle: "Back", headerShadowVisible: false, headerStyle: { backgroundColor: theme.background } }} />
             <Stack.Screen name="pair" options={{ title: "Pair with your computer", presentation: "modal" }} />
             <Stack.Screen name="model" options={{ title: "Model", presentation: "modal" }} />
           </Stack>

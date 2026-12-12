@@ -4,11 +4,13 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useReducer,
 import { AppState } from "react-native";
 
 import type { ConnectionStatus } from "../core/connection.ts";
+import type { EventStream } from "../core/http.ts";
 import { ApiError, FtbotClient } from "../lib/client.ts";
-import { busyThread, cardAnswerRequests, emptyModel, unconfirmedSends, liveTurnId, reduce, unreadThreads, type Model, type OptionCardData, type Outgoing, type ServerFrame, type WireBot, type WireMessage } from "../lib/model.ts";
+import { busyThread, cardAnswerRequests, emptyModel, unconfirmedSends, liveTurnId, reduce, unreadThreads, type BotQueuedMessages, type Model, type OptionCardData, type SearchHit, type Outgoing, type ServerFrame, type WireBot, type WireGroup, type WireMessage } from "../lib/model.ts";
 import * as Crypto from "expo-crypto";
 import { toBase64 } from "../core/bytes.ts";
-import type { Routine, RoutineRun } from "../lib/routines.ts";
+import type { AppTrigger, Routine, RoutineRun, WebhookTrigger } from "../lib/routines.ts";
+import type { Api } from "../lib/bot-settings.ts";
 import { modelChangeRequest, type InstancesResponse, type ModelSelection, type WireInstance } from "../lib/models.ts";
 import { clearOutbox, loadOutbox, outboxOwner, saveOutbox } from "../lib/outbox-store.ts";
 import { clearPairing, loadPairing, savePairing, type Pairing } from "../lib/pairing-store.ts";
@@ -39,6 +41,13 @@ interface FtbotContext {
   outbox: Outgoing[];
   /** Never throws: a message that does not go out stays in `outbox` with its error, to retry or discard. */
   send(bot: WireBot, text: string, threadId?: string): Promise<void>;
+  /** As `send`, to a channel: the room decides which bots answer. */
+  sendToGroup(group: WireGroup, text: string): Promise<void>;
+  /** Makes a channel of these bots on the computer and returns its id. */
+  createGroup(name: string, memberIds: string[]): Promise<string>;
+  markGroupRead(group: WireGroup): void;
+  /** Stops the bot answering in the channel. */
+  stopGroup(group: WireGroup): Promise<void>;
   retrySend(sendId: string): Promise<void>;
   discardSend(sendId: string): void;
   /** Sends `text` in place of the person's message `messageId`, as the desktop's Edit does: a new branch from there. */
@@ -47,9 +56,15 @@ interface FtbotContext {
   setPinned(bot: WireBot, pinned: boolean): Promise<void>;
   /** Saves a picture or file on the computer for a message; the path goes in the message's attachment tag. */
   upload(bytes: Uint8Array, kind: "image" | "file", name: string, mime: string): Promise<string>;
+  /** A request to the paired computer, for screens that read and change its settings. */
+  api: Api;
   routines(): Promise<{ routines: Routine[]; runs: RoutineRun[] }>;
   setRoutineEnabled(routineId: string, enabled: boolean): Promise<void>;
   runRoutine(routineId: string): Promise<void>;
+  saveRoutine(routineId: string | undefined, input: Record<string, unknown>): Promise<Routine>;
+  deleteRoutine(routineId: string): Promise<void>;
+  cancelRoutineRun(runId: string): Promise<void>;
+  triggers(): Promise<{ webhooks: WebhookTrigger[]; apps: AppTrigger[] }>;
   /** A picture as a data URI for <Image>, kept in memory only: one the computer serves at `path`, or, with `from`, a file that message shares. */
   image(path: string, from?: { threadId: string; messageId: string }): Promise<string>;
   /** Stops the turn in `threadId`, by default the bot's busy conversation. */
@@ -64,6 +79,14 @@ interface FtbotContext {
   newChat(bot: WireBot): Promise<string>;
   /** Selects one of the bot's conversations (on the computer too, as on the desktop). */
   switchChat(bot: WireBot, threadId: string): Promise<void>;
+  patchChat(bot: WireBot, threadId: string, patch: { title?: string; archivedAt?: number | null; pinnedMessageId?: string | null }): Promise<void>;
+  deleteChat(bot: WireBot, threadId: string): Promise<WireBot | undefined>;
+  sendQueuedNow(bot: WireBot, threadId: string, queueId: string): Promise<void>;
+  removeQueued(bot: WireBot, threadId: string, queueId: string): Promise<void>;
+  search(query: string, threadId?: string): Promise<SearchHit[]>;
+  /** Watches a bot's browser: frames, tabs, address and who holds it, until `close`. */
+  browserLive(botId: string, threadId: string): Promise<EventStream>;
+  browserAction(botId: string, threadId: string, viewerId: string, body: Record<string, unknown>): Promise<void>;
   /** Presses a button of a bot's widget, as the desktop sends it: the server turns it into the person's answer. */
   press(bot: WireBot, threadId: string, message: WireMessage, ref: string, values?: WidgetValues, other?: WidgetOther): Promise<void>;
   /** Reads the computer's engines again. */
@@ -125,8 +148,9 @@ export function FtbotProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const loadAll = useCallback(async (client: FtbotClient) => {
-    const fleet = await client.api<{ bots: Array<WireBot & { messages?: WireMessage[]; hasMore?: boolean; activeLeafId?: string | null }> }>("GET", `/api/bots?messages=${FLEET_MESSAGES}`);
-    dispatch({ type: "fleet", bots: fleet.bots });
+    type Paged = { messages?: WireMessage[]; hasMore?: boolean; activeLeafId?: string | null };
+    const fleet = await client.api<{ bots: Array<WireBot & Paged>; groups?: Array<WireGroup & Paged>; botQueuedMessages?: BotQueuedMessages }>("GET", `/api/bots?messages=${FLEET_MESSAGES}`);
+    dispatch({ type: "fleet", bots: fleet.bots, groups: fleet.groups ?? [], queued: fleet.botQueuedMessages ?? {} });
     dispatch({ type: "reloaded" });
   }, []);
 
@@ -228,8 +252,7 @@ export function FtbotProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     const client = clientRef.current;
     if (!client) return;
-    for (const bot of model.bots) {
-      const threadId = bot.threadId;
+    for (const { threadId } of [...model.bots, ...model.groups]) {
       if (!threadId || model.threads[threadId] || loading.current.has(threadId)) continue;
       loading.current.add(threadId);
       fetchPage(client, threadId, "")
@@ -237,7 +260,7 @@ export function FtbotProvider({ children }: { children: ReactNode }) {
         .catch(() => {})
         .finally(() => loading.current.delete(threadId));
     }
-  }, [model.bots, model.threads]);
+  }, [model.bots, model.groups, model.threads]);
 
   // The computer switched a thread to a branch whose end this phone has not loaded (an older edit): load the page
   // around that end, so the chat shows the branch the computer shows.
@@ -282,8 +305,9 @@ export function FtbotProvider({ children }: { children: ReactNode }) {
     try {
       const current = clientRef.current;
       if (!current) throw new Error("Not paired");
+      const to = outgoing.groupId ? `/api/groups/${encodeURIComponent(outgoing.groupId)}` : `/api/bots/${encodeURIComponent(outgoing.botId)}`;
       const reply = await current.api<{ message?: WireMessage; threadId?: string }>(
-        "POST", `/api/bots/${encodeURIComponent(outgoing.botId)}/messages`, { text: outgoing.text, threadId: outgoing.threadId, sendId: outgoing.sendId });
+        "POST", `${to}/messages`, { text: outgoing.text, threadId: outgoing.threadId, sendId: outgoing.sendId });
       if (reply?.message) dispatch({ type: "sent", threadId: reply.threadId ?? outgoing.threadId, message: reply.message });
       setOutbox((items) => items.filter((item) => item.sendId !== outgoing.sendId));
     } catch (cause) {
@@ -337,6 +361,28 @@ export function FtbotProvider({ children }: { children: ReactNode }) {
       if (owner) await saveOutbox(owner, [...outboxNow.current, outgoing]).catch(() => {});
       await deliver(outgoing);
     },
+    async sendToGroup(group, text) {
+      const outgoing: Outgoing = { sendId: newSendId(), botId: "", groupId: group.id, threadId: group.threadId, text, at: Date.now() };
+      setOutbox((items) => [...items, outgoing]);
+      const owner = outboxRead.current;
+      if (owner) await saveOutbox(owner, [...outboxNow.current, outgoing]).catch(() => {});
+      await deliver(outgoing);
+    },
+    async createGroup(name, memberIds) {
+      const reply = await client().api<{ group?: WireGroup & { messages?: WireMessage[] } }>("POST", "/api/groups", { name, memberIds });
+      if (!reply?.group?.id) throw new Error("The computer did not make the channel.");
+      const { messages: _messages, ...group } = reply.group;
+      dispatch({ type: "frame", frame: { kind: "group", group } });
+      dispatch({ type: "thread", threadId: group.threadId, messages: [], more: false, leaf: null });
+      return group.id;
+    },
+    markGroupRead(group) {
+      if (!group.unread) return;
+      clientRef.current?.api("POST", `/api/groups/${encodeURIComponent(group.id)}/read`, { threadId: group.threadId }).catch(() => {});
+    },
+    async stopGroup(group) {
+      await client().api("POST", `/api/groups/${encodeURIComponent(group.id)}/interrupt`, { threadId: group.threadId });
+    },
     async retrySend(sendId) {
       const outgoing = outbox.find((item) => item.sendId === sendId);
       if (!outgoing) return;
@@ -363,6 +409,7 @@ export function FtbotProvider({ children }: { children: ReactNode }) {
       if (!saved?.path) throw new Error("The computer did not keep the file.");
       return saved.path;
     },
+    api: (method, path, json) => client().api(method, path, json),
     async routines() {
       const reply = await client().api<{ routines?: Routine[]; runs?: RoutineRun[] }>("GET", "/api/routines");
       return { routines: reply?.routines ?? [], runs: reply?.runs ?? [] };
@@ -372,6 +419,26 @@ export function FtbotProvider({ children }: { children: ReactNode }) {
     },
     async runRoutine(routineId) {
       await client().api("POST", `/api/routines/${encodeURIComponent(routineId)}/run`, {});
+    },
+    async saveRoutine(routineId, input) {
+      const reply = routineId
+        ? await client().api<{ routine?: Routine }>("PATCH", `/api/routines/${encodeURIComponent(routineId)}`, input)
+        : await client().api<{ routine?: Routine }>("POST", "/api/routines", input);
+      if (!reply?.routine) throw new Error("The computer did not save the routine.");
+      return reply.routine;
+    },
+    async deleteRoutine(routineId) {
+      await client().api("DELETE", `/api/routines/${encodeURIComponent(routineId)}`);
+    },
+    async cancelRoutineRun(runId) {
+      await client().api("POST", `/api/routine-runs/${encodeURIComponent(runId)}/cancel`, {});
+    },
+    async triggers() {
+      const [hooks, apps] = await Promise.all([
+        client().api<{ webhooks?: WebhookTrigger[] }>("GET", "/api/webhooks").catch(() => null),
+        client().api<{ triggers?: AppTrigger[] }>("GET", "/api/app-triggers").catch(() => null),
+      ]);
+      return { webhooks: hooks?.webhooks ?? [], apps: apps?.triggers ?? [] };
     },
     image(path, from) {
       const key = from ? `${from.threadId}/${from.messageId}/${path}` : path;
@@ -435,6 +502,32 @@ export function FtbotProvider({ children }: { children: ReactNode }) {
     async switchChat(bot, threadId) {
       const reply = await client().api<{ bot?: WireBot }>("POST", `/api/bots/${encodeURIComponent(bot.id)}/tasks/${encodeURIComponent(threadId)}?messages=0`, {});
       if (reply?.bot) dispatch({ type: "frame", frame: { kind: "bot", bot: reply.bot } });
+    },
+    async patchChat(bot, threadId, patch) {
+      const reply = await client().api<{ bot?: WireBot }>("PATCH", `/api/bots/${encodeURIComponent(bot.id)}/tasks/${encodeURIComponent(threadId)}`, patch);
+      if (reply?.bot) dispatch({ type: "frame", frame: { kind: "bot", bot: reply.bot } });
+    },
+    async deleteChat(bot, threadId) {
+      const reply = await client().api<{ bot?: WireBot }>("DELETE", `/api/bots/${encodeURIComponent(bot.id)}/tasks/${encodeURIComponent(threadId)}`);
+      if (reply?.bot) dispatch({ type: "frame", frame: { kind: "bot", bot: reply.bot } });
+      return reply?.bot;
+    },
+    async sendQueuedNow(bot, threadId, queueId) {
+      await client().api("POST", `/api/bots/${encodeURIComponent(bot.id)}/queue/${encodeURIComponent(queueId)}/steer`, { threadId });
+    },
+    async removeQueued(bot, threadId, queueId) {
+      await client().api("DELETE", `/api/bots/${encodeURIComponent(bot.id)}/queue/${encodeURIComponent(queueId)}`, { threadId });
+    },
+    browserLive(botId, threadId) {
+      return client().stream(`/api/bots/${encodeURIComponent(botId)}/browser/live?threadId=${encodeURIComponent(threadId)}`);
+    },
+    async browserAction(botId, threadId, viewerId, body) {
+      await client().api("POST", `/api/bots/${encodeURIComponent(botId)}/browser/action?threadId=${encodeURIComponent(threadId)}`, { ...body, viewerId });
+    },
+    async search(query, threadId) {
+      const params = new URLSearchParams({ q: query, ...(threadId ? { threadId } : {}) });
+      const reply = await client().api<{ hits?: Array<SearchHit | null> }>("GET", `/api/search?${params.toString()}`);
+      return (reply?.hits ?? []).filter((hit): hit is SearchHit => hit !== null);
     },
     loadEngines() {
       return readEngines(client());

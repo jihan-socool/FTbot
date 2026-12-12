@@ -5,7 +5,7 @@ import { ActionSheetIOS, Alert, FlatList, KeyboardAvoidingView, Pressable, Refre
 import Swipeable, { type SwipeableMethods } from "react-native-gesture-handler/ReanimatedSwipeable";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
-import { botStatus, botWorking, homeSections, lastLine, openAsks, type Model, type WireBot } from "../lib/model.ts";
+import { botStatus, botWorking, groupMembers, groupWorking, homeChannels, homeSections, lastLine, openAsks, threadLastLine, type Model, type WireBot, type WireGroup } from "../lib/model.ts";
 import { useFtbot } from "../state/ftbot.tsx";
 import { BotAvatar, ConnectionBanner } from "../ui/components.tsx";
 import { GlassPill } from "../ui/glass.tsx";
@@ -63,6 +63,49 @@ function BotRow({ bot, model, main, onPress, onLongPress }: { bot: WireBot; mode
   );
 }
 
+function ChannelRow({ group, model, onPress }: { group: WireGroup; model: Model; onPress(): void }) {
+  const theme = useTheme();
+  const line = threadLastLine(model, group.threadId);
+  const members = groupMembers(model, group);
+  const working = groupWorking(group);
+  const speaker = members.find((bot) => bot.id === group.busyBotId);
+  const preview = line ? `${line.mine ? "You" : line.from ?? ""}${line.mine || line.from ? ": " : ""}${line.text}` : members.map((bot) => bot.name).join(", ");
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={`${group.name}, channel${group.unread ? ", unread" : ""}`}
+      onPress={onPress}
+      style={({ pressed }) => [styles.row, pressed && { opacity: 0.55 }]}
+    >
+      <View style={[styles.channelIcon, { width: ROW_AVATAR_SIZE, height: ROW_AVATAR_SIZE, backgroundColor: theme.surface }]}>
+        {members.slice(0, 2).map((bot, index) => (
+          <View key={bot.id} style={index ? styles.channelBack : styles.channelFront}>
+            <BotAvatar bot={bot} size={ROW_AVATAR_SIZE * 0.55} />
+          </View>
+        ))}
+      </View>
+      <View style={styles.rowBody}>
+        <View style={styles.rowTop}>
+          <SymbolView name="number" size={13} tintColor={theme.faint} />
+          <Text numberOfLines={1} style={[styles.name, { color: theme.text, fontWeight: group.unread ? "700" : "500" }]}>{group.name}</Text>
+          <View style={{ flex: 1 }} />
+          <Text style={[styles.time, { color: theme.faint }]}>{rowTime(line?.at)}</Text>
+        </View>
+        <View style={styles.rowTop}>
+          {working ? (
+            <Text numberOfLines={1} style={[styles.preview, { color: theme.working, flex: 1, fontWeight: "600" }]}>{speaker ? `${speaker.name} is working` : "Working"}</Text>
+          ) : (
+            <Text numberOfLines={1} style={[styles.preview, { color: group.unread ? theme.text : theme.muted, flex: 1, fontWeight: group.unread ? "600" : "400" }]}>{preview}</Text>
+          )}
+          {group.unread ? <View style={[styles.unread, { backgroundColor: theme.unread }]} /> : null}
+        </View>
+      </View>
+    </Pressable>
+  );
+}
+
+type HomeItem = { kind: "bot"; bot: WireBot } | { kind: "channels" } | { kind: "group"; group: WireGroup };
+
 function SwipeAction({ label, symbol, color, onPress }: { label: string; symbol: "envelope.open.fill" | "envelope.badge.fill" | "pin.fill" | "pin.slash.fill"; color: string; onPress(): void }) {
   return (
     <Pressable accessibilityRole="button" accessibilityLabel={label} onPress={onPress} style={[styles.swipeAction, { backgroundColor: color }]}>
@@ -115,6 +158,11 @@ export default function BotsScreen() {
   const bots = needle
     ? everyBot.filter((bot) => [bot.name, bot.title, bot.description, lastLine(model, bot)?.text].some((text) => text?.toLowerCase().includes(needle)))
     : everyBot;
+  const channels = homeChannels(model).filter((group) => !needle || [group.name, threadLastLine(model, group.threadId)?.text].some((text) => text?.toLowerCase().includes(needle)));
+  const items: HomeItem[] = [
+    ...bots.map((bot) => ({ kind: "bot" as const, bot })),
+    ...(channels.length ? [{ kind: "channels" as const }, ...channels.map((group) => ({ kind: "group" as const, group }))] : []),
+  ];
   const { asks, waiting } = openAsks(model);
   const needsYou = asks.length + waiting.length;
   const connected = status?.kind === "open";
@@ -130,6 +178,15 @@ export default function BotsScreen() {
         },
       },
     ], "plain-text");
+  };
+  const makeNew = () => {
+    ActionSheetIOS.showActionSheetWithOptions(
+      { options: ["New bot", "New channel", "Cancel"], cancelButtonIndex: 2 },
+      (index) => {
+        if (index === 0) makeBot();
+        else if (index === 1) router.push("/group/new");
+      },
+    );
   };
   const open = (bot: WireBot) => router.push({ pathname: "/chat/[botId]", params: { botId: bot.id } });
   const pin = (bot: WireBot, pinned: boolean) => {
@@ -168,7 +225,7 @@ export default function BotsScreen() {
         <View style={styles.headerEnd}>
           {connected ? (
             <View style={[styles.headerCircle, { backgroundColor: theme.surface }]}>
-              <HeaderButton label="New bot" onPress={makeBot}>
+              <HeaderButton label="New bot or channel" onPress={makeNew}>
                 <SymbolView name="plus" size={18} tintColor={theme.text} />
               </HeaderButton>
             </View>
@@ -189,25 +246,35 @@ export default function BotsScreen() {
       {error && connected ? <Text style={[styles.time, styles.error, { color: theme.danger }]}>{error}</Text> : null}
       <View style={{ flex: 1 }}>
       <FlatList
-        data={bots}
-        keyExtractor={(bot) => bot.id}
+        data={items}
+        keyExtractor={(item) => (item.kind === "bot" ? item.bot.id : item.kind === "group" ? `group:${item.group.id}` : "channels")}
         keyboardDismissMode="interactive"
         keyboardShouldPersistTaps="handled"
         contentContainerStyle={{ paddingBottom: 16 + barHeight }}
         scrollIndicatorInsets={{ bottom: barHeight }}
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={async () => { setRefreshing(true); await refresh(); setRefreshing(false); }} />}
+        ListFooterComponent={needle && connected ? (
+          <Pressable accessibilityRole="button" onPress={() => router.push({ pathname: "/search", params: { q: query.trim() } })} style={styles.searchMessages}>
+            <SymbolView name="text.magnifyingglass" size={16} tintColor={theme.unread} />
+            <Text style={[styles.preview, { color: theme.unread }]} numberOfLines={1}>Search messages for “{query.trim()}”</Text>
+          </Pressable>
+        ) : undefined}
         ListEmptyComponent={
           needle ? (
-            <Text style={[styles.preview, styles.empty, { color: theme.muted }]}>No bots match “{query.trim()}”.</Text>
+            <Text style={[styles.preview, styles.empty, { color: theme.muted }]}>Nothing matches “{query.trim()}”.</Text>
           ) : connected ? (
             <Text style={[styles.preview, styles.empty, { color: theme.muted }]}>No bots yet. Tap + to make one.</Text>
           ) : undefined
         }
-        renderItem={({ item: bot }) => (
+        renderItem={({ item }) => item.kind === "channels" ? (
+          <Text style={[styles.sectionTitle, { color: theme.muted }]}>Channels</Text>
+        ) : item.kind === "group" ? (
+          <ChannelRow group={item.group} model={model} onPress={() => router.push({ pathname: "/group/[groupId]", params: { groupId: item.group.id } })} />
+        ) : ((bot: WireBot) => (
           <SwipeRow bot={bot} main={bot === main} connected={connected} onRead={() => markAllRead(bot)} onUnread={() => markUnread(bot)} onPin={(pinned) => pin(bot, pinned)}>
             <BotRow bot={bot} model={model} main={bot === main} onPress={() => open(bot)} onLongPress={() => actions(bot)} />
           </SwipeRow>
-        )}
+        ))(item.bot)}
       />
       <View style={[styles.searchBar, { paddingBottom: Math.max(insets.bottom, 8) }]} onLayout={(event) => setBarHeight(event.nativeEvent.layout.height)}>
         <GlassPill style={styles.search}>
@@ -215,12 +282,12 @@ export default function BotsScreen() {
           <TextInput
             value={query}
             onChangeText={setQuery}
-            placeholder="Search bots"
+            placeholder="Search"
             placeholderTextColor={theme.muted}
             returnKeyType="search"
             autoCorrect={false}
             clearButtonMode="while-editing"
-            accessibilityLabel="Search bots"
+            accessibilityLabel="Search bots and channels"
             style={[styles.searchInput, { color: theme.text }]}
           />
         </GlassPill>
@@ -246,10 +313,15 @@ const styles = StyleSheet.create({
   time: { fontSize: 14, lineHeight: 18 },
   preview: { fontSize: 15, lineHeight: 19 },
   unread: { width: 8, height: 8, borderRadius: 4 },
+  sectionTitle: { fontSize: 13, lineHeight: 18, fontWeight: "600", textTransform: "uppercase", paddingHorizontal: 16, paddingTop: 18, paddingBottom: 4 },
+  channelIcon: { borderRadius: 18 },
+  channelFront: { position: "absolute", left: 2, top: 2, zIndex: 1 },
+  channelBack: { position: "absolute", right: 2, bottom: 2 },
   empty: { textAlign: "center", padding: 32 },
   swipeAction: { width: 84, alignItems: "center", justifyContent: "center", gap: 4 },
   swipeLabel: { color: "#FFFFFF", fontSize: 13, fontWeight: "600" },
   error: { paddingHorizontal: 20, paddingBottom: 8 },
+  searchMessages: { flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: 20, paddingVertical: 14 },
   searchBar: { position: "absolute", left: 0, right: 0, bottom: 0, paddingHorizontal: 16, paddingTop: 6 },
   search: { flexDirection: "row", alignItems: "center", gap: 8, height: 44, borderRadius: 22, paddingHorizontal: 14 },
   searchInput: { flex: 1, fontSize: 17, height: 44 },

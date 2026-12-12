@@ -218,6 +218,8 @@ export interface EventStream {
   events: AsyncGenerator<ServerEvent>;
   /** Stops reading and abandons the stream. */
   close(): void;
+  /** The body of a refusal (status 400 or more), which is not an event stream. */
+  refusal?: string;
 }
 
 /** Splits an event stream into events, per the WHATWG rules: `field: value` lines, a blank line dispatches, `:` is a
@@ -267,6 +269,12 @@ export async function openEvents(session: PhoneSession, path: string, options: {
     const reader = new StreamReader(stream);
     const { status, headers } = await readHead(reader);
     const decoder = new TextDecoder();
+    if (status >= 400) {
+      let refusal = "";
+      for await (const chunk of bodyChunks(reader, status, headers, "GET")) refusal += decoder.decode(chunk, { stream: true });
+      stream.reset();
+      return { status, headers, events: (async function* () {})(), close: () => undefined, refusal };
+    }
     let closed = false;
     async function* events(): AsyncGenerator<ServerEvent> {
       const parser = new EventParser();

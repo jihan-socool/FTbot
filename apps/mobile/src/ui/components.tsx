@@ -266,6 +266,7 @@ export interface MessageActions {
   select(text: string): void;
   react?(emoji: string, on: boolean): void;
   edit?(text: string): void;
+  pin?: { pinned: boolean; toggle(): void };
 }
 
 /** The person's own reactions: on a computer only they use, the server records them as "user". */
@@ -282,11 +283,13 @@ function MessageMenu({ message, text, actions, children }: { message: WireMessag
     }] : []),
     { id: "select", title: "Select Text", image: "selection.pin.in.out" },
     ...(actions.edit ? [{ id: "edit", title: "Edit", image: "pencil" as const }] : []),
+    ...(actions.pin ? [{ id: "pin", title: actions.pin.pinned ? "Unpin" : "Pin", image: actions.pin.pinned ? "pin.slash" as const : "pin" as const }] : []),
   ];
   const run = (id: string) => {
     if (id === "copy") void Clipboard.setStringAsync(text);
     else if (id === "select") actions.select(text);
     else if (id === "edit") actions.edit?.(text);
+    else if (id === "pin") actions.pin?.toggle();
     else if (id.startsWith("react:")) {
       const emoji = id.slice("react:".length);
       actions.react?.(emoji, !reactedByYou(message, emoji));

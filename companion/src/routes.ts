@@ -141,6 +141,10 @@ const ALLOWED: ReadonlyArray<{ method: string; path: RegExp }> = [
   // Read-only: a bot's skills by name, with what each is for and whether it is on. Adding, editing and switching them
   // stay on the host.
   { method: "GET", path: /^\/api\/bots\/[\w-]+\/skills$/ },
+  // A bot's memory documents, which are content like its soul. The harness accepts only paths inside the memory
+  // folder and refuses a save over a newer version.
+  { method: "GET", path: /^\/api\/bots\/[\w-]+\/memory\/file$/ },
+  { method: "PUT", path: /^\/api\/bots\/[\w-]+\/memory\/file$/ },
   // The bot's Data, read-only: the sheet and tables, a page of rows (a POST
   // only for its body), a chart card's picture. Running SQL stays on the host.
   { method: "GET", path: /^\/api\/bots\/[\w-]+\/data$/ },
@@ -170,6 +174,9 @@ const ALLOWED: ReadonlyArray<{ method: string; path: RegExp }> = [
   // Behind the same capability, while a person holds the computer.
   LOCAL_VM_JOIN_ROUTE,
   { method: "POST", path: /^\/api\/groups$/ },
+  // Rename or mark read (the harness refuses other fields from a paired phone), and delete, as for a bot.
+  { method: "PATCH", path: /^\/api\/groups\/[\w-]+$/ },
+  { method: "DELETE", path: /^\/api\/groups\/[\w-]+$/ },
   { method: "POST", path: /^\/api\/groups\/[\w-]+\/messages$/ },
   { method: "POST", path: /^\/api\/groups\/[\w-]+\/interrupt$/ },
   { method: "DELETE", path: /^\/api\/groups\/[\w-]+\/queue\/[\w-]+$/ },
@@ -242,6 +249,8 @@ const ALLOWED: ReadonlyArray<{ method: string; path: RegExp }> = [
   { method: "DELETE", path: /^\/api\/routines\/[\w-]+$/ },
   { method: "POST", path: /^\/api\/routines\/[\w-]+\/run$/ },
   { method: "POST", path: /^\/api\/routine-runs\/[\w-]+\/(?:cancel|seen)$/ },
+  { method: "GET", path: /^\/api\/webhooks$/ },
+  { method: "GET", path: /^\/api\/app-triggers$/ },
   // The stopped turn's "Continue when your limit resets": a one-time automation in an existing
   // conversation, less than POST /api/routines already allows.
   { method: "POST", path: /^\/api\/limit-resets\/continue$/ },
