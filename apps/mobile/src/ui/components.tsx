@@ -263,7 +263,7 @@ function WidgetView({ message, onPress }: { message: WireMessage; onPress?(ref: 
 }
 
 export interface MessageActions {
-  select(text: string): void;
+  select?(text: string): void;
   react?(emoji: string, on: boolean): void;
   edit?(text: string): void;
   pin?: { pinned: boolean; toggle(): void };
@@ -281,13 +281,13 @@ function MessageMenu({ message, text, actions, children }: { message: WireMessag
       id: "react", title: "React", image: "face.smiling" as const,
       subactions: REACTIONS.map((emoji): MenuAction => ({ id: `react:${emoji}`, title: emoji, state: reactedByYou(message, emoji) ? "on" : "off" })),
     }] : []),
-    { id: "select", title: "Select Text", image: "selection.pin.in.out" },
+    ...(actions.select ? [{ id: "select", title: "Select Text", image: "selection.pin.in.out" as const }] : []),
     ...(actions.edit ? [{ id: "edit", title: "Edit", image: "pencil" as const }] : []),
     ...(actions.pin ? [{ id: "pin", title: actions.pin.pinned ? "Unpin" : "Pin", image: actions.pin.pinned ? "pin.slash" as const : "pin" as const }] : []),
   ];
   const run = (id: string) => {
     if (id === "copy") void Clipboard.setStringAsync(text);
-    else if (id === "select") actions.select(text);
+    else if (id === "select") actions.select?.(text);
     else if (id === "edit") actions.edit?.(text);
     else if (id === "pin") actions.pin?.toggle();
     else if (id.startsWith("react:")) {
