@@ -56,6 +56,13 @@ describe("a relay of the person's own", () => {
     expect(ownRelayGrant(dir)).toBeNull();
   });
 
+  it("keeps a relay an older build turned off by deleting its settings file", () => {
+    writeOwnRelayHosts(dir, ["relay.example.com"]);
+    ownRelayKey(dir);
+    rmSync(join(dir, OWN_RELAY_FILE));
+    expect(seedOwnRelayHosts(dir, ["ccodex.pro"])).toEqual([]);
+  });
+
   it("gives the relay.env line with only the public half of the key", () => {
     const line = ownRelayServerSetting(dir);
     expect(line).toMatch(/^RELAY_TOKEN_KEYS='\{"k1":"[A-Za-z0-9_-]{43}"\}'$/);

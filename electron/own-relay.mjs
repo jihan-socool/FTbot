@@ -74,9 +74,10 @@ export function removeOwnRelayHosts(dataDir) {
   writePrivate(path.join(dataDir, OWN_RELAY_FILE), `${JSON.stringify({ v: 1, hosts: [] }, null, 2)}\n`);
 }
 
-/** Saves `hosts` only while this data folder has no relay choice of its own yet. */
+/** Saves `hosts` only while this data folder has never had a relay of its own: an older `off` deleted the settings
+ * file but kept the key. */
 export function seedOwnRelayHosts(dataDir, hosts) {
-  if (existsSync(path.join(dataDir, OWN_RELAY_FILE))) return readOwnRelayHosts(dataDir);
+  if (existsSync(path.join(dataDir, OWN_RELAY_FILE)) || existsSync(path.join(dataDir, OWN_RELAY_KEY_FILE))) return readOwnRelayHosts(dataDir);
   return writeOwnRelayHosts(dataDir, hosts);
 }
 
