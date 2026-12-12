@@ -11,13 +11,14 @@ import { BotAvatar, ConnectionBanner } from "../ui/components.tsx";
 import { GlassPill } from "../ui/glass.tsx";
 import { useTheme } from "../ui/theme.ts";
 import { rowTime } from "../ui/time.ts";
+import { t } from "../ui/i18n.ts";
 
 // Row and header geometry follow Rakazo's inbox (https://github.com/elie222/rakazo, Apache-2.0).
 export const ROW_AVATAR_SIZE = 62;
 
 function preview(model: Model, bot: WireBot): string {
   const line = lastLine(model, bot);
-  if (line) return line.mine ? `You: ${line.text}` : line.text;
+  if (line) return line.mine ? t("You: {text}", { text: line.text }) : line.text;
   return bot.title || bot.description || "";
 }
 
@@ -93,7 +94,7 @@ function ChannelRow({ group, model, onPress }: { group: WireGroup; model: Model;
         </View>
         <View style={styles.rowTop}>
           {working ? (
-            <Text numberOfLines={1} style={[styles.preview, { color: theme.working, flex: 1, fontWeight: "600" }]}>{speaker ? `${speaker.name} is working` : "Working"}</Text>
+            <Text numberOfLines={1} style={[styles.preview, { color: theme.working, flex: 1, fontWeight: "600" }]}>{speaker ? `${speaker.name} is working` : t("Working")}</Text>
           ) : (
             <Text numberOfLines={1} style={[styles.preview, { color: group.unread ? theme.text : theme.muted, flex: 1, fontWeight: group.unread ? "600" : "400" }]}>{preview}</Text>
           )}
@@ -132,11 +133,11 @@ function SwipeRow({ bot, main, connected, onRead, onUnread, onPin, children }: {
       overshootRight={false}
       renderLeftActions={(_progress, _translation, methods) => (
         bot.unread
-          ? <SwipeAction label="Read" symbol="envelope.open.fill" color={theme.unread} onPress={done(methods, onRead)} />
-          : <SwipeAction label="Unread" symbol="envelope.badge.fill" color={theme.unread} onPress={done(methods, onUnread)} />
+          ? <SwipeAction label={t("Read")} symbol="envelope.open.fill" color={theme.unread} onPress={done(methods, onRead)} />
+          : <SwipeAction label={t("Unread")} symbol="envelope.badge.fill" color={theme.unread} onPress={done(methods, onUnread)} />
       )}
       renderRightActions={main ? undefined : (_progress, _translation, methods) => (
-        <SwipeAction label={bot.pinned ? "Unpin" : "Pin"} symbol={bot.pinned ? "pin.slash.fill" : "pin.fill"} color="#F09A37" onPress={done(methods, () => onPin(!bot.pinned))} />
+        <SwipeAction label={bot.pinned ? t("Unpin") : t("Pin")} symbol={bot.pinned ? "pin.slash.fill" : "pin.fill"} color="#F09A37" onPress={done(methods, () => onPin(!bot.pinned))} />
       )}
     >
       <View style={{ backgroundColor: theme.background }}>{children}</View>
@@ -166,10 +167,10 @@ export default function BotsScreen() {
   const { count: needsYou, first: firstNeed } = waitingOnYou(model);
   const connected = status?.kind === "open";
   const makeBot = () => {
-    Alert.prompt("New bot", "Name it, or leave it empty for the computer's default.", [
-      { text: "Cancel", style: "cancel" },
+    Alert.prompt("New bot", t("Name it, or leave it empty for the computer's default."), [
+      { text: t("Cancel"), style: "cancel" },
       {
-        text: "Create",
+        text: t("Create"),
         onPress: (name?: string) => {
           createBot(name?.trim() || undefined)
             .then((botId) => router.push({ pathname: "/chat/[botId]", params: { botId } }))
@@ -180,7 +181,7 @@ export default function BotsScreen() {
   };
   const makeNew = () => {
     ActionSheetIOS.showActionSheetWithOptions(
-      { options: ["New bot", "New channel", "Cancel"], cancelButtonIndex: 2 },
+      { options: [t("New bot"), t("New channel"), t("Cancel")], cancelButtonIndex: 2 },
       (index) => {
         if (index === 0) makeBot();
         else if (index === 1) router.push("/group/new");
@@ -189,19 +190,19 @@ export default function BotsScreen() {
   };
   const open = (bot: WireBot) => router.push({ pathname: "/chat/[botId]", params: { botId: bot.id } });
   const pin = (bot: WireBot, pinned: boolean) => {
-    setPinned(bot, pinned).catch((cause: unknown) => Alert.alert(pinned ? "Not pinned" : "Not unpinned", cause instanceof Error ? cause.message : String(cause)));
+    setPinned(bot, pinned).catch((cause: unknown) => Alert.alert(pinned ? t("Not pinned") : t("Not unpinned"), cause instanceof Error ? cause.message : String(cause)));
   };
   const actions = (bot: WireBot) => {
-    const choices: Array<{ label: string; run(): void; destructive?: boolean }> = [{ label: "Open chat", run: () => open(bot) }];
-    if (connected) choices.push({ label: "Routines", run: () => router.push({ pathname: "/routines", params: { botId: bot.id } }) });
-    if (bot.unread) choices.push({ label: "Mark as read", run: () => markAllRead(bot) });
-    else if (connected) choices.push({ label: "Mark as unread", run: () => markUnread(bot) });
-    if (connected && bot !== main) choices.push({ label: bot.pinned ? "Unpin" : "Pin", run: () => pin(bot, !bot.pinned) });
-    if (connected && botWorking(bot)) choices.push({ label: "Stop current task", destructive: true, run: () => void stop(bot).catch(() => {}) });
+    const choices: Array<{ label: string; run(): void; destructive?: boolean }> = [{ label: t("Open chat"), run: () => open(bot) }];
+    if (connected) choices.push({ label: t("Routines"), run: () => router.push({ pathname: "/routines", params: { botId: bot.id } }) });
+    if (bot.unread) choices.push({ label: t("Mark as read"), run: () => markAllRead(bot) });
+    else if (connected) choices.push({ label: t("Mark as unread"), run: () => markUnread(bot) });
+    if (connected && bot !== main) choices.push({ label: bot.pinned ? t("Unpin") : t("Pin"), run: () => pin(bot, !bot.pinned) });
+    if (connected && botWorking(bot)) choices.push({ label: t("Stop current task"), destructive: true, run: () => void stop(bot).catch(() => {}) });
     ActionSheetIOS.showActionSheetWithOptions(
       {
         title: bot.name,
-        options: [...choices.map((choice) => choice.label), "Cancel"],
+        options: [...choices.map((choice) => choice.label), t("Cancel")],
         cancelButtonIndex: choices.length,
         destructiveButtonIndex: choices.findIndex((choice) => choice.destructive),
       },
@@ -213,7 +214,7 @@ export default function BotsScreen() {
     <KeyboardAvoidingView style={{ flex: 1, backgroundColor: theme.background }} behavior="padding">
       <View style={[styles.header, { paddingTop: Math.max(insets.top, 20) + 8 }]}>
         <View style={[styles.headerCircle, { backgroundColor: theme.surface }]}>
-          <HeaderButton label="Settings" onPress={() => router.push("/settings")}>
+          <HeaderButton label={t("Settings")} onPress={() => router.push("/settings")}>
             <SymbolView name="gearshape" size={19} tintColor={theme.text} />
           </HeaderButton>
         </View>
@@ -224,13 +225,13 @@ export default function BotsScreen() {
         <View style={styles.headerEnd}>
           {connected ? (
             <View style={[styles.headerCircle, { backgroundColor: theme.surface }]}>
-              <HeaderButton label="New bot or channel" onPress={makeNew}>
+              <HeaderButton label={t("New bot or channel")} onPress={makeNew}>
                 <SymbolView name="plus" size={18} tintColor={theme.text} />
               </HeaderButton>
             </View>
           ) : null}
           <View style={[styles.headerCircle, { backgroundColor: theme.surface }]}>
-            <HeaderButton label={needsYou ? `Needs you, ${needsYou}` : "Needs you"} onPress={() => router.push("/inbox")}>
+            <HeaderButton label={needsYou ? t("Needs you, {n}", { n: needsYou }) : t("Needs you")} onPress={() => router.push("/inbox")}>
             <SymbolView name={needsYou ? "bell.badge" : "bell"} size={18} tintColor={theme.text} />
           </HeaderButton>
           {needsYou ? (
@@ -255,13 +256,13 @@ export default function BotsScreen() {
         ListFooterComponent={needle && connected ? (
           <Pressable accessibilityRole="button" onPress={() => router.push({ pathname: "/search", params: { q: query.trim() } })} style={styles.searchMessages}>
             <SymbolView name="text.magnifyingglass" size={16} tintColor={theme.unread} />
-            <Text style={[styles.preview, { color: theme.unread }]} numberOfLines={1}>Search messages for “{query.trim()}”</Text>
+            <Text style={[styles.preview, { color: theme.unread }]} numberOfLines={1}>{t("Search messages for “{q}”", { q: query.trim() })}</Text>
           </Pressable>
         ) : undefined}
         ListHeaderComponent={!needle && needsYou ? (
-          <Pressable accessibilityRole="button" accessibilityLabel={`Needs you, ${needsYou}`} onPress={() => router.push("/inbox")} style={({ pressed }) => [styles.needs, { backgroundColor: theme.surface }, pressed && { opacity: 0.55 }]}>
+          <Pressable accessibilityRole="button" accessibilityLabel={t("Needs you, {n}", { n: needsYou })} onPress={() => router.push("/inbox")} style={({ pressed }) => [styles.needs, { backgroundColor: theme.surface }, pressed && { opacity: 0.55 }]}>
             <View style={{ flex: 1, gap: 2 }}>
-              <Text style={[styles.preview, { color: theme.needs, fontWeight: "600" }]}>Needs you · {needsYou}</Text>
+              <Text style={[styles.preview, { color: theme.needs, fontWeight: "600" }]}>{t("Needs you · {n}", { n: needsYou })}</Text>
               {firstNeed ? <Text numberOfLines={1} style={[styles.preview, { color: theme.muted }]}>{firstNeed}</Text> : null}
             </View>
             <SymbolView name="chevron.right" size={13} tintColor={theme.faint} />
@@ -269,27 +270,27 @@ export default function BotsScreen() {
         ) : undefined}
         ListEmptyComponent={
           needle ? (
-            <Text style={[styles.preview, styles.empty, { color: theme.muted }]}>Nothing matches “{query.trim()}”.</Text>
+            <Text style={[styles.preview, styles.empty, { color: theme.muted }]}>{t("Nothing matches “{q}”.", { q: query.trim() })}</Text>
           ) : !model.synced && error ? (
             <View style={styles.emptyBox}>
-              <Text style={[styles.preview, { color: theme.muted, textAlign: "center" }]}>Couldn't load your bots. {error}</Text>
+              <Text style={[styles.preview, { color: theme.muted, textAlign: "center" }]}>{t("Couldn't load your bots. {reason}", { reason: error })}</Text>
               <Pressable accessibilityRole="button" onPress={() => void refresh()} hitSlop={10}>
-                <Text style={[styles.preview, { color: theme.accent, fontWeight: "600" }]}>Try again</Text>
+                <Text style={[styles.preview, { color: theme.accent, fontWeight: "600" }]}>{t("Try again")}</Text>
               </Pressable>
             </View>
           ) : !model.synced ? (
             connected ? (
               <View style={styles.emptyBox}>
                 <ActivityIndicator color={theme.muted} />
-                <Text style={[styles.preview, { color: theme.muted }]}>Loading your bots…</Text>
+                <Text style={[styles.preview, { color: theme.muted }]}>{t("Loading your bots…")}</Text>
               </View>
             ) : undefined
           ) : connected ? (
-            <Text style={[styles.preview, styles.empty, { color: theme.muted }]}>No bots yet. Tap + to make one.</Text>
+            <Text style={[styles.preview, styles.empty, { color: theme.muted }]}>{t("No bots yet. Tap + to make one.")}</Text>
           ) : undefined
         }
         renderItem={({ item }) => item.kind === "channels" ? (
-          <Text style={[styles.sectionTitle, { color: theme.muted }]}>Channels</Text>
+          <Text style={[styles.sectionTitle, { color: theme.muted }]}>{t("Channels")}</Text>
         ) : item.kind === "group" ? (
           <ChannelRow group={item.group} model={model} onPress={() => router.push({ pathname: "/group/[groupId]", params: { groupId: item.group.id } })} />
         ) : ((bot: WireBot) => (
@@ -304,12 +305,12 @@ export default function BotsScreen() {
           <TextInput
             value={query}
             onChangeText={setQuery}
-            placeholder="Search"
+            placeholder={t("Search")}
             placeholderTextColor={theme.muted}
             returnKeyType="search"
             autoCorrect={false}
             clearButtonMode="while-editing"
-            accessibilityLabel="Search bots and channels"
+            accessibilityLabel={t("Search bots and channels")}
             style={[styles.searchInput, { color: theme.text }]}
           />
         </GlassPill>

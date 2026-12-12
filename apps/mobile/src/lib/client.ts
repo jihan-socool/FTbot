@@ -8,6 +8,7 @@ import { followEvents, type FollowedEvents } from "../core/follow.ts";
 import { openEvents, request, type EventStream, type HttpRequest } from "../core/http.ts";
 import { parsePairingLink, phoneRoutes } from "../core/pairing.ts";
 import type { Pairing } from "./pairing-store.ts";
+import { t } from "../ui/i18n.ts";
 
 /** Names this app to the computer, at most 40 characters (noise.ts MAX_APP_CHARS). */
 export const APP_ID = "ios/ftbot-0.1.0";
@@ -20,9 +21,9 @@ export class ApiError extends Error {
   }
 }
 
-const NEEDS_NEWER_COMPUTER = "This needs a newer FTbot on the computer. Update FTbot there, then try again.";
-const BROWSER_CONTROL_OFF = "Browser control is off for this iPhone. On the computer, open Settings → Phone & devices and turn on \"Allow browser control\" for it.";
-const COMPUTER_ACCESS_OFF = "Computer access is off for this iPhone. On the computer, open Settings → Phone & devices and turn it on for it.";
+const needsNewerComputer = () => t("This needs a newer FTbot on the computer. Update FTbot there, then try again.");
+const browserControlOff = () => t("Browser control is off for this iPhone. On the computer, open Settings → Phone & devices and turn on \"Allow browser control\" for it.");
+const computerAccessOff = () => t("Computer access is off for this iPhone. On the computer, open Settings → Phone & devices and turn it on for it.");
 
 export function errorText(status: number, body: string): string {
   let text: string | null = null;
@@ -30,9 +31,9 @@ export function errorText(status: number, body: string): string {
     const parsed = JSON.parse(body) as { error?: unknown; message?: unknown };
     text = typeof parsed.error === "string" ? parsed.error : typeof parsed.message === "string" ? parsed.message : null;
   } catch {}
-  if (status === 404 && text?.startsWith("no route:")) return NEEDS_NEWER_COMPUTER;
-  if (status === 403 && text?.startsWith("browser control is off")) return BROWSER_CONTROL_OFF;
-  if (status === 403 && text?.startsWith("computer access is off")) return COMPUTER_ACCESS_OFF;
+  if (status === 404 && text?.startsWith("no route:")) return needsNewerComputer();
+  if (status === 403 && text?.startsWith("browser control is off")) return browserControlOff();
+  if (status === 403 && text?.startsWith("computer access is off")) return computerAccessOff();
   return text || body.trim().slice(0, 200) || `The computer answered ${status}.`;
 }
 

@@ -9,14 +9,15 @@ import { openAsks, type Ask, type Handoff, type WireBot } from "../lib/model.ts"
 import { useFtbot } from "../state/ftbot.tsx";
 import { BotAvatar, CardView, ConnectionBanner, HandoffCard } from "../ui/components.tsx";
 import { useTheme } from "../ui/theme.ts";
+import { t } from "../ui/i18n.ts";
 
 const ago = (at: number | undefined) => {
   if (!at) return "";
   const minutes = Math.round((Date.now() - at) / 60_000);
-  if (minutes < 1) return "now";
-  if (minutes < 60) return `${minutes} min ago`;
+  if (minutes < 1) return t("now");
+  if (minutes < 60) return t("{n} min ago", { n: minutes });
   const hours = Math.round(minutes / 60);
-  return hours < 24 ? `${hours} h ago` : `${Math.round(hours / 24)} d ago`;
+  return hours < 24 ? t("{n} h ago", { n: hours }) : t("{n} d ago", { n: Math.round(hours / 24) });
 };
 
 type Row = { kind: "ask"; ask: Ask } | { kind: "handoff"; handoff: Handoff } | { kind: "bot"; bot: WireBot };
@@ -59,11 +60,11 @@ export default function InboxScreen() {
         ListEmptyComponent={
           <View style={styles.emptyBox}>
             <SymbolView name={synced ? "checkmark.circle" : "arrow.triangle.2.circlepath"} size={40} tintColor={theme.faint} />
-            <Text style={[styles.emptyTitle, { color: theme.text }]}>{synced ? "All caught up" : "Not synced yet"}</Text>
+            <Text style={[styles.emptyTitle, { color: theme.text }]}>{synced ? t("All caught up") : t("Not synced yet")}</Text>
             <Text style={[styles.secondary, { color: theme.muted, textAlign: "center" }]}>
               {synced
-                ? status?.kind === "open" ? "Approvals, questions and sign-in requests from your bots show up here." : "Nothing was waiting the last time the computer was reached."
-                : "What your bots wait on shows up here once the computer is reached."}
+                ? status?.kind === "open" ? t("Approvals, questions and sign-in requests from your bots show up here.") : t("Nothing was waiting the last time the computer was reached.")
+                : t("What your bots wait on shows up here once the computer is reached.")}
             </Text>
           </View>
         }
@@ -97,7 +98,7 @@ export default function InboxScreen() {
             <BotAvatar bot={row.bot} size={48} />
             <View style={{ flex: 1, gap: 2 }}>
               <Text style={[styles.name, { color: theme.text }]} numberOfLines={1}>{row.bot.name}</Text>
-              <Text style={[styles.secondary, { color: theme.needs, fontWeight: "600" }]}>Needs you · open the chat</Text>
+              <Text style={[styles.secondary, { color: theme.needs, fontWeight: "600" }]}>{t("Needs you · open the chat")}</Text>
             </View>
             <SymbolView name="chevron.right" size={13} tintColor={theme.faint} />
           </Pressable>

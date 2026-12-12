@@ -11,6 +11,7 @@ import { pairWithLink } from "../lib/client.ts";
 import { useFtbot } from "../state/ftbot.tsx";
 import { type, useTheme } from "../ui/theme.ts";
 import { nativeSocketFactory } from "../../modules/ftbot-socket/index.ts";
+import { t } from "../ui/i18n.ts";
 
 const isPairingLink = (text: string) => /^ftbot(-dev|-next)?:\/\/pair\?/i.test(text.trim());
 
@@ -42,7 +43,7 @@ export default function PairScreen() {
         return;
       } catch (error) {
         console.error(error);
-        setMessage(`Paired, but this iPhone could not keep the pairing: ${error instanceof Error ? error.message : String(error)}`);
+        setMessage(t("Paired, but this iPhone could not keep the pairing: {reason}", { reason: error instanceof Error ? error.message : String(error) }));
         setBusy(false);
         scanned.current = false;
         return;
@@ -83,11 +84,11 @@ export default function PairScreen() {
         ) : (
           <View style={styles.cameraOff}>
             <Text style={[type.body, { color: theme.muted, textAlign: "center" }]}>
-              {permission && !permission.canAskAgain ? "Camera access is off. Turn it on in Settings, or paste the link below." : "FTbot needs the camera to read the QR code."}
+              {permission && !permission.canAskAgain ? t("Camera access is off. Turn it on in Settings, or paste the link below.") : t("FTbot needs the camera to read the QR code.")}
             </Text>
             {permission?.canAskAgain !== false ? (
               <Pressable onPress={() => void requestPermission()} style={[styles.button, { backgroundColor: theme.accent }]} accessibilityRole="button">
-                <Text style={[type.headline, { color: theme.accentText }]}>Allow camera</Text>
+                <Text style={[type.headline, { color: theme.accentText }]}>{t("Allow camera")}</Text>
               </Pressable>
             ) : null}
           </View>
@@ -95,14 +96,14 @@ export default function PairScreen() {
         {busy ? (
           <View style={[StyleSheet.absoluteFill, styles.busy]}>
             <ActivityIndicator color="#fff" size="large" />
-            <Text style={[type.headline, { color: "#fff" }]}>Pairing…</Text>
+            <Text style={[type.headline, { color: "#fff" }]}>{t("Pairing…")}</Text>
           </View>
         ) : null}
       </View>
 
       {message ? <Text style={[type.body, { color: theme.danger }]}>{message}</Text> : null}
 
-      <Text style={[type.footnote, { color: theme.muted }]}>Or paste the pairing link (it starts with ftbot://pair):</Text>
+      <Text style={[type.footnote, { color: theme.muted }]}>{t("Or paste the pairing link (it starts with ftbot://pair):")}</Text>
       <TextInput
         value={pasted}
         onChangeText={setPasted}
@@ -118,12 +119,12 @@ export default function PairScreen() {
         style={[styles.button, { backgroundColor: isPairingLink(pasted) && !busy ? theme.accent : theme.surfaceRaised }]}
         accessibilityRole="button"
       >
-        <Text style={[type.headline, { color: isPairingLink(pasted) && !busy ? theme.accentText : theme.muted }]}>Pair</Text>
+        <Text style={[type.headline, { color: isPairingLink(pasted) && !busy ? theme.accentText : theme.muted }]}>{t("Pair")}</Text>
       </Pressable>
 
       {pairing ? (
         <Pressable onPress={() => router.back()} style={styles.button} accessibilityRole="button">
-          <Text style={[type.body, { color: theme.working }]}>Keep the current pairing</Text>
+          <Text style={[type.body, { color: theme.working }]}>{t("Keep the current pairing")}</Text>
         </Pressable>
       ) : null}
     </ScrollView>
