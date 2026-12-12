@@ -270,7 +270,7 @@ export default function BotsScreen() {
         ListEmptyComponent={
           needle ? (
             <Text style={[styles.preview, styles.empty, { color: theme.muted }]}>Nothing matches “{query.trim()}”.</Text>
-          ) : !model.synced && error ? (
+          ) : !model.synced && error && status?.kind !== "stopped" ? (
             <View style={styles.emptyBox}>
               <Text style={[styles.preview, { color: theme.muted, textAlign: "center" }]}>Couldn't load your bots. {error}</Text>
               <Pressable accessibilityRole="button" onPress={() => void refresh()} hitSlop={10}>
