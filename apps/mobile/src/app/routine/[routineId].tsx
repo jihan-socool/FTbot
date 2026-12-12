@@ -56,14 +56,14 @@ export default function RoutineScreen() {
   const bot = model.bots.find((item) => item.id === draft?.botId);
   const changes = draft && initial && !creating ? routineChanges(initial, draft) : {};
   const passed = draft ? passedOnce(draft) : false;
-  const ready = Boolean(draft && draft.name.trim() && draft.prompt.trim() && draft.botId && draft.schedule && !passed && (draft.schedule.kind !== "daily" || draft.schedule.weekdays.length));
+  const ready = Boolean(draft && draft.name.trim() && draft.prompt.trim() && draft.botId && (draft.schedule ? draft.schedule.kind !== "daily" || draft.schedule.weekdays.length : !creating) && !passed);
   const dirty = creating || Object.keys(changes).length > 0;
 
   const save = async () => {
-    if (!draft?.schedule || !ready) return;
+    if (!draft || !ready) return;
     setSaving(true);
     try {
-      if (creating) {
+      if (creating && draft.schedule) {
         await saveRoutine(undefined, { name: draft.name.trim(), prompt: draft.prompt.trim(), botId: draft.botId, enabled: draft.enabled, schedule: scheduleInput(draft.schedule) });
         router.back();
       } else if (routine) {
