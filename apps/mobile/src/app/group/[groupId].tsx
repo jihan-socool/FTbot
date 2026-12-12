@@ -6,7 +6,9 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { ActivityIndicator, Alert, FlatList, Keyboard, KeyboardAvoidingView, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
+import { useDraft } from "../../lib/draft-store.ts";
 import { chatRows, currentStep, firstUnread, groupMembers, groupWorking, quietRow, visibleMessages, type ChatRow, type WireMessage } from "../../lib/model.ts";
+import { outboxOwner } from "../../lib/outbox-store.ts";
 import { useFtbot } from "../../state/ftbot.tsx";
 import { BotAvatar, ConnectionBanner, MessageBubble, OutgoingBubble, TimeLine, UnreadLine, WorkingRow } from "../../ui/components.tsx";
 import { GlassPill } from "../../ui/glass.tsx";
@@ -25,13 +27,13 @@ export default function GroupScreen() {
   const insets = useSafeAreaInsets();
   const router = useRouter();
   const { groupId } = useLocalSearchParams<{ groupId: string }>();
-  const { model, status, outbox, api, loadThread, sendToGroup, retrySend, discardSend, react, answer, markGroupRead, stopGroup, retry } = useFtbot();
+  const { pairing, model, status, outbox, api, loadThread, sendToGroup, retrySend, discardSend, react, answer, markGroupRead, stopGroup, retry } = useFtbot();
   const group = model.groups.find((item) => item.id === groupId);
   const threadId = group?.threadId;
   const messages = threadId ? visibleMessages(model, threadId) : undefined;
   const members = group ? groupMembers(model, group) : [];
   const open = status?.kind === "open";
-  const [draft, setDraft] = useState("");
+  const [draft, setDraft] = useDraft(pairing ? outboxOwner(pairing) : null, groupId ? `group:${groupId}` : null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [loadingOlder, setLoadingOlder] = useState(false);
   const [keyboardUp, setKeyboardUp] = useState(false);
