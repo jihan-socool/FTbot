@@ -28,6 +28,8 @@ interface FtbotContext {
   status: ConnectionStatus | null;
   /** False while iOS reports no network path at all. */
   online: boolean;
+  /** When the connection last dropped after being open: what the screens show is as of then. Null while open or never. */
+  droppedAt: number | null;
   model: Model;
   /** The computer's AI engines and their models; null until read, or when this phone may not read them (paired for
    * chat only). */
@@ -123,6 +125,14 @@ export function FtbotProvider({ children }: { children: ReactNode }) {
   const outboxNow = useRef(outbox);
   outboxNow.current = outbox;
   const [online, setOnline] = useState(true);
+  const [droppedAt, setDroppedAt] = useState<number | null>(null);
+  const wasOpen = useRef(false);
+  useEffect(() => {
+    const open = status?.kind === "open";
+    if (open) setDroppedAt(null);
+    else if (wasOpen.current) setDroppedAt(Date.now());
+    wasOpen.current = open;
+  }, [status]);
   const outboxRead = useRef<string | null>(null);
   const images = useRef(new Map<string, Promise<string>>());
   const answering = useRef(new Set<string>());
@@ -321,6 +331,7 @@ export function FtbotProvider({ children }: { children: ReactNode }) {
     pairing,
     status,
     online,
+    droppedAt,
     model,
     engines,
     error,
@@ -546,7 +557,7 @@ export function FtbotProvider({ children }: { children: ReactNode }) {
     markUnread(bot) {
       clientRef.current?.api("PATCH", `/api/bots/${encodeURIComponent(bot.id)}`, { unread: true }).catch(() => {});
     },
-  }), [pairing, status, online, model, engines, error, loadAll, readEngines, outbox, deliver]);
+  }), [pairing, status, online, droppedAt, model, engines, error, loadAll, readEngines, outbox, deliver]);
 
   return <Context.Provider value={value}>{children}</Context.Provider>;
 }

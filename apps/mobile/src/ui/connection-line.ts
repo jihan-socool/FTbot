@@ -27,6 +27,12 @@ export function connectionLine(status: ConnectionStatus | null, now: number, onl
   }
 }
 
+/** A drop shorter than this (a Wi-Fi to cellular handover, a relay hiccup) shows no banner, only the header dot. */
+export const QUIET_DROP_MS = 4000;
+
+export const quietDrop = (tone: "info" | "warn" | "stop", droppedAt: number | null, now: number): boolean =>
+  tone === "info" && droppedAt !== null && now - droppedAt < QUIET_DROP_MS;
+
 export type RouteKind = "relay" | "direct";
 
 export const routeKind = (route: string): RouteKind => (route.endsWith("/v1/phone") ? "relay" : "direct");

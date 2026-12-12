@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { answerSendId, applyFrame, handoffText, NOT_CONFIRMED, restoredOutbox, unconfirmedSends, chatRows, firstUnread, botStatus, cardAnswerRequests, cardOpen, busyThread, currentStep, quietRow, threadWorking, emptyModel, homeSections, needsYou, liveTurnId, unreadThreads, lastLine, messageText, openAsks, reduce, visibleMessages, workLine, groupMembers, groupWorking, homeChannels, threadLastLine, contextUse, openChats, pinnedMessage, type OptionCardData, type WireBot, type WireGroup, type WireMessage } from "../src/lib/model.ts";
-import { connectionLine, connectionSummary, routeHost, routeKind } from "../src/ui/connection-line.ts";
+import { connectionLine, connectionSummary, quietDrop, routeHost, routeKind } from "../src/ui/connection-line.ts";
 
 const bot = (fields: Partial<WireBot> = {}): WireBot => ({ id: "b1", threadId: "t1", name: "Scout", title: "", description: "", notifications: true, color: "blue", avatarUrl: null, unread: false, ...fields }) as WireBot;
 const text = (id: string, body: string, role: "bot" | "user" = "bot"): WireMessage => ({ id, role, kind: "text", text: body }) as WireMessage;
@@ -192,6 +192,10 @@ describe("what rows say", () => {
   it("describes the connection: a countdown while waiting, 'off' once offline, and why it stopped", () => {
     const now = 1_000_000;
     expect(connectionLine({ kind: "waiting", retryAt: now + 4_200, attempt: 2, offline: false }, now)!.text).toBe("Reconnecting in 5s…");
+    expect(quietDrop("info", now - 1_000, now)).toBe(true);
+    expect(quietDrop("info", now - 5_000, now)).toBe(false);
+    expect(quietDrop("warn", now - 1_000, now)).toBe(false);
+    expect(quietDrop("info", null, now)).toBe(false);
     expect(connectionLine({ kind: "waiting", retryAt: now + 15_000, attempt: 6, offline: true }, now)!.text).toMatch(/^Can't reach the computer/);
     expect(connectionLine({ kind: "waiting", retryAt: now + 15_000, attempt: 6, offline: true }, now, false)!.text).toMatch(/^This iPhone is offline/);
     expect(connectionLine({ kind: "stopped", reason: "removed" }, now, false)!.text).toMatch(/removed/);
