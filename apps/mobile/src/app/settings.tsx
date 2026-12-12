@@ -48,8 +48,8 @@ export default function SettingsScreen() {
       { text: "Unpair", style: "destructive", onPress: () => void unpair() },
     ]);
 
-  const version = Constants.expoConfig?.version;
-  const build = Constants.expoConfig?.ios?.buildNumber;
+  const version = Constants.nativeAppVersion ?? Constants.expoConfig?.version;
+  const build = Constants.nativeBuildVersion ?? Constants.expoConfig?.ios?.buildNumber;
 
   return (
     <ScrollView style={{ flex: 1, backgroundColor: theme.background }} contentInsetAdjustmentBehavior="automatic" contentContainerStyle={listStyles.screen}>
