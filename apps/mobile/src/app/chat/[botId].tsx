@@ -45,7 +45,7 @@ export default function ChatScreen() {
   // A new chat stays on the phone until its first message, as on the desktop: leaving it leaves nothing behind.
   const [fresh, setFresh] = useState(false);
   const threadId = bot?.threadId;
-  const editingHere = editing !== null && editing.threadId === threadId;
+  const editingHere = editing !== null && !fresh && editing.threadId === threadId;
   const messages = fresh ? [] : threadId ? visibleMessages(model, threadId) : undefined;
   const [loadError, setLoadError] = useState<string | null>(null);
   const drafts = useRef<Record<string, string>>({});
@@ -442,7 +442,7 @@ export default function ChatScreen() {
             </Pressable>
           </View>
         )) : null}
-        {editing && editing.threadId === threadId ? (
+        {editing && editingHere ? (
           <View style={styles.editing}>
             <SymbolView name="pencil" size={13} tintColor={theme.muted} />
             <Text style={[type.footnote, { color: theme.muted, flex: 1 }]}>Editing message</Text>
