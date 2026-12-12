@@ -177,7 +177,7 @@ export default function RoutineScreen() {
             ) : schedule.kind === "daily" ? (
               <>
                 <View style={[styles.inset, { borderTopColor: theme.border }]}>
-                  <DateField kind="time" label="Time" value={schedule.time} clearable={false} disabled={false} onValue={(time) => setSchedule({ ...schedule, time })} />
+                  <DateField kind="time" label="Time" value={schedule.time} step={1} clearable={false} disabled={false} onValue={(time) => setSchedule({ ...schedule, time })} />
                 </View>
                 <View style={[styles.days, styles.inset]}>
                   {DAY_LETTERS.map((letter, day) => {
@@ -206,7 +206,7 @@ export default function RoutineScreen() {
             ) : (
               <View style={[styles.inset, { borderTopColor: theme.border }]}>
                 <DateField kind="date" label="Day" value={schedule.date} clearable={false} disabled={false} onValue={(date) => setSchedule({ ...schedule, date })} />
-                <DateField kind="time" label="Time" value={schedule.time} clearable={false} disabled={false} onValue={(time) => setSchedule({ ...schedule, time })} />
+                <DateField kind="time" label="Time" value={schedule.time} step={1} clearable={false} disabled={false} onValue={(time) => setSchedule({ ...schedule, time })} />
               </View>
             )}
             <View style={[styles.row, { borderTopColor: theme.border }]}>
