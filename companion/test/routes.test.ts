@@ -490,6 +490,10 @@ describe("browser control", () => {
     expect(allowed("GET", "/api/bots/b1/browser/action")).toBe(false);
     expect(allowed("POST", "/api/bots/b1/browser/restart")).toBe(false);
     expect(allowed("GET", "/api/bots/b1/browser")).toBe(false);
+    expect(allowed("GET", "/api/browser-sites")).toBe(true);
+    expect(allowed("POST", "/api/browser-sites/sign-out")).toBe(true);
+    expect(allowed("DELETE", "/api/browser-sites")).toBe(false);
+    expect(isBrowserControlAccess("POST", "/api/browser-sites/sign-out")).toBe(true);
   });
 
   it("classifies exactly the two routes as needing the browser capability", () => {

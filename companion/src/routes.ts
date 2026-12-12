@@ -42,6 +42,12 @@ export const BROWSER_ACTION_ROUTE = {
   path: /^\/api\/bots\/[\w-]+\/browser\/action$/,
 } as const;
 
+/** Which sites a bot's browser is signed in to, and signing out of them. */
+export const BROWSER_SITES_ROUTES = [
+  { method: "GET", path: /^\/api\/browser-sites$/ },
+  { method: "POST", path: /^\/api\/browser-sites\/sign-out$/ },
+] as const;
+
 /** The harness grants it only while a person holds that bot's computer. */
 export const LOCAL_VM_JOIN_ROUTE = {
   method: "POST",
@@ -74,7 +80,8 @@ export function isCloudDesktopAccess(method: string, path: string): boolean {
  * already past the line. */
 export function isBrowserControlAccess(method: string, path: string): boolean {
   return (method === BROWSER_LIVE_ROUTE.method && BROWSER_LIVE_ROUTE.path.test(path))
-    || (method === BROWSER_ACTION_ROUTE.method && BROWSER_ACTION_ROUTE.path.test(path));
+    || (method === BROWSER_ACTION_ROUTE.method && BROWSER_ACTION_ROUTE.path.test(path))
+    || BROWSER_SITES_ROUTES.some((route) => route.method === method && route.path.test(path));
 }
 
 /** Every request the iOS app makes, and nothing else. Paths arrive undecoded
@@ -169,6 +176,7 @@ const ALLOWED: ReadonlyArray<{ method: string; path: RegExp }> = [
   // Behind a second per-device capability check in the proxy.
   BROWSER_LIVE_ROUTE,
   BROWSER_ACTION_ROUTE,
+  ...BROWSER_SITES_ROUTES,
   // Behind the computer-access capability, like the cloud desktop.
   LOCAL_VM_SCREENSHOT_ROUTE,
   // Behind the same capability, while a person holds the computer.
