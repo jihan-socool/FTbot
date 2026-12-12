@@ -20,7 +20,12 @@
           "NSAllowsLocalNetworking": true
         },
         "ITSAppUsesNonExemptEncryption": false,
-        "NSPhotoLibraryUsageDescription": "FTbot lets you pick photos to send to your bots."
+        "NSPhotoLibraryUsageDescription": "FTbot lets you pick photos to send to your bots.",
+        "CFBundleDevelopmentRegion": "en",
+        "CFBundleLocalizations": [
+          "en",
+          "zh-Hans"
+        ]
       },
       "buildNumber": "2"
     },

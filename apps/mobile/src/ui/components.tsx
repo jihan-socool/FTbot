@@ -21,6 +21,7 @@ import { PlanetAvatar } from "./planet-avatar.tsx";
 import { botColor, type, useTheme, type Theme } from "./theme.ts";
 import { useCovered } from "./lock.ts";
 import { dividerTime, rowTime } from "./time.ts";
+import { t } from "./i18n.ts";
 
 export function ConnectionBanner({ status, onRetry }: { status: ConnectionStatus | null; onRetry(): void }) {
   const theme = useTheme();
@@ -34,7 +35,7 @@ export function ConnectionBanner({ status, onRetry }: { status: ConnectionStatus
   }, [status, droppedAt]);
   const line = connectionLine(status, now, online);
   if (!line || quietDrop(line.tone, droppedAt, now)) return null;
-  const asOf = model.synced && droppedAt !== null && status?.kind !== "stopped" ? `Last updated ${rowTime(droppedAt, now)}` : null;
+  const asOf = model.synced && droppedAt !== null && status?.kind !== "stopped" ? t("Last updated {time}", { time: rowTime(droppedAt, now) }) : null;
   const color = line.tone === "stop" ? theme.danger : line.tone === "warn" ? theme.needs : theme.muted;
   return (
     <View style={[styles.banner, { backgroundColor: theme.surfaceRaised, borderColor: theme.border }]} accessibilityRole="summary">
@@ -45,7 +46,7 @@ export function ConnectionBanner({ status, onRetry }: { status: ConnectionStatus
       </View>
       {line.retry ? (
         <Pressable onPress={onRetry} hitSlop={10} accessibilityRole="button">
-          <Text style={[type.footnote, { color: theme.accent, fontWeight: "600" }]}>Try again</Text>
+          <Text style={[type.footnote, { color: theme.accent, fontWeight: "600" }]}>{t("Try again")}</Text>
         </Pressable>
       ) : null}
     </View>

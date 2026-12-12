@@ -13,6 +13,7 @@ import { logSocketFrames, nativeLog } from "../../modules/ftbot-socket/index.ts"
 import { FtbotProvider, useFtbot } from "../state/ftbot.tsx";
 import { Covered } from "../ui/lock.ts";
 import { type, useTheme } from "../ui/theme.ts";
+import { t } from "../ui/i18n.ts";
 
 export const unstable_settings = { anchor: "index" };
 
@@ -59,7 +60,7 @@ function LockGate({ children }: { children: ReactNode }) {
   const unlock = useCallback(async () => {
     authenticating.current = true;
     try {
-      const result = await LocalAuthentication.authenticateAsync({ promptMessage: "Unlock FTbot", cancelLabel: "Cancel" });
+      const result = await LocalAuthentication.authenticateAsync({ promptMessage: t("Unlock FTbot"), cancelLabel: t("Cancel") });
       if (result.success) setLocked(false);
     } finally {
       authenticating.current = false;
@@ -101,9 +102,9 @@ function LockGate({ children }: { children: ReactNode }) {
         <View style={{ position: "absolute", inset: 0, backgroundColor: theme.background, alignItems: "center", justifyContent: "center", gap: 16 }}>
           {locked ? (
             <>
-              <Text style={[type.title, { color: theme.text }]}>FTbot is locked</Text>
+              <Text style={[type.title, { color: theme.text }]}>{t("FTbot is locked")}</Text>
               <Pressable accessibilityRole="button" onPress={() => void unlock()} style={{ backgroundColor: theme.accent, borderRadius: 12, paddingHorizontal: 22, minHeight: 44, justifyContent: "center" }}>
-                <Text style={[type.headline, { color: theme.accentText }]}>Unlock with Face ID</Text>
+                <Text style={[type.headline, { color: theme.accentText }]}>{t("Unlock with Face ID")}</Text>
               </Pressable>
             </>
           ) : null}
@@ -124,22 +125,22 @@ export default function RootLayout() {
           <PairingGate />
           <Stack screenOptions={{ contentStyle: { backgroundColor: theme.background }, headerTintColor: theme.text, headerTitleStyle: { color: theme.text }, headerStyle: { backgroundColor: theme.background } }}>
             <Stack.Screen name="index" options={{ headerShown: false }} />
-            <Stack.Screen name="inbox" options={{ title: "Needs you", headerBackTitle: "Bots", headerShadowVisible: false, headerStyle: { backgroundColor: theme.background } }} />
-        <Stack.Screen name="routines" options={{ title: "Routines", headerBackTitle: "Back", headerShadowVisible: false, headerStyle: { backgroundColor: theme.background } }} />
-            <Stack.Screen name="routine/[routineId]" options={{ title: "", headerBackTitle: "Routines", headerShadowVisible: false, headerStyle: { backgroundColor: theme.background } }} />
-        <Stack.Screen name="settings" options={{ title: "Settings", headerBackTitle: "Bots", headerShadowVisible: false, headerStyle: { backgroundColor: theme.background } }} />
-            <Stack.Screen name="connection" options={{ title: "Connection", headerBackTitle: "Settings", headerShadowVisible: false, headerStyle: { backgroundColor: theme.background } }} />
-            <Stack.Screen name="chat/[botId]" options={{ title: "", headerBackTitle: "Bots" }} />
-            <Stack.Screen name="bot/[botId]/index" options={{ title: "Bot settings", headerBackTitle: "Chat", headerShadowVisible: false, headerStyle: { backgroundColor: theme.background } }} />
-            <Stack.Screen name="bot/[botId]/text" options={{ title: "", headerBackTitle: "Back", headerShadowVisible: false, headerStyle: { backgroundColor: theme.background } }} />
-            <Stack.Screen name="group/[groupId]" options={{ title: "", headerBackTitle: "Chats", headerShadowVisible: false, headerStyle: { backgroundColor: theme.background } }} />
-            <Stack.Screen name="group/new" options={{ title: "New channel", presentation: "modal" }} />
-            <Stack.Screen name="browser/[botId]" options={{ title: "Browser", headerBackTitle: "Chat", headerShadowVisible: false, headerStyle: { backgroundColor: theme.background } }} />
-            <Stack.Screen name="search" options={{ title: "Search messages", headerBackTitle: "Back", headerShadowVisible: false, headerStyle: { backgroundColor: theme.background } }} />
-            <Stack.Screen name="bot/[botId]/skills" options={{ title: "Skills", headerBackTitle: "Back", headerShadowVisible: false, headerStyle: { backgroundColor: theme.background } }} />
-            <Stack.Screen name="bot/[botId]/sites" options={{ title: "Signed-in sites", headerBackTitle: "Back", headerShadowVisible: false, headerStyle: { backgroundColor: theme.background } }} />
-            <Stack.Screen name="pair" options={{ title: "Pair with your computer", presentation: "modal" }} />
-            <Stack.Screen name="model" options={{ title: "Model", presentation: "modal" }} />
+            <Stack.Screen name="inbox" options={{ title: t("Needs you"), headerBackTitle: t("Bots"), headerShadowVisible: false, headerStyle: { backgroundColor: theme.background } }} />
+        <Stack.Screen name="routines" options={{ title: t("Routines"), headerBackTitle: t("Back"), headerShadowVisible: false, headerStyle: { backgroundColor: theme.background } }} />
+            <Stack.Screen name="routine/[routineId]" options={{ title: "", headerBackTitle: t("Routines"), headerShadowVisible: false, headerStyle: { backgroundColor: theme.background } }} />
+        <Stack.Screen name="settings" options={{ title: t("Settings"), headerBackTitle: t("Bots"), headerShadowVisible: false, headerStyle: { backgroundColor: theme.background } }} />
+            <Stack.Screen name="connection" options={{ title: t("Connection"), headerBackTitle: t("Settings"), headerShadowVisible: false, headerStyle: { backgroundColor: theme.background } }} />
+            <Stack.Screen name="chat/[botId]" options={{ title: "", headerBackTitle: t("Bots") }} />
+            <Stack.Screen name="bot/[botId]/index" options={{ title: t("Bot settings"), headerBackTitle: t("Chat"), headerShadowVisible: false, headerStyle: { backgroundColor: theme.background } }} />
+            <Stack.Screen name="bot/[botId]/text" options={{ title: "", headerBackTitle: t("Back"), headerShadowVisible: false, headerStyle: { backgroundColor: theme.background } }} />
+            <Stack.Screen name="group/[groupId]" options={{ title: "", headerBackTitle: t("Chats"), headerShadowVisible: false, headerStyle: { backgroundColor: theme.background } }} />
+            <Stack.Screen name="group/new" options={{ title: t("New channel"), presentation: "modal" }} />
+            <Stack.Screen name="browser/[botId]" options={{ title: t("Browser"), headerBackTitle: t("Chat"), headerShadowVisible: false, headerStyle: { backgroundColor: theme.background } }} />
+            <Stack.Screen name="search" options={{ title: t("Search messages"), headerBackTitle: t("Back"), headerShadowVisible: false, headerStyle: { backgroundColor: theme.background } }} />
+            <Stack.Screen name="bot/[botId]/skills" options={{ title: t("Skills"), headerBackTitle: t("Back"), headerShadowVisible: false, headerStyle: { backgroundColor: theme.background } }} />
+            <Stack.Screen name="bot/[botId]/sites" options={{ title: t("Signed-in sites"), headerBackTitle: t("Back"), headerShadowVisible: false, headerStyle: { backgroundColor: theme.background } }} />
+            <Stack.Screen name="pair" options={{ title: t("Pair with your computer"), presentation: "modal" }} />
+            <Stack.Screen name="model" options={{ title: t("Model"), presentation: "modal" }} />
           </Stack>
         </LockGate>
       </FtbotProvider>

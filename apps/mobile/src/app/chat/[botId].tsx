@@ -23,6 +23,7 @@ import { loadDrafts, saveDraft } from "../../lib/draft-store.ts";
 import { outboxOwner } from "../../lib/outbox-store.ts";
 import { useCovered } from "../../ui/lock.ts";
 import { type, useTheme } from "../../ui/theme.ts";
+import { t } from "../../ui/i18n.ts";
 
 interface Picked {
   kind: "image" | "file";
@@ -140,14 +141,14 @@ export default function ChatScreen() {
     void (async () => {
       for (const { item, settle } of queued) {
         if ((item.size ?? 0) > FILE_MAX_BYTES) {
-          settle({ error: "Larger than 100 MB." });
+          settle({ error: t("Larger than 100 MB.") });
           continue;
         }
         let bytes: Uint8Array;
         try {
           bytes = await item.read();
         } catch {
-          settle({ error: "Could not read it on this phone." });
+          settle({ error: t("Could not read it on this phone.") });
           continue;
         }
         const picture = item.kind === "image" ? pictureType(bytes) : undefined;
@@ -173,7 +174,7 @@ export default function ChatScreen() {
     try {
       if (from === "camera") {
         const allowed = await ImagePicker.requestCameraPermissionsAsync();
-        if (!allowed.granted) return Alert.alert("Camera is off for FTbot", "Turn it on in Settings to take photos.");
+        if (!allowed.granted) return Alert.alert("Camera is off for FTbot", t("Turn it on in Settings to take photos."));
         const shot = await ImagePicker.launchCameraAsync({ mediaTypes: ["images"], base64: true, quality: 0.8 });
         if (!shot.canceled) fromPhotos(shot.assets);
       } else if (from === "photos") {
@@ -276,8 +277,8 @@ export default function ChatScreen() {
   const renameChat = (current: string) => {
     if (!bot || !threadId) return;
     Alert.prompt("Rename chat", undefined, [
-      { text: "Cancel", style: "cancel" },
-      { text: "Save", onPress: (title?: string) => { if (title?.trim()) patchChat(bot, threadId, { title: title.trim() }).catch(failed); } },
+      { text: t("Cancel"), style: "cancel" },
+      { text: t("Save"), onPress: (title?: string) => { if (title?.trim()) patchChat(bot, threadId, { title: title.trim() }).catch(failed); } },
     ], "plain-text", current);
   };
   const leaveChat = async (hidden: string) => {
@@ -297,9 +298,9 @@ export default function ChatScreen() {
   const removeChat = () => {
     if (!bot || !threadId) return;
     const gone = threadId;
-    Alert.alert("Delete this chat?", "Its messages are deleted on the computer too.", [
-      { text: "Cancel", style: "cancel" },
-      { text: "Delete", style: "destructive", onPress: () => void (async () => {
+    Alert.alert("Delete this chat?", t("Its messages are deleted on the computer too."), [
+      { text: t("Cancel"), style: "cancel" },
+      { text: t("Delete"), style: "destructive", onPress: () => void (async () => {
         const updated = await deleteChat(bot, gone);
         if (updated && openChats(updated).length === 0) await newChat(updated);
       })().catch(failed) },
@@ -310,21 +311,21 @@ export default function ChatScreen() {
     const current = bot.tasks?.find((task) => task.threadId === bot.threadId);
     const others = openChats(bot).filter((task) => fresh || task.threadId !== bot.threadId).sort((a, b) => recent(b) - recent(a));
     const here = fresh || !current ? [] : [
-      ...(current.sharedChat ? [] : [{ title: "Rename chat", run: () => renameChat(current.title) }]),
-      { title: "Hide chat", run: hideChat },
-      { title: "Delete chat", run: removeChat },
+      ...(current.sharedChat ? [] : [{ title: t("Rename chat"), run: () => renameChat(current.title) }]),
+      { title: t("Hide chat"), run: hideChat },
+      { title: t("Delete chat"), run: removeChat },
     ];
     const extra = [
-      { title: "New chat", run: startChat },
-      ...(fresh ? [] : [{ title: "Search this chat", run: () => router.push({ pathname: "/search", params: { threadId: bot.threadId } }) }]),
-      ...(bot.browser !== false ? [{ title: "Watch browser", run: () => router.push({ pathname: "/browser/[botId]", params: { botId: bot.id } }) }] : []),
+      { title: t("New chat"), run: startChat },
+      ...(fresh ? [] : [{ title: t("Search this chat"), run: () => router.push({ pathname: "/search", params: { threadId: bot.threadId } }) }]),
+      ...(bot.browser !== false ? [{ title: t("Watch browser"), run: () => router.push({ pathname: "/browser/[botId]", params: { botId: bot.id } }) }] : []),
       ...here,
-      { title: "Bot settings", run: () => router.push({ pathname: "/bot/[botId]", params: { botId: bot.id } }) },
+      { title: t("Bot settings"), run: () => router.push({ pathname: "/bot/[botId]", params: { botId: bot.id } }) },
     ];
-    const options = [...others.map((task) => task.title || "Untitled chat"), ...extra.map((item) => item.title), "Cancel"];
-    const about = fresh ? "New chat" : [current?.title, contextUse(current)].filter(Boolean).join("\n") || undefined;
+    const options = [...others.map((task) => task.title || t("Untitled chat")), ...extra.map((item) => item.title), t("Cancel")];
+    const about = fresh ? t("New chat") : [current?.title, contextUse(current)].filter(Boolean).join("\n") || undefined;
     ActionSheetIOS.showActionSheetWithOptions(
-      { title: "Conversations", message: about, options, cancelButtonIndex: options.length - 1, destructiveButtonIndex: options.indexOf("Delete chat") },
+      { title: t("Conversations"), message: about, options, cancelButtonIndex: options.length - 1, destructiveButtonIndex: options.indexOf("Delete chat") },
       (index) => {
         if (index < others.length) {
           setFresh(false);
@@ -337,8 +338,8 @@ export default function ChatScreen() {
   const unpin = () => {
     if (!bot || !threadId || !pinned) return;
     Alert.alert("Pinned message", pinnedText.slice(0, 400), [
-      { text: "Close", style: "cancel" },
-      { text: "Unpin", style: "destructive", onPress: () => void patchChat(bot, threadId, { pinnedMessageId: null }).catch(failed) },
+      { text: t("Close"), style: "cancel" },
+      { text: t("Unpin"), style: "destructive", onPress: () => void patchChat(bot, threadId, { pinnedMessageId: null }).catch(failed) },
     ]);
   };
   const stopTurn = async () => {
@@ -360,7 +361,7 @@ export default function ChatScreen() {
           headerShadowVisible: false,
           headerRight: () =>
             bot && open ? (
-              <Pressable accessibilityRole="button" accessibilityLabel="New chat" hitSlop={8} onPress={startChat} style={styles.headerIcon}>
+              <Pressable accessibilityRole="button" accessibilityLabel={t("New chat")} hitSlop={8} onPress={startChat} style={styles.headerIcon}>
                 <SymbolView name="square.and.pencil" size={19} tintColor={theme.text} />
               </Pressable>
             ) : null,
@@ -380,14 +381,14 @@ export default function ChatScreen() {
       <ConnectionBanner status={status} onRetry={retry} />
       {loadError ? <Text style={[type.footnote, styles.error, { color: theme.danger }]}>{loadError}</Text> : null}
       {pinned ? (
-        <Pressable accessibilityRole="button" accessibilityLabel={`Pinned: ${pinnedText}`} onPress={unpin} style={[styles.pinned, { borderBottomColor: theme.border }]}>
+        <Pressable accessibilityRole="button" accessibilityLabel={t("Pinned: {text}", { text: pinnedText })} onPress={unpin} style={[styles.pinned, { borderBottomColor: theme.border }]}>
           <SymbolView name="pin.fill" size={13} tintColor={theme.muted} />
           <Text style={[type.footnote, { color: theme.text, flex: 1 }]} numberOfLines={2}>{pinnedText}</Text>
         </Pressable>
       ) : null}
       <View style={{ flex: 1 }}>
       {!bot ? (
-        <Text style={[type.body, styles.center, { color: theme.muted }]}>This bot is not on the computer any more.</Text>
+        <Text style={[type.body, styles.center, { color: theme.muted }]}>{t("This bot is not on the computer any more.")}</Text>
       ) : !messages ? (
         <View style={styles.center}>{open ? <ActivityIndicator /> : null}</View>
       ) : (
@@ -409,7 +410,7 @@ export default function ChatScreen() {
               <BotAvatar bot={bot} size={88} />
               <Text style={[styles.helloName, { color: theme.text }]}>{bot.name}</Text>
               {bot.title || bot.description ? <Text style={[styles.helloText, { color: theme.muted }]} numberOfLines={3}>{bot.title || bot.description}</Text> : null}
-              <Text style={[styles.helloText, { color: theme.faint }]}>Say hello to start this chat.</Text>
+              <Text style={[styles.helloText, { color: theme.faint }]}>{t("Say hello to start this chat.")}</Text>
             </View>
           }
           renderItem={({ item: row }) => row.kind === "time" ? <TimeLine at={row.at} day={row.day} /> : row.kind === "unread" ? <UnreadLine /> : row.kind === "outgoing" ? (
@@ -428,7 +429,7 @@ export default function ChatScreen() {
       {scrolledUp ? (
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel="Scroll to the newest message"
+          accessibilityLabel={t("Scroll to the newest message")}
           onPress={() => list.current?.scrollToOffset({ offset: 0, animated: true })}
           style={[styles.toBottom, { bottom: barHeight + 8, backgroundColor: theme.surfaceRaised, borderColor: theme.border }]}
         >
@@ -439,8 +440,8 @@ export default function ChatScreen() {
         {bot && engines ? (
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel={`Model: ${modelLabel(engines, threadModel(bot, fresh ? undefined : threadId))}`}
-            accessibilityHint={fresh ? "Send the first message, then choose this chat's model" : "Choose this chat's model"}
+            accessibilityLabel={t("Model: {name}", { name: modelLabel(engines, threadModel(bot, fresh ? undefined : threadId)) })}
+            accessibilityHint={fresh ? t("Send the first message, then choose this chat's model") : t("Choose this chat's model")}
             disabled={!open || fresh || !threadId}
             onPress={() => router.push({ pathname: "/model", params: { botId: bot.id, threadId: threadId! } })}
             style={styles.modelChip}
@@ -456,14 +457,14 @@ export default function ChatScreen() {
             <SymbolView name="clock" size={13} tintColor={theme.muted} />
             <View style={{ flex: 1 }}>
               <Text style={[type.footnote, { color: theme.text }]} numberOfLines={2}>{item.text}</Text>
-              <Text style={[type.caption, { color: theme.faint }]} numberOfLines={1}>{item.why ?? "Sends when this reply ends"}</Text>
+              <Text style={[type.caption, { color: theme.faint }]} numberOfLines={1}>{item.why ?? t("Sends when this reply ends")}</Text>
             </View>
             {working && index === 0 ? (
-              <Pressable accessibilityRole="button" accessibilityLabel={queuedHere.length > 1 ? "Send all now" : "Send now"} hitSlop={8} disabled={!open} onPress={() => void sendQueuedNow(bot, threadId, item.queueId).catch(failed)}>
+              <Pressable accessibilityRole="button" accessibilityLabel={queuedHere.length > 1 ? t("Send all now") : t("Send now")} hitSlop={8} disabled={!open} onPress={() => void sendQueuedNow(bot, threadId, item.queueId).catch(failed)}>
                 <SymbolView name="arrow.up.circle.fill" size={22} tintColor={theme.accent} />
               </Pressable>
             ) : null}
-            <Pressable accessibilityRole="button" accessibilityLabel="Remove from queue" hitSlop={8} disabled={!open} onPress={() => void removeQueued(bot, threadId, item.queueId).catch(failed)}>
+            <Pressable accessibilityRole="button" accessibilityLabel={t("Remove from queue")} hitSlop={8} disabled={!open} onPress={() => void removeQueued(bot, threadId, item.queueId).catch(failed)}>
               <SymbolView name="xmark.circle.fill" size={22} tintColor={theme.faint} />
             </Pressable>
           </View>
@@ -471,8 +472,8 @@ export default function ChatScreen() {
         {editing && editingHere ? (
           <View style={styles.editing}>
             <SymbolView name="pencil" size={13} tintColor={theme.muted} />
-            <Text style={[type.footnote, { color: theme.muted, flex: 1 }]}>Editing message</Text>
-            <Pressable accessibilityRole="button" accessibilityLabel="Cancel editing" hitSlop={8} onPress={() => { setDraft(editing.draft); setEditing(null); }}>
+            <Text style={[type.footnote, { color: theme.muted, flex: 1 }]}>{t("Editing message")}</Text>
+            <Pressable accessibilityRole="button" accessibilityLabel={t("Cancel editing")} hitSlop={8} onPress={() => { setDraft(editing.draft); setEditing(null); }}>
               <SymbolView name="xmark.circle.fill" size={18} tintColor={theme.faint} />
             </Pressable>
           </View>
@@ -487,7 +488,7 @@ export default function ChatScreen() {
                 {item.kind === "file" ? <Text numberOfLines={2} style={[type.caption, styles.chipName, { color: theme.text }]}>{item.name}</Text> : null}
                 {!item.path && !item.error ? <ActivityIndicator style={StyleSheet.absoluteFill} /> : null}
                 {item.error ? <SymbolView name="exclamationmark.circle.fill" size={18} tintColor={theme.danger} style={styles.chipBadge} /> : null}
-                <Pressable accessibilityRole="button" accessibilityLabel={`Remove ${item.name}`} hitSlop={8} onPress={() => setAttached((items) => items.filter((entry) => entry.id !== item.id))} style={styles.chipRemove}>
+                <Pressable accessibilityRole="button" accessibilityLabel={t("Remove {name}", { name: item.name })} hitSlop={8} onPress={() => setAttached((items) => items.filter((entry) => entry.id !== item.id))} style={styles.chipRemove}>
                   <SymbolView name="xmark.circle.fill" size={20} tintColor={theme.text} />
                 </Pressable>
               </View>
@@ -498,33 +499,33 @@ export default function ChatScreen() {
           {editingHere ? null : <MenuView
             colorScheme={theme.dark ? "dark" : "light"}
             actions={[
-              { id: "camera", title: "Camera", image: "camera" },
-              { id: "photos", title: "Photos", image: "photo.on.rectangle" },
-              { id: "files", title: "Files", image: "folder" },
+              { id: "camera", title: t("Camera"), image: "camera" },
+              { id: "photos", title: t("Photos"), image: "photo.on.rectangle" },
+              { id: "files", title: t("Files"), image: "folder" },
             ]}
             onPressAction={(event) => void pick(event.nativeEvent.event)}
           >
-            <View accessibilityRole="button" accessibilityLabel="Attach" style={[styles.plus, { opacity: open && bot ? 1 : 0.35 }]}>
+            <View accessibilityRole="button" accessibilityLabel={t("Attach")} style={[styles.plus, { opacity: open && bot ? 1 : 0.35 }]}>
               <SymbolView name="plus" size={18} weight="semibold" tintColor={theme.text} />
             </View>
           </MenuView>}
           <TextInput
             value={draft}
             onChangeText={(text) => setDraft(text, !editingHere)}
-            placeholder={bot ? `Message ${bot.name}` : "Message"}
+            placeholder={bot ? t("Message {name}", { name: bot.name }) : t("Message")}
             placeholderTextColor={theme.muted}
             multiline
             editable={!!bot}
-            accessibilityLabel="Message"
+            accessibilityLabel={t("Message")}
             style={[type.body, styles.input, { color: theme.text }]}
           />
           {working ? (
-            <Pressable accessibilityRole="button" accessibilityLabel="Stop" accessibilityState={{ disabled: !open }} disabled={!open} onPress={() => void stopTurn()} style={[styles.send, { backgroundColor: theme.text, opacity: open ? 1 : 0.35 }]}>
+            <Pressable accessibilityRole="button" accessibilityLabel={t("Stop")} accessibilityState={{ disabled: !open }} disabled={!open} onPress={() => void stopTurn()} style={[styles.send, { backgroundColor: theme.text, opacity: open ? 1 : 0.35 }]}>
               <SymbolView name="stop.fill" size={14} tintColor={theme.background} />
             </Pressable>
           ) : null}
           {!working || draft.trim() || (!editingHere && ready.length > 0) ? (
-            <Pressable accessibilityRole="button" accessibilityLabel="Send" disabled={!canSend} onPress={() => void submit()} style={[styles.send, { backgroundColor: canSend ? theme.accent : theme.surfaceRaised }]}>
+            <Pressable accessibilityRole="button" accessibilityLabel={t("Send")} disabled={!canSend} onPress={() => void submit()} style={[styles.send, { backgroundColor: canSend ? theme.accent : theme.surfaceRaised }]}>
               {sending ? <ActivityIndicator color={theme.accentText} /> : <SymbolView name="arrow.up" size={16} weight="bold" tintColor={canSend ? theme.accentText : theme.muted} />}
             </Pressable>
           ) : null}
@@ -534,9 +535,9 @@ export default function ChatScreen() {
       <Modal visible={selecting !== null && !covered} presentationStyle="pageSheet" animationType="slide" onRequestClose={() => setSelecting(null)}>
         <View style={[styles.sheet, { backgroundColor: theme.background }]}>
           <View style={styles.sheetBar}>
-            <Text style={[type.headline, { color: theme.text }]}>Select Text</Text>
+            <Text style={[type.headline, { color: theme.text }]}>{t("Select Text")}</Text>
             <Pressable accessibilityRole="button" hitSlop={8} onPress={() => setSelecting(null)}>
-              <Text style={[type.headline, { color: theme.unread }]}>Done</Text>
+              <Text style={[type.headline, { color: theme.unread }]}>{t("Done")}</Text>
             </Pressable>
           </View>
           <TextInput value={selecting ?? ""} editable={false} multiline scrollEnabled style={[type.body, styles.selectable, { color: theme.text }]} />
