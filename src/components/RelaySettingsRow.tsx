@@ -2,6 +2,7 @@ import { useState } from "react";
 import { Check, X } from "lucide-react";
 
 import { cn } from "@/lib/cn";
+import { copyText } from "@/lib/copy-text";
 import { t } from "@/lib/i18n";
 import { productName } from "@/lib/brand";
 import { diagnoseRemoteAccess } from "@/lib/remote-access-diagnosis";
@@ -39,12 +40,14 @@ export function RelaySettingsRow({ c, state }: { c: PhoneSetupController; state:
   const [testing, setTesting] = useState(false);
   const [result, setResult] = useState<RelayTestResult | null>(null);
   const [testFailed, setTestFailed] = useState(false);
+  const [copied, setCopied] = useState<"idle" | "copied" | "failed">("idle");
   if (!companionBridge()?.testRelay) return null;
 
   const diagnosis = diagnoseRemoteAccess(remoteAccessFacts(c.account, state));
   const relayStep = diagnosis.steps.find((step) => step.id === "relay");
   const relayFailedFirst = diagnosis.steps.find((step) => step.result === "failed")?.id === "relay";
   const own = result ? (result.own ? result.hosts.map((check) => check.host) : []) : c.account?.ownRelay ?? [];
+  const setting = own.length > 0 ? c.account?.ownRelaySetting ?? null : null;
   const on = state.routes?.relay?.on === true;
   const connected = on && state.e2e?.enabled === true && state.e2e.relay === "connected";
   const node = connected ? state.e2e?.node : null;
@@ -62,6 +65,12 @@ export function RelaySettingsRow({ c, state }: { c: PhoneSetupController; state:
     setTesting(false);
   };
 
+  const copySetting = async () => {
+    if (!setting) return;
+    const answer = await copyText(setting);
+    if (answer !== "empty") setCopied(answer);
+  };
+
   return (
     <SettingsFoldRow id="relay" title={t("relay.settings.title")} subtitle={t("relay.settings.subtitle")} open={open} onToggle={() => setOpen(!open)}
       value={<span data-relay-headline="" className={cn("max-w-[16rem] truncate", on && relayStep?.result === "failed" && "text-danger")}>{status}</span>}>
@@ -74,6 +83,20 @@ export function RelaySettingsRow({ c, state }: { c: PhoneSetupController; state:
             </span>
           ) : t("relay.settings.default", { app: productName() })}
         </Line>
+        {setting && (
+          <Line label={t("relay.settings.key")}>
+            <span className="flex flex-col gap-1.5" data-relay-key="">
+              <code className="break-all font-mono text-[12px] leading-4">{setting}</code>
+              <span className="text-[12px] leading-4 text-ink-secondary">{t("relay.settings.keyHint")}</span>
+              <span className="flex items-center gap-2">
+                <button type="button" className="ui-button" data-relay-key-copy="" onClick={() => void copySetting()}>{t("common.copy")}</button>
+                <span role="status" className="text-[12px] leading-4 text-ink-secondary">
+                  {copied === "copied" ? t("remote.diagnosis.copied") : copied === "failed" ? t("common.copyFailed") : ""}
+                </span>
+              </span>
+            </span>
+          </Line>
+        )}
         <Line label={t("relay.settings.status")}><span data-relay-status="">{status}</span></Line>
         {on && relayStep && (
           <Line label={t("relay.settings.diagnosis")}>

@@ -97,3 +97,22 @@ it("says the test could not run when the bridge throws", async () => {
   (q("[data-relay-test]") as HTMLButtonElement).click();
   await vi.waitFor(() => expect(q('[role="alert"]')?.textContent).toBe("The test couldn't run. Try again."));
 });
+
+it("shows the relay.env line for the person's own relay, and copies it", async () => {
+  const line = `RELAY_TOKEN_KEYS='{"k1":"${"A".repeat(43)}"}'`;
+  const writeText = vi.fn(async () => {});
+  Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText } });
+  (globalThis as { ogb?: unknown }).ogb = { companion: { state: vi.fn(), testRelay: vi.fn() } };
+  render(controller({ available: true, status: "ready", ownRelay: ["ccodex.pro"], ownRelaySetting: line }), base);
+
+  expect(q("[data-relay-key] code")?.textContent).toBe(line);
+  (q("[data-relay-key-copy]") as HTMLButtonElement).click();
+  await vi.waitFor(() => expect(q("[data-relay-key] [role=status]")?.textContent).toBe("Copied"));
+  expect(writeText).toHaveBeenCalledWith(line);
+});
+
+it("shows no relay key without a relay of the person's own", () => {
+  (globalThis as { ogb?: unknown }).ogb = { companion: { state: vi.fn(), testRelay: vi.fn() } };
+  render(controller({ available: true, status: "ready" }), base);
+  expect(q("[data-relay-key]")).toBeNull();
+});

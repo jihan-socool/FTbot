@@ -1,13 +1,15 @@
 // FTbot's own relay: the person runs relay/ on a server of their own, and this computer signs its own relay tokens
 // with a key only it holds. The relay is given the public half (RELAY_TOKEN_KEYS), so no account service is involved.
 import { createPrivateKey, createPublicKey, generateKeyPairSync, randomBytes, sign } from "node:crypto";
-import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import path from "node:path";
 
 export const OWN_RELAY_FILE = "own-relay.json";
 export const OWN_RELAY_KEY_FILE = "own-relay-key.json";
 export const OWN_RELAY_KID = "k1";
 export const MAX_OWN_RELAY_HOSTS = 4;
+/** The relay an installed app starts with, until the person sets another with `ftbot relay use` or turns it off. */
+export const BUILT_IN_RELAY_HOSTS = ["ccodex.pro"];
 
 /** Matches relay/src/token.ts TOKEN_LIFETIME_S; the relay refuses a token that claims to live longer. */
 export const OWN_RELAY_TOKEN_TTL_S = 12 * 60 * 60;
@@ -67,8 +69,15 @@ export function writeOwnRelayHosts(dataDir, hosts) {
   return normalized;
 }
 
+/** Kept as an empty list rather than deleted, so a built-in relay is not set up again at the next launch. */
 export function removeOwnRelayHosts(dataDir) {
-  rmSync(path.join(dataDir, OWN_RELAY_FILE), { force: true });
+  writePrivate(path.join(dataDir, OWN_RELAY_FILE), `${JSON.stringify({ v: 1, hosts: [] }, null, 2)}\n`);
+}
+
+/** Saves `hosts` only while this data folder has no relay choice of its own yet. */
+export function seedOwnRelayHosts(dataDir, hosts) {
+  if (existsSync(path.join(dataDir, OWN_RELAY_FILE))) return readOwnRelayHosts(dataDir);
+  return writeOwnRelayHosts(dataDir, hosts);
 }
 
 function parseKey(document) {
@@ -104,6 +113,9 @@ export function ownRelayTokenKeys(key) {
   const { x } = createPublicKey(key.privateKey).export({ format: "jwk" });
   return JSON.stringify({ [OWN_RELAY_KID]: x });
 }
+
+/** The line for the relay server's relay.env, with the public half of this computer's key. */
+export const ownRelayServerSetting = (dataDir) => `RELAY_TOKEN_KEYS='${ownRelayTokenKeys(ownRelayKey(dataDir))}'`;
 
 /** A relay grant shaped like the control plane's, signed here. */
 export function mintOwnRelayGrant(key, hosts, nowMs = Date.now()) {

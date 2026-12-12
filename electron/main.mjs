@@ -451,7 +451,7 @@ let logStream = null;
 let desktopShutdownStarted = false;
 import { companionAdvertisedHostedUrl, companionEnabledAtRest, companionOriginTarget, companionPairing, companionPairingRenew, companionDeviceRoutes, companionStartsAtLaunch, companionCloudDesktopAccess, companionRouteOn, dismissCompanionNotice, rememberCompanionRoute, setCompanionMigrationFacts,
   companionBrowserControlAccess, companionRevoke, companionRunning, companionSettings, companionState, rememberCompanionKeepAwake, setCompanionHostedUrl, setCompanionLifecycleListener, setCompanionProviderKeySaver, startCompanion, stopCompanion } from "./companion.mjs";
-import { createDesktopCompanionE2E, deviceCounts } from "./companion-e2e-desktop.mjs"; import { readOwnRelayHosts } from "./own-relay.mjs"; import { relayTestReport } from "./relay-check.mjs"; import { startCheckedManagedConnection } from "./managed-companion-start.mjs";
+import { createDesktopCompanionE2E, deviceCounts } from "./companion-e2e-desktop.mjs"; import { BUILT_IN_RELAY_HOSTS, ownRelayServerSetting, readOwnRelayHosts, seedOwnRelayHosts } from "./own-relay.mjs"; import { relayTestReport } from "./relay-check.mjs"; import { startCheckedManagedConnection } from "./managed-companion-start.mjs";
 import { autoStartCompanion } from "./companion-autostart.mjs";
 import { createPhoneLinkRoutes } from "./phone-link-routes.mjs"; import { reachableForKeepAwake } from "./keep-awake.mjs";
 import { createRoutineWakeHold, rememberRoutineWake, routineWakeSettings } from "./routine-wake.mjs";
@@ -749,7 +749,7 @@ function ensureCompanionAccountService() {
     onDemand: true,
     managedEndpointNeeded: async () =>
       companionRunning() ? managedEndpointNeed(await companionState().catch(() => null)) : null,
-    relay: { capable: () => companionE2E?.enabled === true, legacyDevices: async () => (companionRunning() ? deviceCounts(await companionState().catch(() => null)).legacy : null) }, installationChanged: () => void companionE2E?.prime(), ownRelayHosts: () => readOwnRelayHosts(desktopDataDir()),
+    relay: { capable: () => companionE2E?.enabled === true, legacyDevices: async () => (companionRunning() ? deviceCounts(await companionState().catch(() => null)).legacy : null) }, installationChanged: () => void companionE2E?.prime(), ownRelayHosts: () => readOwnRelayHosts(desktopDataDir()), ownRelaySetting: () => ownRelayServerSetting(desktopDataDir()),
     log: (line) => slog(line),
   });
   return companionAccountService;
@@ -2767,6 +2767,13 @@ app.whenReady().then(async () => { launchRecord.mark("ready");
     clearCache: () => session.defaultSession.clearCache(),
     log: slog,
   });
+  if (app.isPackaged && !desktopRemoteAccess) {
+    try {
+      seedOwnRelayHosts(desktopDataDir(), BUILT_IN_RELAY_HOSTS);
+    } catch (error) {
+      slog(`built-in relay not set up: ${error instanceof Error ? error.message : String(error)}`);
+    }
+  }
   if (process.platform === "win32" || process.platform === "linux") {
     try {
       const tray = createSystemTray({ Tray, Menu, nativeImage, iconPath: APP_ICON, t: nativeT,

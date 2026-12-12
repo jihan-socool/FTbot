@@ -10830,6 +10830,8 @@
   "relay.settings.server": "Relay server",
   "relay.settings.default": "{app} Relay",
   "relay.settings.own": "Your own relay. Change it with {command}.",
+  "relay.settings.key": "Key for the relay server",
+  "relay.settings.keyHint": "Put this line in relay.env on the relay server, then restart the relay. It is the public half of this computer's key; the private half never leaves this computer.",
   "relay.settings.status": "Status",
   "relay.settings.connected": "Connected",
   "relay.settings.connectedVia": "Connected through {node}",

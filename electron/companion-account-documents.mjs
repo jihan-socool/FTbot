@@ -139,9 +139,12 @@ const PROBLEM_OF = {
 export const accountProblem = (code) => PROBLEM_OF[code] ?? "failed";
 
 /** `problem` is one fixed word for the renderer's diagnosis, never a message or a control-plane code. */
-export function publicState({ available, status, email, endpoint, message, paused, tunnelRetired, problem, ownRelay }) {
+const OWN_RELAY_SETTING = /^RELAY_TOKEN_KEYS='\{"k1":"[A-Za-z0-9_-]{43}"\}'$/;
+
+export function publicState({ available, status, email, endpoint, message, paused, tunnelRetired, problem, ownRelay, ownRelaySetting }) {
   const state = { available: Boolean(available), status };
   if (Array.isArray(ownRelay) && ownRelay.length > 0) state.ownRelay = ownRelay.filter((host) => typeof host === "string" && RELAY_HOST.test(host));
+  if (state.ownRelay && typeof ownRelaySetting === "string" && OWN_RELAY_SETTING.test(ownRelaySetting)) state.ownRelaySetting = ownRelaySetting;
   if (PROBLEMS.has(problem)) state.problem = problem;
   if (paused === true) state.paused = true;
   if (tunnelRetired === true) state.tunnelRetired = true;
