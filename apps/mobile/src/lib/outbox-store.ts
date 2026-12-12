@@ -24,7 +24,7 @@ export async function loadOutbox(owner: string): Promise<Outgoing[]> {
 
 export function saveOutbox(owner: string, outbox: Outgoing[]): Promise<void> {
   if (!outbox.length) return SecureStore.deleteItemAsync(KEY, options);
-  const items = outbox.map(({ sendId, botId, threadId, text, at }) => ({ sendId, botId, threadId, text, at }));
+  const items = outbox.map(({ sendId, botId, groupId, threadId, text, at }) => ({ sendId, botId, ...(groupId ? { groupId } : {}), threadId, text, at }));
   return SecureStore.setItemAsync(KEY, JSON.stringify({ owner, items }), options);
 }
 
