@@ -382,3 +382,10 @@ describe("how the phone reaches the computer", () => {
     expect(routeHost("ws://192.168.3.19:8810/v1/e2e")).toBe("192.168.3.19:8810");
   });
 });
+
+describe("editing a message with attachments", () => {
+  it("keeps the attachment lines", async () => {
+    const { attachmentTagLines } = await import("../src/lib/attachments.ts");
+    expect(attachmentTagLines('look\n\n<attached-image path="/u/a.png" name="a.png" />')).toEqual(['<attached-image path="/u/a.png" name="a.png" />']);
+  });
+});

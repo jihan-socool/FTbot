@@ -7,7 +7,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { SymbolView } from "expo-symbols";
 
-import { botStatus, chatRows, contextUse, currentStep, firstUnread, openChats, pinnedMessage, quietRow, threadWorking, visibleMessages, type ChatRow, type WireMessage } from "../../lib/model.ts";
+import { botStatus, type ChatRow, chatRows, contextUse, currentStep, firstUnread, messageText, openChats, pinnedMessage, quietRow, threadWorking, visibleMessages, type WireMessage } from "../../lib/model.ts";
 import { modelLabel, threadModel } from "../../lib/models.ts";
 import { useFtbot } from "../../state/ftbot.tsx";
 import { BotAvatar, ConnectionBanner, MessageBubble, OutgoingBubble, TimeLine, UnreadLine, WorkingRow, type MessageActions } from "../../ui/components.tsx";
@@ -18,7 +18,7 @@ import * as ImagePicker from "expo-image-picker";
 import { File } from "expo-file-system";
 import { FILE_MAX_BYTES } from "../../../../../packages/phone-protocol/src/upload-limits.ts";
 import { fromBase64 } from "../../core/bytes.ts";
-import { composeMessage, pictureType, withExtension, type Attached } from "../../lib/attachments.ts";
+import { attachmentTagLines, composeMessage, pictureType, withExtension, type Attached } from "../../lib/attachments.ts";
 import { useCovered } from "../../ui/lock.ts";
 import { type, useTheme } from "../../ui/theme.ts";
 
@@ -37,7 +37,7 @@ export default function ChatScreen() {
   const { botId } = useLocalSearchParams<{ botId: string }>();
   const router = useRouter();
   const { model, engines, status, outbox, upload, loadThread, send, retrySend, discardSend, edit, react, stop, answer, press, markRead, retry, newChat, switchChat, patchChat, deleteChat, sendQueuedNow, removeQueued } = useFtbot();
-  const [editing, setEditing] = useState<{ threadId: string; messageId: string; draft: string } | null>(null);
+  const [editing, setEditing] = useState<{ threadId: string; messageId: string; draft: string; tags: string[] } | null>(null);
   const [selecting, setSelecting] = useState<string | null>(null);
   const covered = useCovered();
   const [attachedBy, setAttachedBy] = useState<Record<string, Attached[]>>({});
@@ -178,7 +178,7 @@ export default function ChatScreen() {
   const submit = async () => {
     const typedText = draft.trim();
     if (!bot || (!typedText && (editingHere || !ready.length)) || uploading || sending) return;
-    const text = editingHere ? typedText : composeMessage(typedText, ready);
+    const text = editingHere ? [typedText, ...editing.tags].join("\n\n") : composeMessage(typedText, ready);
     if (editing && editingHere) {
       setSending(true);
       try {
@@ -220,7 +220,7 @@ export default function ChatScreen() {
       select: setSelecting,
       ...(open ? { react: (emoji: string, on: boolean) => void react(threadId, message.id, emoji, on).catch(failed) } : {}),
       ...(editable ? { edit: (text: string) => {
-        setEditing((current) => ({ threadId, messageId: message.id, draft: current?.threadId === threadId ? current.draft : draft }));
+        setEditing((current) => ({ threadId, messageId: message.id, draft: current?.threadId === threadId ? current.draft : draft, tags: attachmentTagLines(messageText(message) ?? "") }));
         setDraft(text);
       } } : {}),
       ...(open && message.kind === "text" ? { pin: {

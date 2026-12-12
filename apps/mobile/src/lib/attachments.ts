@@ -55,6 +55,8 @@ const decode = (value: string) =>
   value.replace(/&(quot|lt|gt|#9|amp);/g, (_, entity: string) => ({ quot: '"', lt: "<", gt: ">", "#9": "\t", amp: "&" })[entity]!);
 
 /** The attachment tags on lines of their own, as the computer reads them, and the text around them. */
+export const attachmentTagLines = (text: string): string[] => text.split("\n").map((line) => line.trim()).filter((line) => TAG.test(line));
+
 export function splitAttachmentTags(text: string): { text: string; tagged: Tagged[] } {
   if (!text.includes("<attached-")) return { text, tagged: [] };
   const tagged: Tagged[] = [];
