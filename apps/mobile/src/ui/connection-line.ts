@@ -26,3 +26,18 @@ export function connectionLine(status: ConnectionStatus | null, now: number, onl
       return { text: "Disconnected.", retry: false, tone: "warn" };
   }
 }
+
+export type RouteKind = "relay" | "direct";
+
+export const routeKind = (route: string): RouteKind => (route.endsWith("/v1/phone") ? "relay" : "direct");
+
+export const routeHost = (route: string): string => route.replace(/^wss?:\/\//, "").replace(/\/v1\/(phone|e2e)$/, "");
+
+/** How the open connection reaches the computer, in words, without the address. */
+export function connectionSummary(status: ConnectionStatus | null): string {
+  if (status?.kind === "open") return routeKind(status.route) === "relay" ? "Connected through the relay" : "Connected on this network";
+  if (status?.kind === "connecting") return "Connecting…";
+  if (status?.kind === "waiting") return status.offline ? "Can't reach the computer" : "Reconnecting…";
+  if (status?.kind === "stopped") return "Not connected";
+  return "Connecting…";
+}

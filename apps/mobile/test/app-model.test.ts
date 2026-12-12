@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { answerSendId, applyFrame, handoffText, NOT_CONFIRMED, restoredOutbox, unconfirmedSends, chatRows, firstUnread, botStatus, cardAnswerRequests, cardOpen, busyThread, currentStep, quietRow, threadWorking, emptyModel, homeSections, liveTurnId, unreadThreads, lastLine, messageText, openAsks, reduce, visibleMessages, workLine, groupMembers, groupWorking, homeChannels, threadLastLine, contextUse, openChats, pinnedMessage, type OptionCardData, type WireBot, type WireGroup, type WireMessage } from "../src/lib/model.ts";
-import { connectionLine } from "../src/ui/connection-line.ts";
+import { connectionLine, connectionSummary, routeHost, routeKind } from "../src/ui/connection-line.ts";
 
 const bot = (fields: Partial<WireBot> = {}): WireBot => ({ id: "b1", threadId: "t1", name: "Scout", title: "", description: "", notifications: true, color: "blue", avatarUrl: null, unread: false, ...fields }) as WireBot;
 const text = (id: string, body: string, role: "bot" | "user" = "bot"): WireMessage => ({ id, role, kind: "text", text: body }) as WireMessage;
@@ -370,5 +370,15 @@ describe("chat extras", () => {
     expect(contextUse(undefined)).toBeNull();
     expect(contextUse({ threadId: "t1", title: "", createdAt: 1, usage: { input: 1, output: 1, costUsd: null, turns: 1, context: { tokens: 45_200, window: 200_000 } } })).toBe("Context: 45k of 200k tokens (23%)");
     expect(contextUse({ threadId: "t1", title: "", createdAt: 1, usage: { input: 1, output: 1, costUsd: null, turns: 1, context: { tokens: 800 } } })).toBe("Context: 800 tokens");
+  });
+});
+
+describe("how the phone reaches the computer", () => {
+  it("names the way in words and keeps the address for the details page", () => {
+    expect(connectionSummary({ kind: "open", route: "wss://ccodex.pro/v1/phone" } as never)).toBe("Connected through the relay");
+    expect(connectionSummary({ kind: "open", route: "ws://192.168.3.19:8810/v1/e2e" } as never)).toBe("Connected on this network");
+    expect(connectionSummary({ kind: "waiting", retryAt: 0, attempt: 6, offline: true })).toBe("Can't reach the computer");
+    expect(routeKind("wss://ccodex.pro/v1/phone")).toBe("relay");
+    expect(routeHost("ws://192.168.3.19:8810/v1/e2e")).toBe("192.168.3.19:8810");
   });
 });

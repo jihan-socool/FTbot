@@ -101,6 +101,13 @@ export default function BotSettingsScreen() {
         </View>
       </Section>
 
+      {bot.browser !== false ? (
+        <Section title="Browser" footer="Watch the bot's browser, or take over to sign in to a site for it.">
+          <Row label="Open browser" onPress={() => router.push({ pathname: "/browser/[botId]", params: { botId: bot.id } })} disabled={!open} />
+          <Row label="Signed-in sites" onPress={() => router.push({ pathname: "/bot/[botId]/sites", params: { botId: bot.id } })} disabled={!open} last />
+        </Section>
+      ) : null}
+
       <Section title="Permissions" footer="Change what the bot may do on the computer.">
         <Row label="Approvals" value={approvalLabel(bot.approvalMode, bot.autoApprove)} />
         <Row label="Works on" value={worksOnLabel(bot.computer)} />

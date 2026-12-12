@@ -21,7 +21,8 @@
         },
         "ITSAppUsesNonExemptEncryption": false,
         "NSPhotoLibraryUsageDescription": "FTbot lets you pick photos to send to your bots."
-      }
+      },
+      "buildNumber": "2"
     },
     "plugins": [
       "expo-router",
