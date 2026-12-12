@@ -33,7 +33,7 @@ export default function GroupScreen() {
   const messages = threadId ? visibleMessages(model, threadId) : undefined;
   const members = group ? groupMembers(model, group) : [];
   const open = status?.kind === "open";
-  const [draft, setDraft] = useDraft(pairing ? outboxOwner(pairing) : null, groupId ? `group:${groupId}` : null);
+  const [draft, setDraft] = useDraft(pairing ? outboxOwner(pairing) : null, groupId && threadId ? `group:${groupId}:${threadId}` : null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [loadingOlder, setLoadingOlder] = useState(false);
   const [keyboardUp, setKeyboardUp] = useState(false);
