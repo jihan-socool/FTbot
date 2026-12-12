@@ -141,6 +141,10 @@ const ALLOWED: ReadonlyArray<{ method: string; path: RegExp }> = [
   // Read-only: a bot's skills by name, with what each is for and whether it is on. Adding, editing and switching them
   // stay on the host.
   { method: "GET", path: /^\/api\/bots\/[\w-]+\/skills$/ },
+  // A bot's memory documents, which are content like its soul. The harness accepts only paths inside the memory
+  // folder and refuses a save over a newer version.
+  { method: "GET", path: /^\/api\/bots\/[\w-]+\/memory\/file$/ },
+  { method: "PUT", path: /^\/api\/bots\/[\w-]+\/memory\/file$/ },
   // The bot's Data, read-only: the sheet and tables, a page of rows (a POST
   // only for its body), a chart card's picture. Running SQL stays on the host.
   { method: "GET", path: /^\/api\/bots\/[\w-]+\/data$/ },

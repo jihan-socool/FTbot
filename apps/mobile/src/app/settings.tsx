@@ -1,11 +1,12 @@
 // This iPhone's pairing: which computer, how it is reached, Face ID, and unpairing.
 import * as LocalAuthentication from "expo-local-authentication";
 import { useRouter } from "expo-router";
-import { useEffect, useState, type ReactNode } from "react";
-import { Alert, Pressable, ScrollView, StyleSheet, Switch, Text, View } from "react-native";
+import { useEffect, useState } from "react";
+import { Alert, Pressable, ScrollView, Switch, Text, View } from "react-native";
 
 import { loadLockEnabled, saveLockEnabled } from "../lib/pairing-store.ts";
 import { useFtbot } from "../state/ftbot.tsx";
+import { listStyles as styles, Row, Section } from "../ui/list.tsx";
 import { type, useTheme } from "../ui/theme.ts";
 
 function routeLabel(route: string): string {
@@ -48,7 +49,7 @@ export default function SettingsScreen() {
   const connected = status?.kind === "open" ? routeLabel(status.route) : status?.kind === "waiting" && status.offline ? "Computer is off" : "Not connected";
 
   return (
-    <ScrollView style={{ flex: 1, backgroundColor: theme.background }} contentInsetAdjustmentBehavior="automatic" contentContainerStyle={{ paddingTop: 8, paddingBottom: 40, gap: 22 }}>
+    <ScrollView style={{ flex: 1, backgroundColor: theme.background }} contentInsetAdjustmentBehavior="automatic" contentContainerStyle={styles.screen}>
 
       <Section title="Computer">
         <Row label="Name" value={pairing?.name ?? "—"} />
@@ -78,31 +79,3 @@ export default function SettingsScreen() {
     </ScrollView>
   );
 }
-
-function Section({ title, footer, children }: { title: string; footer?: string; children: ReactNode }) {
-  const theme = useTheme();
-  return (
-    <View style={{ gap: 6 }}>
-      <Text style={[styles.sectionTitle, styles.secondary, { color: theme.muted }]}>{title}</Text>
-      <View style={[styles.group, { backgroundColor: theme.surface }]}>{children}</View>
-      {footer ? <Text style={[type.footnote, styles.sectionTitle, { color: theme.faint }]}>{footer}</Text> : null}
-    </View>
-  );
-}
-
-function Row({ label, value, last }: { label: string; value?: string; last?: boolean }) {
-  const theme = useTheme();
-  return (
-    <View style={[styles.row, { borderBottomColor: theme.border, borderBottomWidth: last ? 0 : StyleSheet.hairlineWidth }]}>
-      <Text style={[type.body, { color: theme.text, flex: 1 }]} numberOfLines={1}>{label}</Text>
-      {value ? <Text style={[type.body, { color: theme.muted, flexShrink: 1 }]} numberOfLines={1}>{value}</Text> : null}
-    </View>
-  );
-}
-
-const styles = StyleSheet.create({
-  sectionTitle: { paddingHorizontal: 32 },
-  secondary: { fontSize: 15, lineHeight: 19 },
-  group: { marginHorizontal: 16, borderRadius: 14, overflow: "hidden" },
-  row: { minHeight: 44, paddingHorizontal: 16, paddingVertical: 11, flexDirection: "row", alignItems: "center", gap: 12 },
-});
