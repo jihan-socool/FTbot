@@ -5,7 +5,6 @@ import { useEffect, useRef, useState } from "react";
 
 const KEY = "ftbot.drafts.v1";
 const MAX_DRAFTS = 40;
-const MAX_CHARS = 8000;
 
 const options: SecureStore.SecureStoreOptions = { keychainAccessible: SecureStore.AFTER_FIRST_UNLOCK_THIS_DEVICE_ONLY };
 
@@ -32,7 +31,7 @@ export function loadDrafts(owner: string): Promise<Record<string, string>> {
 /** The drafts with `key` set to `text` (dropped when empty), newest last, the oldest let go past the limit. */
 export function withDraft(drafts: Record<string, string>, key: string, text: string): Record<string, string> {
   const { [key]: _old, ...rest } = drafts;
-  const next = text ? { ...rest, [key]: text.slice(0, MAX_CHARS) } : rest;
+  const next = text ? { ...rest, [key]: text } : rest;
   return Object.fromEntries(Object.entries(next).slice(-MAX_DRAFTS));
 }
 
