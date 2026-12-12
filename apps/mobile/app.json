@@ -24,7 +24,8 @@
         "CFBundleDevelopmentRegion": "en",
         "CFBundleLocalizations": [
           "en",
-          "zh-Hans"
+          "zh-Hans",
+          "zh-Hant"
         ]
       },
       "buildNumber": "2"
