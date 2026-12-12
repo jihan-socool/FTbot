@@ -20,13 +20,20 @@ export class ApiError extends Error {
   }
 }
 
-function errorText(status: number, body: string): string {
+const NEEDS_NEWER_COMPUTER = "This needs a newer FTbot on the computer. Update FTbot there, then try again.";
+const BROWSER_CONTROL_OFF = "Browser control is off for this iPhone. On the computer, open Settings → Phone & devices and turn on \"Allow browser control\" for it.";
+const COMPUTER_ACCESS_OFF = "Computer access is off for this iPhone. On the computer, open Settings → Phone & devices and turn it on for it.";
+
+export function errorText(status: number, body: string): string {
+  let text: string | null = null;
   try {
     const parsed = JSON.parse(body) as { error?: unknown; message?: unknown };
-    const text = typeof parsed.error === "string" ? parsed.error : typeof parsed.message === "string" ? parsed.message : null;
-    if (text) return text;
+    text = typeof parsed.error === "string" ? parsed.error : typeof parsed.message === "string" ? parsed.message : null;
   } catch {}
-  return body.trim().slice(0, 200) || `The computer answered ${status}.`;
+  if (status === 404 && text?.startsWith("no route:")) return NEEDS_NEWER_COMPUTER;
+  if (status === 403 && text?.startsWith("browser control is off")) return BROWSER_CONTROL_OFF;
+  if (status === 403 && text?.startsWith("computer access is off")) return COMPUTER_ACCESS_OFF;
+  return text || body.trim().slice(0, 200) || `The computer answered ${status}.`;
 }
 
 export class FtbotClient {

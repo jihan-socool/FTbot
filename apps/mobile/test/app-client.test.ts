@@ -5,7 +5,7 @@ import { fileURLToPath } from "node:url";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { webSocketFactory } from "../src/core/dial.ts";
-import { ApiError, FtbotClient, pairWithLink } from "../src/lib/client.ts";
+import { ApiError, errorText, FtbotClient, pairWithLink } from "../src/lib/client.ts";
 import type { Pairing } from "../src/lib/pairing-store.ts";
 
 const SERVER = fileURLToPath(new URL("../../../companion/src/e2e/interop-server.ts", import.meta.url));
@@ -83,5 +83,20 @@ describe("the app client", () => {
   it("reports a refused pairing code without hanging", async () => {
     const outcome = await pairWithLink("ftbot://pair?nonsense=1", "Test iPhone", webSocketFactory());
     expect(outcome.outcome).toBe("reject");
+  });
+});
+
+describe("the computer's refusals in words", () => {
+  it("asks for a newer computer when it has no such route", () => {
+    expect(errorText(404, JSON.stringify({ error: "no route: GET /api/browser-sites" }))).toMatch(/newer FTbot on the computer/);
+  });
+
+  it("says where to allow browser control", () => {
+    expect(errorText(403, JSON.stringify({ error: "browser control is off for this device — open Remote access" }))).toMatch(/Allow browser control/);
+  });
+
+  it("keeps the computer's own reason otherwise", () => {
+    expect(errorText(404, JSON.stringify({ error: "no such bot" }))).toBe("no such bot");
+    expect(errorText(500, "")).toBe("The computer answered 500.");
   });
 });
