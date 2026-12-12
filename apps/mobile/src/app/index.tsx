@@ -1,11 +1,11 @@
 import { useRouter } from "expo-router";
 import { SymbolView } from "expo-symbols";
 import { useState, type ReactNode } from "react";
-import { ActionSheetIOS, Alert, FlatList, KeyboardAvoidingView, Pressable, RefreshControl, StyleSheet, Text, TextInput, View } from "react-native";
+import { ActionSheetIOS, ActivityIndicator, Alert, FlatList, KeyboardAvoidingView, Pressable, RefreshControl, StyleSheet, Text, TextInput, View } from "react-native";
 import Swipeable, { type SwipeableMethods } from "react-native-gesture-handler/ReanimatedSwipeable";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
-import { botStatus, botWorking, groupMembers, groupWorking, homeChannels, homeSections, lastLine, openAsks, threadLastLine, type Model, type WireBot, type WireGroup } from "../lib/model.ts";
+import { botStatus, botWorking, groupMembers, groupWorking, homeChannels, homeSections, lastLine, needsYou as waitingOnYou, threadLastLine, type Model, type WireBot, type WireGroup } from "../lib/model.ts";
 import { useFtbot } from "../state/ftbot.tsx";
 import { BotAvatar, ConnectionBanner } from "../ui/components.tsx";
 import { GlassPill } from "../ui/glass.tsx";
@@ -163,8 +163,7 @@ export default function BotsScreen() {
     ...bots.map((bot) => ({ kind: "bot" as const, bot })),
     ...(channels.length ? [{ kind: "channels" as const }, ...channels.map((group) => ({ kind: "group" as const, group }))] : []),
   ];
-  const { asks, waiting } = openAsks(model);
-  const needsYou = asks.length + waiting.length;
+  const { count: needsYou, first: firstNeed } = waitingOnYou(model);
   const connected = status?.kind === "open";
   const makeBot = () => {
     Alert.prompt("New bot", "Name it, or leave it empty for the computer's default.", [
@@ -243,7 +242,7 @@ export default function BotsScreen() {
         </View>
       </View>
       <ConnectionBanner status={status} onRetry={retry} />
-      {error && connected ? <Text style={[styles.time, styles.error, { color: theme.danger }]}>{error}</Text> : null}
+      {error && connected && model.synced ? <Text style={[styles.time, styles.error, { color: theme.danger }]}>{error}</Text> : null}
       <View style={{ flex: 1 }}>
       <FlatList
         data={items}
@@ -259,9 +258,32 @@ export default function BotsScreen() {
             <Text style={[styles.preview, { color: theme.unread }]} numberOfLines={1}>Search messages for “{query.trim()}”</Text>
           </Pressable>
         ) : undefined}
+        ListHeaderComponent={!needle && needsYou ? (
+          <Pressable accessibilityRole="button" accessibilityLabel={`Needs you, ${needsYou}`} onPress={() => router.push("/inbox")} style={({ pressed }) => [styles.needs, { backgroundColor: theme.surface }, pressed && { opacity: 0.55 }]}>
+            <View style={{ flex: 1, gap: 2 }}>
+              <Text style={[styles.preview, { color: theme.needs, fontWeight: "600" }]}>Needs you · {needsYou}</Text>
+              {firstNeed ? <Text numberOfLines={1} style={[styles.preview, { color: theme.muted }]}>{firstNeed}</Text> : null}
+            </View>
+            <SymbolView name="chevron.right" size={13} tintColor={theme.faint} />
+          </Pressable>
+        ) : undefined}
         ListEmptyComponent={
           needle ? (
             <Text style={[styles.preview, styles.empty, { color: theme.muted }]}>Nothing matches “{query.trim()}”.</Text>
+          ) : !model.synced && error && status?.kind !== "stopped" ? (
+            <View style={styles.emptyBox}>
+              <Text style={[styles.preview, { color: theme.muted, textAlign: "center" }]}>Couldn't load your bots. {error}</Text>
+              <Pressable accessibilityRole="button" onPress={() => void refresh()} hitSlop={10}>
+                <Text style={[styles.preview, { color: theme.accent, fontWeight: "600" }]}>Try again</Text>
+              </Pressable>
+            </View>
+          ) : !model.synced ? (
+            connected ? (
+              <View style={styles.emptyBox}>
+                <ActivityIndicator color={theme.muted} />
+                <Text style={[styles.preview, { color: theme.muted }]}>Loading your bots…</Text>
+              </View>
+            ) : undefined
           ) : connected ? (
             <Text style={[styles.preview, styles.empty, { color: theme.muted }]}>No bots yet. Tap + to make one.</Text>
           ) : undefined
@@ -318,6 +340,8 @@ const styles = StyleSheet.create({
   channelFront: { position: "absolute", left: 2, top: 2, zIndex: 1 },
   channelBack: { position: "absolute", right: 2, bottom: 2 },
   empty: { textAlign: "center", padding: 32 },
+  emptyBox: { alignItems: "center", gap: 10, padding: 32 },
+  needs: { flexDirection: "row", alignItems: "center", gap: 12, marginHorizontal: 16, marginTop: 4, marginBottom: 8, paddingHorizontal: 14, paddingVertical: 10, borderRadius: 14 },
   swipeAction: { width: 84, alignItems: "center", justifyContent: "center", gap: 4 },
   swipeLabel: { color: "#FFFFFF", fontSize: 13, fontWeight: "600" },
   error: { paddingHorizontal: 20, paddingBottom: 8 },

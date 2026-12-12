@@ -3,7 +3,7 @@
 import { useRouter } from "expo-router";
 import { SymbolView } from "expo-symbols";
 import { useState } from "react";
-import { FlatList, Pressable, RefreshControl, StyleSheet, Text, View } from "react-native";
+import { Alert, FlatList, Pressable, RefreshControl, StyleSheet, Text, View } from "react-native";
 
 import { openAsks, type Ask, type Handoff, type WireBot } from "../lib/model.ts";
 import { useFtbot } from "../state/ftbot.tsx";
@@ -36,9 +36,17 @@ export default function InboxScreen() {
   ];
   const openChat = (bot: WireBot) => router.push({ pathname: "/chat/[botId]", params: { botId: bot.id } });
   const openAsk = async ({ bot, threadId }: Ask | Handoff) => {
-    if (threadId !== bot.threadId) await switchChat(bot, threadId).catch(() => {});
+    if (threadId !== bot.threadId) {
+      try {
+        await switchChat(bot, threadId);
+      } catch (cause) {
+        Alert.alert("Couldn't open that chat", cause instanceof Error ? cause.message : String(cause));
+        return;
+      }
+    }
     openChat(bot);
   };
+  const synced = model.synced;
 
   return (
     <View style={{ flex: 1, backgroundColor: theme.background }}>
@@ -50,9 +58,13 @@ export default function InboxScreen() {
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={async () => { setRefreshing(true); await refresh(); setRefreshing(false); }} />}
         ListEmptyComponent={
           <View style={styles.emptyBox}>
-            <SymbolView name="checkmark.circle" size={40} tintColor={theme.faint} />
-            <Text style={[styles.emptyTitle, { color: theme.text }]}>All caught up</Text>
-            <Text style={[styles.secondary, { color: theme.muted, textAlign: "center" }]}>Approvals, questions and sign-in requests from your bots show up here.</Text>
+            <SymbolView name={synced ? "checkmark.circle" : "arrow.triangle.2.circlepath"} size={40} tintColor={theme.faint} />
+            <Text style={[styles.emptyTitle, { color: theme.text }]}>{synced ? "All caught up" : "Not synced yet"}</Text>
+            <Text style={[styles.secondary, { color: theme.muted, textAlign: "center" }]}>
+              {synced
+                ? status?.kind === "open" ? "Approvals, questions and sign-in requests from your bots show up here." : "Nothing was waiting the last time the computer was reached."
+                : "What your bots wait on shows up here once the computer is reached."}
+            </Text>
           </View>
         }
         renderItem={({ item: row }) => row.kind === "ask" ? (

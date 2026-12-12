@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { answerSendId, applyFrame, handoffText, NOT_CONFIRMED, restoredOutbox, unconfirmedSends, chatRows, firstUnread, botStatus, cardAnswerRequests, cardOpen, busyThread, currentStep, quietRow, threadWorking, emptyModel, homeSections, liveTurnId, unreadThreads, lastLine, messageText, openAsks, reduce, visibleMessages, workLine, groupMembers, groupWorking, homeChannels, threadLastLine, contextUse, openChats, pinnedMessage, type OptionCardData, type WireBot, type WireGroup, type WireMessage } from "../src/lib/model.ts";
+import { answerSendId, applyFrame, handoffText, NOT_CONFIRMED, restoredOutbox, unconfirmedSends, chatRows, firstUnread, botStatus, cardAnswerRequests, cardOpen, busyThread, currentStep, quietRow, threadWorking, emptyModel, homeSections, needsYou, liveTurnId, unreadThreads, lastLine, messageText, openAsks, reduce, visibleMessages, workLine, groupMembers, groupWorking, homeChannels, threadLastLine, contextUse, openChats, pinnedMessage, type OptionCardData, type WireBot, type WireGroup, type WireMessage } from "../src/lib/model.ts";
 import { connectionLine, connectionSummary, routeHost, routeKind } from "../src/ui/connection-line.ts";
 
 const bot = (fields: Partial<WireBot> = {}): WireBot => ({ id: "b1", threadId: "t1", name: "Scout", title: "", description: "", notifications: true, color: "blue", avatarUrl: null, unread: false, ...fields }) as WireBot;
@@ -268,6 +268,14 @@ describe("requests only the computer can answer", () => {
     const { handoffs, waiting } = openAsks(model);
     expect(handoffs.map((item) => [item.message.id, item.kind])).toEqual([["g1", "signin"], ["s1", "secret"]]);
     expect(waiting).toEqual([]);
+  });
+
+  it("counts a lone sign-in request on the home screen, and stops once the computer finishes it", () => {
+    const waiting = reduce(emptyModel(), { type: "fleet", bots: [{ ...bot({ activity: "waiting-on-you" }), messages: [signIn("g1", 20)] }] });
+    expect(waiting.synced).toBe(true);
+    expect(needsYou(waiting)).toEqual({ count: 1, first: "Ada: Wants you to sign in to shop.example · on the computer" });
+    const done = reduce(waiting, { type: "fleet", bots: [{ ...bot(), messages: [signIn("g1", 20, { done: true })] }] });
+    expect(needsYou(done)).toEqual({ count: 0, first: null });
   });
 
   it("drops a request once the computer settles it", () => {
