@@ -1,6 +1,7 @@
 import { t } from "@lingui/core/macro";
 import type { RpcInput, RpcOutput } from "@rakazo/contracts";
 import type { FtbotClient } from "./client";
+import { FtbotUnavailable } from "./rpc";
 
 /** The fields of the computer's `RoutineSchedule` (packages/phone-protocol) this app reads. */
 type FtbotSchedule =
@@ -182,6 +183,7 @@ export async function routinesRpc(client: FtbotClient, procedure: string, input:
     }
     case "routines/create": {
       const create = input as RpcInput<"routines/create">;
+      if (create.endsAt) throw new FtbotUnavailable("routines/create");
       const reply = await client.api<{ routine?: FtbotRoutine }>("POST", "/api/routines", {
         botId: create.botId,
         name: create.name,
@@ -193,6 +195,7 @@ export async function routinesRpc(client: FtbotClient, procedure: string, input:
     }
     case "routines/update": {
       const update = input as RpcInput<"routines/update">;
+      if (update.endsAt) throw new FtbotUnavailable("routines/update");
       const reply = await client.api<{ routine?: FtbotRoutine }>("PATCH", `/api/routines/${enc(update.routineId)}`, {
         ...(update.name !== undefined ? { name: update.name } : {}),
         ...(update.prompt !== undefined ? { prompt: update.prompt } : {}),

@@ -61,6 +61,7 @@ import {
   setRoutineActive,
   useBotRoutines,
 } from "../lib/routines/routine-store";
+import { currentComputer } from "../lib/ftbot/computer";
 
 export default function RoutineDetail() {
   const rootAvoidsKeyboard = useContext(CallKeyboardContext);
@@ -650,7 +651,7 @@ function RoutineEditor({
               ))}
             </SettingsGroup>
           ) : null}
-          {repeats ? (
+          {repeats && !currentComputer() ? (
             <RoutineEndDate
               endsOn={draft.endsOn}
               today={wallClock(new Date(), zone).slice(0, 10)}
