@@ -1,0 +1,29 @@
+packages:
+  - "apps/mobile"
+  - "packages/*"
+
+strictPeerDependencies: false
+autoInstallPeers: true
+saveExact: true
+
+overrides:
+  react: 19.3.1
+  react-dom: 19.3.1
+
+patchedDependencies:
+  "@expo/ui@58.1.1": patches/@expo__ui@58.1.1.patch
+  expo-sharing@58.0.24: patches/expo-sharing@58.0.24.patch
+  expo-speech@58.0.4: patches/expo-speech@58.0.4.patch
+  fflate@0.8.3: patches/fflate@0.8.3.patch
+  react-native-enriched-markdown@1.2.0: patches/react-native-enriched-markdown@1.2.0.patch
+
+allowBuilds:
+  "@sentry/cli": true
+  esbuild: true
+  core-js: false
+  dtrace-provider: false
+  protobufjs: false
+  react-native-enriched-markdown: false
+onlyBuiltDependencies:
+  - "@sentry/cli"
+  - esbuild
