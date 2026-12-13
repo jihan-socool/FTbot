@@ -2,7 +2,7 @@
 import { splitAttachmentTags } from "./attachments.ts";
 import type { BotQueuedMessages, OptionCardData, ServerFrame, WireBot, WireGroup, WireMessage } from "../../../../packages/phone-protocol/src/wire.ts";
 import { signInCardWaits } from "../../../../packages/phone-protocol/src/sign-in-request.ts";
-import { formatQuestionAnswers, questionAnswersByQuestion, type AskQuestion } from "../../../../packages/phone-protocol/src/ask-question.ts";
+import { formatQuestionAnswers, questionAnswersByQuestion, questionChoices, type AskQuestion } from "../../../../packages/phone-protocol/src/ask-question.ts";
 
 export type { BotQueuedMessages, OptionCardData, ServerFrame, WireBot, WireGroup, WireMessage };
 
@@ -204,11 +204,11 @@ export function cardOpen(card: OptionCardData | undefined): card is OptionCardDa
   return !!card && !card.answered && !card.dismissed && !card.expired && !card.stopped && !card.autoApplied && card.options.length > 0;
 }
 
-/** A structured question set that is one single-choice question, so one tap answers it as on the computer. */
+/** A structured question set the computer also lists as plain choices (one single-choice question with two or more
+ * options), so one tap answers it. */
 export function oneTapQuestion(card: OptionCardData): AskQuestion | null {
   const questions = card.questionRequest?.questions ?? [];
-  const only = questions[0];
-  return questions.length === 1 && only && !only.multiSelect && only.options.length > 0 ? only : null;
+  return questionChoices(questions) ? questions[0]! : null;
 }
 
 /** The choices a card's buttons show. */

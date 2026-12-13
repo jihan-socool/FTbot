@@ -170,7 +170,7 @@ describe("cards", () => {
     const message = "The user answered your questions.\n\nQ: 这几项要按什么排序？\nA: 按价格";
     expect(cardAnswerRequests("b1", "t1", "m1", asked, "按价格")[0]!.json).toEqual({ requestId: "r3", behavior: "answer", message });
     expect(cardAnswered({ ...asked, answered: message })).toBe("按价格");
-    for (const questions of [[sorting, sorting], [{ ...sorting, multiSelect: true }], [{ ...sorting, options: [] }]]) {
+    for (const questions of [[sorting, sorting], [{ ...sorting, multiSelect: true }], [{ ...sorting, options: [] }], [{ ...sorting, options: [{ label: "按销量" }] }]]) {
       expect(cardNeedsComputer(card({ requestId: "r4", questionRequest: { version: 1, questions } }))).toBe(true);
     }
   });
