@@ -2,6 +2,7 @@
 import { splitAttachmentTags } from "./attachments.ts";
 import type { BotQueuedMessages, OptionCardData, ServerFrame, WireBot, WireGroup, WireMessage } from "../../../../packages/phone-protocol/src/wire.ts";
 import { signInCardWaits } from "../../../../packages/phone-protocol/src/sign-in-request.ts";
+import { formatQuestionAnswers, questionAnswersByQuestion, type AskQuestion } from "../../../../packages/phone-protocol/src/ask-question.ts";
 
 export type { BotQueuedMessages, OptionCardData, ServerFrame, WireBot, WireGroup, WireMessage };
 
@@ -203,10 +204,27 @@ export function cardOpen(card: OptionCardData | undefined): card is OptionCardDa
   return !!card && !card.answered && !card.dismissed && !card.expired && !card.stopped && !card.autoApplied && card.options.length > 0;
 }
 
+/** A structured question set that is one single-choice question, so one tap answers it as on the computer. */
+export function oneTapQuestion(card: OptionCardData): AskQuestion | null {
+  const questions = card.questionRequest?.questions ?? [];
+  const only = questions[0];
+  return questions.length === 1 && only && !only.multiSelect && only.options.length > 0 ? only : null;
+}
+
+/** The choices a card's buttons show. */
+export const cardChoices = (card: OptionCardData): string[] => oneTapQuestion(card)?.options.map((option) => option.label) ?? card.options;
+
+/** What a settled card was answered with, read back from a question set's Q:/A: answer. */
+export function cardAnswered(card: OptionCardData): string | undefined {
+  const question = oneTapQuestion(card);
+  const answered = card.answeredText ?? card.answered;
+  return question && answered ? questionAnswersByQuestion(answered, [question])[question.question] ?? answered : answered;
+}
+
 /** Cards whose answer carries more than a choice (a reviewed skill, a routine, an MCP change, a structured question
- * set): the phone shows them and sends people to the computer. */
+ * set of several or multi-choice questions): the phone shows them and sends people to the computer. */
 export function cardNeedsComputer(card: OptionCardData): boolean {
-  return !!(card.skillRequest || card.routineRequest || card.mcpRequest || card.questionRequest || card.teamSetupRequest
+  return !!(card.skillRequest || card.routineRequest || card.mcpRequest || (card.questionRequest && !oneTapQuestion(card)) || card.teamSetupRequest
     || card.webhookRequest || card.appTriggerRequest || card.profileRequest || card.modelRequest);
 }
 
@@ -221,7 +239,9 @@ export type CardRequest = { method: "POST" | "PATCH"; path: string; json: unknow
 export function cardAnswerRequests(botId: string, threadId: string, messageId: string, card: OptionCardData, answer: string): CardRequest[] {
   const enc = encodeURIComponent;
   if (card.requestId) {
-    const response = card.tool ? { behavior: answer === "Deny" ? "deny" : "allow" } : { behavior: "answer", message: answer };
+    const questions = card.questionRequest?.questions;
+    const message = questions ? formatQuestionAnswers(questions, [[answer]]) : answer;
+    const response = card.tool ? { behavior: answer === "Deny" ? "deny" : "allow" } : { behavior: "answer", message };
     return [{ method: "POST", path: `/api/threads/${enc(threadId)}/respond`, json: { requestId: card.requestId, ...response } }];
   }
   return [

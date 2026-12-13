@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { answerSendId, applyFrame, handoffText, NOT_CONFIRMED, restoredOutbox, unconfirmedSends, chatRows, firstUnread, botStatus, cardAnswerRequests, cardOpen, busyThread, currentStep, quietRow, threadWorking, emptyModel, homeSections, needsYou, liveTurnId, unreadThreads, lastLine, messageText, openAsks, reduce, visibleMessages, workLine, groupMembers, groupWorking, homeChannels, threadLastLine, contextUse, openChats, pinnedMessage, type OptionCardData, type WireBot, type WireGroup, type WireMessage } from "../src/lib/model.ts";
+import { answerSendId, applyFrame, handoffText, NOT_CONFIRMED, restoredOutbox, unconfirmedSends, chatRows, firstUnread, botStatus, cardAnswerRequests, cardAnswered, cardChoices, cardNeedsComputer, cardOpen, busyThread, currentStep, quietRow, threadWorking, emptyModel, homeSections, needsYou, liveTurnId, unreadThreads, lastLine, messageText, openAsks, reduce, visibleMessages, workLine, groupMembers, groupWorking, homeChannels, threadLastLine, contextUse, openChats, pinnedMessage, type OptionCardData, type WireBot, type WireGroup, type WireMessage } from "../src/lib/model.ts";
 import { connectionLine, connectionSummary, quietDrop, routeHost, routeKind } from "../src/ui/connection-line.ts";
 
 const bot = (fields: Partial<WireBot> = {}): WireBot => ({ id: "b1", threadId: "t1", name: "Scout", title: "", description: "", notifications: true, color: "blue", avatarUrl: null, unread: false, ...fields }) as WireBot;
@@ -160,6 +160,19 @@ describe("cards", () => {
     ]);
     expect(cardAnswerRequests("b1", "t1", "m1", card({ requestId: "r1", tool: "Bash" }), "Allow")[0]!.json).toEqual({ requestId: "r1", behavior: "allow" });
     expect(cardAnswerRequests("b1", "t1", "m1", card({ requestId: "r2", options: ["Red", "Blue"] }), "Blue")[0]!.json).toEqual({ requestId: "r2", behavior: "answer", message: "Blue" });
+  });
+
+  it("answers a one-question, single-choice question set with one tap, as the desktop card does", () => {
+    const sorting = { question: "这几项要按什么排序？", options: [{ label: "按销量" }, { label: "按价格" }] };
+    const asked = card({ requestId: "r3", options: ["按销量", "按价格"], questionRequest: { version: 1, questions: [sorting] } });
+    expect(cardNeedsComputer(asked)).toBe(false);
+    expect(cardChoices(asked)).toEqual(["按销量", "按价格"]);
+    const message = "The user answered your questions.\n\nQ: 这几项要按什么排序？\nA: 按价格";
+    expect(cardAnswerRequests("b1", "t1", "m1", asked, "按价格")[0]!.json).toEqual({ requestId: "r3", behavior: "answer", message });
+    expect(cardAnswered({ ...asked, answered: message })).toBe("按价格");
+    for (const questions of [[sorting, sorting], [{ ...sorting, multiSelect: true }], [{ ...sorting, options: [] }]]) {
+      expect(cardNeedsComputer(card({ requestId: "r4", questionRequest: { version: 1, questions } }))).toBe(true);
+    }
   });
 
   it("answers a card without a live request by marking it and sending the answer", () => {

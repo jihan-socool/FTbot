@@ -13,7 +13,7 @@ import { REACTIONS } from "../../../../packages/phone-protocol/src/reactions.ts"
 
 import type { ConnectionStatus } from "../core/connection.ts";
 import { connectionLine, quietDrop } from "./connection-line.ts";
-import { botStatus, cardNeedsComputer, cardOpen, handoffOpen, handoffText, messageText, workLine, type OptionCardData, type Outgoing, type WireBot, type WireMessage } from "../lib/model.ts";
+import { botStatus, cardAnswered, cardChoices, cardNeedsComputer, cardOpen, oneTapQuestion, handoffOpen, handoffText, messageText, workLine, type OptionCardData, type Outgoing, type WireBot, type WireMessage } from "../lib/model.ts";
 import { isPlanetBody, planetForColor, type PlanetBodyId } from "../../../../packages/phone-protocol/src/planet-bodies.ts";
 import { widgetActions, widgetFields, widgetInitialValues, widgetScope, widgetToText, type WidgetOther, type WidgetValues } from "../../../../packages/phone-protocol/src/widget.ts";
 import { useFtbot } from "../state/ftbot.tsx";
@@ -99,6 +99,7 @@ export function CardView({ card, onAnswer }: { card: OptionCardData; onAnswer(an
   const open = cardOpen(card);
   const computerOnly = open && cardNeedsComputer(card);
   const approval = !!card.tool || card.requestType === "permission";
+  const question = oneTapQuestion(card)?.question;
   const press = async (option: string) => {
     if (pending) return;
     setPending(option);
@@ -107,27 +108,28 @@ export function CardView({ card, onAnswer }: { card: OptionCardData; onAnswer(an
       await onAnswer(option);
       void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
     } catch (error) {
-      Alert.alert("Not sent", error instanceof Error ? error.message : String(error));
+      Alert.alert(t("Not sent"), error instanceof Error ? error.message : String(error));
     } finally {
       setPending(null);
     }
   };
-  const settled = card.answered ? `Answered: ${card.answeredText ?? card.answered}` : card.expired ? "Expired" : card.stopped ? "Stopped" : card.dismissed ? "Dismissed" : null;
+  const answered = cardAnswered(card);
+  const settled = answered ? t("Answered: {answer}", { answer: answered }) : card.expired ? t("Expired") : card.stopped ? t("Stopped") : card.dismissed ? t("Dismissed") : null;
   return (
     <View style={[styles.card, { backgroundColor: theme.surface }]}>
       <View style={styles.cardLabel}>
         <SymbolView name={approval ? "checkmark.shield" : "questionmark.bubble"} size={13} tintColor={open ? theme.needs : theme.faint} />
-        <Text style={[type.footnote, { color: open ? theme.needs : theme.faint, fontWeight: "600" }]}>{approval ? "Approval" : "Question"}</Text>
+        <Text style={[type.footnote, { color: open ? theme.needs : theme.faint, fontWeight: "600" }]}>{approval ? t("Approval") : t("Question")}</Text>
       </View>
-      <Text style={[type.headline, { color: theme.text }]}>{card.title}</Text>
-      {card.subtitle ? <Text style={[type.subhead, { color: theme.muted }]}>{card.subtitle}</Text> : null}
+      <Text style={[type.headline, { color: theme.text }]}>{question ?? card.title}</Text>
+      {card.subtitle && card.subtitle !== question ? <Text style={[type.subhead, { color: theme.muted }]}>{card.subtitle}</Text> : null}
       {settled ? <Text style={[type.footnote, { color: theme.muted }]}>{settled}</Text> : null}
-      {computerOnly ? <Text style={[type.footnote, { color: theme.muted }]}>Answer this one on the computer: it needs more than a choice.</Text> : null}
+      {computerOnly ? <Text style={[type.footnote, { color: theme.muted }]}>{t("Answer this one on the computer: it needs more than a choice.")}</Text> : null}
       {open && !computerOnly ? (
         <View style={{ gap: 8, marginTop: 4 }}>
-          {card.options.map((option) => {
+          {cardChoices(card).map((option, index) => {
             const deny = option === "Deny";
-            const primary = !deny && option === card.options[0];
+            const primary = !deny && index === 0;
             return (
               <Pressable
                 key={option}
