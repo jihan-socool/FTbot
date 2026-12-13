@@ -1,6 +1,6 @@
 import type { FtbotClient } from "./client";
 import {
-  cardOpen,
+  cardAnswerable,
   cardRunId,
   type FtbotCard,
   type FtbotMessage,
@@ -68,7 +68,7 @@ function signalRoster() {
 /** Remembers each open card of a loaded page, so an answer can find it. */
 export function noteMessages(threadId: string, botId: string, messages: readonly FtbotMessage[]) {
   for (const message of messages) {
-    if (cardOpen(message.card)) openCards.set(message.id, { botId, threadId, card: message.card });
+    if (cardAnswerable(message.card)) openCards.set(message.id, { botId, threadId, card: message.card });
     else openCards.delete(message.id);
   }
 }

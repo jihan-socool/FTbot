@@ -15,7 +15,7 @@ export type FtbotCard = {
   stopped?: boolean;
   requestId?: string;
   tool?: string;
-  questionRequest?: { questions: Array<{ question: string }> };
+  questionRequest?: { questions: Array<{ question: string; multiSelect?: boolean }> };
 };
 
 /** The fields of the computer's `WireMessage` (packages/phone-protocol) this app reads. */
@@ -40,6 +40,13 @@ export const turnRunId = (threadId: string) => `turn-${threadId}`;
 export function cardOpen(card: FtbotCard | undefined): card is FtbotCard {
   return Boolean(card && !card.answered && !card.dismissed && !card.expired && !card.stopped);
 }
+
+export function cardAnswerable(card: FtbotCard | undefined): card is FtbotCard {
+  const questions = card?.questionRequest?.questions;
+  return cardOpen(card) && (!questions || (questions.length === 1 && !questions[0]!.multiSelect));
+}
+
+const REFUSALS = new Set(["Deny", "Cancel"]);
 
 /** Message order for Rakazo's numeric `seq`: the computer orders by time and names messages by id. */
 export class MessageSeqs {
@@ -92,6 +99,8 @@ function shownAnswer(answer: string): string {
 
 export function messageBlocks(message: FtbotMessage): MessageBlock[] {
   const card = message.card;
+  if (card && cardOpen(card) && !cardAnswerable(card))
+    return [{ kind: "text", text: t`Has questions for you. Answer them on the computer.` }];
   if (card) {
     const settled = !cardOpen(card);
     const question = card.questionRequest?.questions[0]?.question;
@@ -131,7 +140,7 @@ export function threadMessage(
     role: message.role === "user" ? "user" : "bot",
     blocks,
     ...(message.role === "user" ? { author: { id: OWNER_ID, name: "" } } : { botId }),
-    ...(cardOpen(message.card) ? { runId: cardRunId(message.id) } : {}),
+    ...(cardAnswerable(message.card) ? { runId: cardRunId(message.id) } : {}),
     createdAt: new Date(message.at).toISOString(),
   };
 }
@@ -177,7 +186,7 @@ export const answerSendId = (messageId: string): string =>
   `answer-${messageId.replace(/[^A-Za-z0-9_-]/g, "_")}`.padEnd(16, "_").slice(0, 80);
 
 /** The requests that answer a card as the FTbot desktop app does: a live provider ask goes to its thread's respond
- * route; any other card is marked answered and the answer is sent as a message. */
+ * route; any other card gets the answer as a message, then is marked answered, so a failed send leaves it open. */
 export function cardAnswerRequests(
   botId: string,
   threadId: string,
@@ -193,14 +202,14 @@ export function cardAnswerRequests(
     const questions = card.questionRequest?.questions;
     const message = questions ? questionAnswer(questions, answer) : answer;
     const response = card.tool
-      ? { behavior: answer === "Deny" ? "deny" : "allow" }
+      ? { behavior: REFUSALS.has(answer) ? "deny" : "allow" }
       : { behavior: "answer", message };
     return [
       { method: "POST", path: `/api/threads/${enc(threadId)}/respond`, json: { requestId: card.requestId, ...response } },
     ];
   }
   return [
-    { method: "PATCH", path: cardPath, json: { answered: answer, dismissed: true, threadId } },
     { method: "POST", path: `/api/bots/${enc(botId)}/messages`, json: { text: answer, threadId, sendId: answerSendId(messageId) } },
+    { method: "PATCH", path: cardPath, json: { answered: answer, dismissed: true, threadId } },
   ];
 }

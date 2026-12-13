@@ -21,7 +21,7 @@ import {
 } from "./live";
 import {
   cardAnswerRequests,
-  cardOpen,
+  cardAnswerable,
   cardRunId,
   type FtbotMessage,
   messageBlocks,
@@ -212,8 +212,8 @@ function pageMessages(bot: FtbotBot, page: Page): ThreadMessage[] {
   return page.messages.flatMap((message) => threadMessage(bot.threadId, bot.id, message, seqs) ?? []);
 }
 
-const olderCursor = (page: Page, messages: ThreadMessage[]) =>
-  page.hasMore && messages[0] ? messages[0].seq : null;
+const olderCursor = (bot: FtbotBot, page: Page) =>
+  page.hasMore && page.messages[0] ? seqsFor(bot.threadId).seqOf(page.messages[0]) : null;
 
 async function snapshot(client: FtbotClient, input: Target): Promise<ThreadSnapshot> {
   const bot = await targetBot(client, input, "threads/get");
@@ -229,7 +229,7 @@ async function snapshot(client: FtbotClient, input: Target): Promise<ThreadSnaps
       ? [syntheticRun(turnRunId(bot.threadId), bot.id, bot.threadId, "running", now)]
       : []),
     ...page.messages
-      .filter((message) => cardOpen(message.card))
+      .filter((message) => cardAnswerable(message.card))
       .map((message) =>
         syntheticRun(cardRunId(message.id), bot.id, bot.threadId, "waiting_input", message.at),
       ),
@@ -239,7 +239,7 @@ async function snapshot(client: FtbotClient, input: Target): Promise<ThreadSnaps
     spaceId: FTBOT_SPACE_ID,
     cursor,
     messages,
-    olderCursor: olderCursor(page, messages),
+    olderCursor: olderCursor(bot, page),
     botId: bot.id,
     run: activeRuns[0] ?? null,
     activeRuns,
@@ -259,7 +259,7 @@ async function olderPage(
     `/api/threads/${enc(bot.threadId)}/messages?limit=${PAGE}${before ? `&before=${enc(before)}` : ""}`,
   );
   const messages = pageMessages(bot, page);
-  return { threadId: bot.threadId, messages, olderCursor: olderCursor(page, messages) };
+  return { threadId: bot.threadId, messages, olderCursor: olderCursor(bot, page) };
 }
 
 const SEND_ID = /^[A-Za-z0-9_-]{16,80}$/;
@@ -274,16 +274,16 @@ function sendId(nonce: string | undefined): string {
 
 async function send(
   client: FtbotClient,
-  input: Target & { text?: string; artifactIds?: string[]; clientNonce?: string },
+  input: Target & { text?: string; artifactIds?: string[]; clientNonce?: string; expectedThreadId?: string },
 ) {
   if (input.artifactIds?.length) throw new FtbotUnavailable("threads/send");
   const bot = await targetBot(client, input, "threads/send");
   const reply = await client.api<{ message?: FtbotMessage; threadId?: string }>(
     "POST",
     `/api/bots/${enc(bot.id)}/messages`,
-    { text: input.text ?? "", threadId: bot.threadId, sendId: sendId(input.clientNonce) },
+    { text: input.text ?? "", threadId: input.expectedThreadId ?? bot.threadId, sendId: sendId(input.clientNonce) },
   );
-  const threadId = reply.threadId ?? bot.threadId;
+  const threadId = reply.threadId ?? input.expectedThreadId ?? bot.threadId;
   const sent = reply.message ? noteMessage(threadId, bot.id, reply.message, false) : null;
   return { taskId: threadId, runId: turnRunId(threadId), seq: sent?.seq ?? Date.now() };
 }

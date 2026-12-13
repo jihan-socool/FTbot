@@ -17449,3 +17449,6 @@ msgstr "電腦上已經沒有這個 bot 了。"
 
 msgid "This request is no longer waiting for an answer."
 msgstr "這個請求已經不需要回答了。"
+
+msgid "Has questions for you. Answer them on the computer."
+msgstr "有幾個問題要問你，請在電腦上回答。"
