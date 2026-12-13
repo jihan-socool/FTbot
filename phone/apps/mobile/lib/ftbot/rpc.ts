@@ -288,9 +288,12 @@ const messagesPath = (threadId: string, query: string) =>
 const olderCursor = (threadId: string, page: Page) =>
   page.hasMore && page.messages[0] ? seqsFor(threadId).seqOf(page.messages[0]) : null;
 
+const shownChannelThreads = new Map<string, string>();
+
 async function snapshot(client: FtbotClient, input: Target, signal?: AbortSignal): Promise<ThreadSnapshot> {
   const target = await targetChat(client, input, "threads/get", signal);
   const { chat, threadId } = target;
+  if (chat.kind === "group") shownChannelThreads.set(chat.id, threadId);
   const cursor = liveCursor();
   let page = await client.api<Page>("GET", messagesPath(threadId, ""), undefined, signal);
   const leaf = page.activeLeafId;
@@ -331,7 +334,7 @@ async function olderPage(
   let query = "";
   if (input.around) {
     const { messageId, seq } = input.around;
-    const around = messageId ?? (seq === undefined ? undefined : seqs.idFrom(seq));
+    const around = messageId ?? (seq === undefined ? undefined : seqs.idUpTo(seq));
     if (!around) return empty;
     query = `&around=${enc(around)}`;
   } else if (input.before !== undefined) {
@@ -377,7 +380,10 @@ function send(
   const id = sendId(input.clientNonce);
   return once(sending, id, async () => {
     const target = await targetChat(client, input, "threads/send", signal);
-    const expected = input.expectedThreadId ?? target.threadId;
+    const expected =
+      input.expectedThreadId ??
+      (target.chat.kind === "group" ? shownChannelThreads.get(target.chat.id) : undefined) ??
+      target.threadId;
     const reply = await client.api<{ message?: FtbotMessage; threadId?: string }>(
       "POST",
       `${target.base}/messages`,
@@ -498,6 +504,16 @@ async function updateBot(
     const field = BOT_FIELDS[key];
     if (!field) throw new FtbotUnavailable("bots/update");
     patch[field] = value;
+  }
+  if (typeof input.expectedInstructions === "string") {
+    const current = await client.api<{ bot?: { soul?: string } }>(
+      "GET",
+      `/api/bots/${enc(String(input.botId))}`,
+      undefined,
+      signal,
+    );
+    if ((current.bot?.soul ?? "") !== input.expectedInstructions)
+      throw new Error(t`The instructions changed on the computer. Go back and open them again.`);
   }
   await client.api("PATCH", `/api/bots/${enc(String(input.botId))}`, patch, signal);
   return listedBot(await fleetBot(client, input.botId, true, signal));

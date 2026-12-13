@@ -95,10 +95,10 @@ export class MessageSeqs {
     return seq;
   }
 
-  /** The first known message at or after `seq`. */
-  idFrom(seq: number): string | undefined {
+  /** The newest known message at or before `seq`: a window around it continues what is loaded. */
+  idUpTo(seq: number): string | undefined {
     let best: number | undefined;
-    for (const known of this.ids.keys()) if (known >= seq && (best === undefined || known < best)) best = known;
+    for (const known of this.ids.keys()) if (known <= seq && (best === undefined || known > best)) best = known;
     return best === undefined ? undefined : this.ids.get(best);
   }
 

@@ -17530,3 +17530,6 @@ msgstr "接管後才能在網頁上點按和輸入。"
 
 msgid "The browser view stopped."
 msgstr "瀏覽器畫面已停止。"
+
+msgid "The instructions changed on the computer. Go back and open them again."
+msgstr "電腦上的指令已經改了。請返回後重新打開。"

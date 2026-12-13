@@ -17529,3 +17529,6 @@ msgstr "接管后才能在网页上点按和输入。"
 
 msgid "The browser view stopped."
 msgstr "浏览器画面已停止。"
+
+msgid "The instructions changed on the computer. Go back and open them again."
+msgstr "电脑上的指令已经改了。请返回后重新打开。"

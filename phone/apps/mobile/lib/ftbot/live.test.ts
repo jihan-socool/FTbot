@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { type FtbotEvent, liveCursor, noteBot, noteGroup, noteMessage, resetLive, subscribeChatEvents } from "./live";
-import { cardAnswerRequests, type FtbotMessage, messageBlocks } from "./messages";
+import { cardAnswerRequests, type FtbotMessage, MessageSeqs, messageBlocks } from "./messages";
 import { routineCrons } from "./routines";
 
 const card = (patch: Partial<NonNullable<FtbotMessage["card"]>> = {}): FtbotMessage => ({
@@ -109,5 +109,17 @@ describe("routineCrons", () => {
     expect(routineCrons({ type: "daily", time: "08:30", weekdays: [1, 2, 3, 4, 5] }).crons).toEqual(["30 8 * * 1,2,3,4,5"]);
     expect(routineCrons({ type: "daily", time: "08:30", weekdays: [] }).crons).toEqual(["30 8 * * *"]);
     expect(routineCrons({ type: "interval", everyMinutes: 120 }).crons).toEqual(["0 */2 * * *"]);
+  });
+});
+
+describe("MessageSeqs", () => {
+  it("pages newer from the end of the loaded window, not from the next loaded page", () => {
+    const seqs = new MessageSeqs();
+    const at = (id: string, time: number) => seqs.seqOf({ id, at: time } as FtbotMessage);
+    const windowEnd = at("old-2", 2_000);
+    at("old-1", 1_000);
+    at("latest-1", 9_000);
+    expect(seqs.idUpTo(windowEnd + 1)).toBe("old-2");
+    expect(seqs.idUpTo(500)).toBeUndefined();
   });
 });
