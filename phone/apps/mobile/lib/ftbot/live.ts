@@ -27,7 +27,7 @@ export type FtbotEvent = {
 
 export type FtbotBotState = { id: string; threadId: string; activity?: string; busy?: boolean };
 
-let seq = 0;
+let seq = Date.now();
 let buffered: FtbotEvent[] = [];
 const threadListeners = new Set<(event: FtbotEvent) => void>();
 const rosterListeners = new Set<() => void>();
@@ -48,7 +48,7 @@ export const cardFor = (messageId: string) => openCards.get(messageId);
 export const isWorking = (threadId: string) => workingThreads.has(threadId);
 
 function emit(event: Omit<FtbotEvent, "id" | "spaceId" | "seq" | "createdAt">) {
-  seq += 1;
+  seq = Math.max(seq + 1, Date.now());
   const next: FtbotEvent = {
     ...event,
     id: `ftbot-${seq}`,

@@ -325,6 +325,8 @@ export async function ftbotRpc(
       return me(client);
     case "spaces/list":
       return navigation(client);
+    case "computer/updates":
+      return [];
     case "bots/list":
       return bots(client);
     case "groups/list":
