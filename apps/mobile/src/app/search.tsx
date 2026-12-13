@@ -5,6 +5,7 @@ import type { SearchBarCommands } from "react-native-screens";
 
 import type { SearchHit } from "../lib/model.ts";
 import { useFtbot } from "../state/ftbot.tsx";
+import { t } from "../ui/i18n.ts";
 import { type, useTheme } from "../ui/theme.ts";
 import { rowTime } from "../ui/time.ts";
 
@@ -58,7 +59,7 @@ export default function SearchScreen() {
         router.dismissTo({ pathname: "/group/[groupId]", params: { groupId: group.id } });
       }
     } catch (cause) {
-      Alert.alert("Not opened", cause instanceof Error ? cause.message : String(cause));
+      Alert.alert(t("Not opened"), cause instanceof Error ? cause.message : String(cause));
     }
   };
 
@@ -66,10 +67,10 @@ export default function SearchScreen() {
     <View style={{ flex: 1, backgroundColor: theme.background }}>
       <Stack.Screen
         options={{
-          title: threadId ? "Search this chat" : "Search messages",
+          title: threadId ? t("Search this chat") : t("Search messages"),
           headerSearchBarOptions: {
             ref: bar,
-            placeholder: "Search messages",
+            placeholder: t("Search messages"),
             autoFocus: !q,
             hideWhenScrolling: false,
             autoCapitalize: "none",
@@ -86,7 +87,7 @@ export default function SearchScreen() {
         ListEmptyComponent={
           query.trim() && hits === null && open ? <ActivityIndicator style={styles.note} /> : (
             <Text style={[type.body, styles.note, { color: theme.muted }]}>
-              {!open ? "Connect to the computer to search." : query.trim() ? `No messages match “${query.trim()}”.` : "Type a word from a message."}
+              {!open ? t("Connect to the computer to search.") : query.trim() ? t("No messages match “{q}”.", { q: query.trim() }) : t("Type a word from a message.")}
             </Text>
           )
         }
@@ -99,7 +100,7 @@ export default function SearchScreen() {
               <Text style={[type.footnote, { color: theme.faint }]}>{rowTime(hit.at)}</Text>
             </View>
             <Text style={[type.body, { color: theme.muted }]} numberOfLines={3}>
-              {hit.role === "user" ? "You: " : hit.from ? `${hit.from}: ` : ""}
+              {hit.role === "user" ? t("You: ") : hit.from ? t("{name}: ", { name: hit.from }) : ""}
               {hit.snippet.slice(0, hit.matchStart)}
               <Text style={{ color: theme.text, fontWeight: "600" }}>{hit.snippet.slice(hit.matchStart, hit.matchStart + hit.matchLength)}</Text>
               {hit.snippet.slice(hit.matchStart + hit.matchLength)}
