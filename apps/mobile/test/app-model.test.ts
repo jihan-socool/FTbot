@@ -149,6 +149,16 @@ describe("the fleet and what needs you", () => {
     expect(openAsks(model).waiting).toEqual([]);
   });
 
+  it("forgets other conversations on a full sync, so a card answered on the computer while away does not stay listed", () => {
+    const tasks = [{ threadId: "t1", title: "One" }, { threadId: "t2", title: "Two", activity: "waiting-on-you" }] as WireBot["tasks"];
+    let model = reduce(emptyModel(), { type: "fleet", bots: [{ ...bot({ tasks }), messages: [] }] });
+    model = reduce(model, { type: "thread", threadId: "t2", messages: [{ ...text("q1", ""), kind: "options", card: card() } as WireMessage], more: false });
+    expect(openAsks(model).asks).toHaveLength(1);
+    model = reduce(model, { type: "fleet", bots: [{ ...bot({ tasks: [tasks![0]!, { ...tasks![1]!, activity: "idle" }] }), messages: [] }] });
+    expect(model.threads.t2).toBeUndefined();
+    expect(openAsks(model)).toMatchObject({ asks: [], waiting: [] });
+  });
+
   it("keeps open cards from a bot's other loaded threads after it switches chats", () => {
     let model = reduce(emptyModel(), { type: "bots", bots: [bot({ threadId: "t2", tasks: [{ threadId: "t1", title: "One" }, { threadId: "t2", title: "Two" }] as WireBot["tasks"] })] });
     model = reduce(model, { type: "thread", threadId: "t1", messages: [{ ...text("q1", ""), kind: "options", card: card() } as WireMessage], more: false });

@@ -112,6 +112,13 @@ export function reduce(model: Model, action: Action): Model {
         absorbPage(pages, group.threadId, { messages, hasMore, activeLeafId });
         return group as WireGroup;
       }) ?? model.groups;
+      const current = new Set([...bots, ...groups].map((item) => item.threadId));
+      for (const threadId of Object.keys(pages.threads)) {
+        if (current.has(threadId)) continue;
+        delete pages.threads[threadId];
+        delete pages.more[threadId];
+        delete pages.leaves[threadId];
+      }
       return { ...model, bots, groups, queued: action.queued ?? model.queued, ...pages, synced: true };
     }
     case "sent": {
