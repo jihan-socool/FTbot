@@ -548,7 +548,7 @@ export function WorkingRow({ bot, step }: { bot: AvatarBot; step?: string | null
   return (
     <View style={styles.working} accessibilityLabel={`${bot.name} is working`}>
       <BotAvatar bot={bot} size={26} working />
-      <Text numberOfLines={1} style={[type.footnote, { color: theme.muted, flex: 1 }]}>{step ? `${step}…` : "Working…"}</Text>
+      <Text numberOfLines={1} style={[type.footnote, { color: theme.muted, flex: 1 }]}>{step ? `${step}…` : t("Working…")}</Text>
     </View>
   );
 }

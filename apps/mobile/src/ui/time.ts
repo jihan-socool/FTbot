@@ -1,3 +1,5 @@
+import { t } from "./i18n.ts";
+
 /** A row's time: the clock for today, the weekday this week, else the date. */
 export function rowTime(at: number | undefined, now = Date.now()): string {
   if (!at) return "";
@@ -30,9 +32,9 @@ export function dividerTime(at: number, day: boolean, now = Date.now()): string 
   const today = new Date(now);
   const yesterday = new Date(now - 86_400_000);
   const name = date.toDateString() === today.toDateString()
-    ? "Today"
+    ? t("Today")
     : date.toDateString() === yesterday.toDateString()
-      ? "Yesterday"
+      ? t("Yesterday")
       : now - at < 6 * 86_400_000
         ? date.toLocaleDateString([], { weekday: "long" })
         : date.toLocaleDateString([], { month: "short", day: "numeric", ...(date.getFullYear() === today.getFullYear() ? {} : { year: "numeric" }) });

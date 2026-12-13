@@ -49,7 +49,7 @@ export default function PairScreen() {
         return;
       }
     }
-    setMessage(outcome.message);
+    setMessage(t(outcome.message));
     setBusy(false);
     scanned.current = false;
   }, [busy, paired, router]);
@@ -66,7 +66,7 @@ export default function PairScreen() {
   return (
     <ScrollView style={{ flex: 1, backgroundColor: theme.background }} contentInsetAdjustmentBehavior="automatic" contentContainerStyle={{ padding: 20, gap: 16 }} keyboardShouldPersistTaps="handled">
       <Text style={[type.body, { color: theme.muted }]}>
-        On the computer, open FTbot and choose Pair a phone. Point this camera at the QR code it shows.
+        {t("On the computer, open FTbot and choose Pair a phone. Point this camera at the QR code it shows.")}
       </Text>
 
       <View style={[styles.camera, { backgroundColor: theme.surfaceRaised }]}>
