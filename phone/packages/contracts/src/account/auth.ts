@@ -28,7 +28,7 @@ export const signInProviderSchema = z.object({
 });
 export type SignInProvider = z.infer<typeof signInProviderSchema>;
 
-/** Where a sign-in in the browser returns to the Exact alpha, which installs beside the Rakazo app. */
+/** Where a sign-in in the browser returns to the Exact alpha, which installs beside the FTbot app. */
 export const EXACT_SIGN_IN_CALLBACK_URL = "rakazo-exact://sign-in";
 
 /** Where the desktop app's single sign-on returns from the user's browser with a one-time code. */

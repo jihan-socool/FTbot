@@ -1177,8 +1177,8 @@ msgid "A shared task list and kanban board your bots can work on"
 msgstr "Спільний список завдань і канбан-дошка, з якими можуть працювати ваші боти"
 
 #: apps/mobile/app/paywall.tsx
-msgid "A subscription is required to use Rakazo."
-msgstr "Для користування Rakazo потрібна підписка."
+msgid "A subscription is required to use FTbot."
+msgstr "Для користування FTbot потрібна підписка."
 
 #: apps/mobile/app/(settings)/labs.tsx
 #: apps/web/src/pages/settings/LabsSettingsPanel.tsx
@@ -1702,8 +1702,8 @@ msgid "AI included"
 msgstr "AI включено"
 
 #: apps/web/src/pages/onboarding/use-onboarding-model.ts
-msgid "AI included with Rakazo"
-msgstr "AI включено в Rakazo"
+msgid "AI included with FTbot"
+msgstr "AI включено в FTbot"
 
 #: apps/mobile/app/(settings)/ai-data-sharing.tsx
 msgid "AI models"
@@ -1848,8 +1848,8 @@ msgid "Allow phones to connect"
 msgstr "Дозволити підключення телефонів"
 
 #: apps/web/src/lib/calls/dictation.ts
-msgid "Allow Rakazo to use Speech Recognition and the microphone in System Settings."
-msgstr "Дозвольте Rakazo використовувати розпізнавання мовлення й мікрофон у Системних налаштуваннях."
+msgid "Allow FTbot to use Speech Recognition and the microphone in System Settings."
+msgstr "Дозвольте FTbot використовувати розпізнавання мовлення й мікрофон у Системних налаштуваннях."
 
 #: apps/mobile/lib/calls/call-session.ts
 #: apps/mobile/lib/composer/composer-dictation.ts
@@ -3463,16 +3463,16 @@ msgstr "Виберіть теку"
 
 #: apps/web/src/components/billing/CreditChoice.tsx
 #: apps/web/src/components/billing/SubscriptionGate.tsx
-msgid "Choose how to use Rakazo"
-msgstr "Виберіть, як користуватися Rakazo"
+msgid "Choose how to use FTbot"
+msgstr "Виберіть, як користуватися FTbot"
 
 #: apps/web/src/components/computers/PhonePairingSettings.tsx
 msgid "Choose Same network to pair a phone on trusted Wi-Fi over plain HTTP."
 msgstr "Виберіть «Та сама мережа», щоб спарувати телефон у довіреній мережі Wi-Fi через HTTP без шифрування."
 
 #: apps/mobile/lib/api/client-update.ts
-msgid "Choose where you installed Rakazo."
-msgstr "Виберіть, куди ви встановили Rakazo."
+msgid "Choose where you installed FTbot."
+msgstr "Виберіть, куди ви встановили FTbot."
 
 #: apps/web/src/pages/shell/bots/agent-import.tsx
 msgid "Choose your {home} folder, or a backup of it."
@@ -4052,8 +4052,8 @@ msgstr "Під'єднайте свій AI"
 
 #. js-lingui-explicit-id
 #: packages/i18n/src/run-error.ts
-msgid "Connect your own API key in Models or choose Rakazo credits in Billing."
-msgstr "Під'єднайте власний ключ API у розділі «Моделі» або виберіть кредити Rakazo в розділі «Оплата»."
+msgid "Connect your own API key in Models or choose FTbot credits in Billing."
+msgstr "Під'єднайте власний ключ API у розділі «Моделі» або виберіть кредити FTbot в розділі «Оплата»."
 
 #. js-lingui-explicit-id
 #: packages/i18n/src/plugin-catalog.ts
@@ -7290,8 +7290,8 @@ msgid "Ends in {reset}"
 msgstr "Завершиться через {reset}"
 
 #: apps/web/src/pages/shell/composer/github-star-prompt.tsx
-msgid "Enjoying Rakazo?"
-msgstr "Подобається Rakazo?"
+msgid "Enjoying FTbot?"
+msgstr "Подобається FTbot?"
 
 #: packages/i18n/src/user-error.ts
 msgid "Enter a password"
@@ -8281,8 +8281,8 @@ msgstr "Як оновити"
 
 #: apps/mobile/app/(settings)/signup-survey.tsx
 #: apps/web/src/components/account/SignupSurvey.tsx
-msgid "How will you use Rakazo?"
-msgstr "Як ви будете користуватися Rakazo?"
+msgid "How will you use FTbot?"
+msgstr "Як ви будете користуватися FTbot?"
 
 #: apps/mobile/components/models/compatible-endpoint-form.tsx
 msgid "http://127.0.0.1:8000/v1"
@@ -8451,8 +8451,8 @@ msgid "In use"
 msgstr "Використовується"
 
 #: apps/mobile/app/(settings)/model-connection.tsx
-msgid "In your browser, sign in and paste this code when asked. Then return to Rakazo."
-msgstr "Увійдіть у браузері й вставте цей код, коли попросять. Потім поверніться в Rakazo."
+msgid "In your browser, sign in and paste this code when asked. Then return to FTbot."
+msgstr "Увійдіть у браузері й вставте цей код, коли попросять. Потім поверніться в FTbot."
 
 #: apps/web/src/pages/settings/BillingSettingsPanel.tsx
 msgid "Inactive"
@@ -10684,8 +10684,8 @@ msgid "Not in {organizationName}. They'll only see this Space."
 msgstr "Не в {organizationName}. Вони бачитимуть лише цей простір."
 
 #: apps/web/src/pages/shell/bots/import-status.ts
-msgid "Not in Rakazo's catalog"
-msgstr "Немає в каталозі Rakazo"
+msgid "Not in FTbot's catalog"
+msgstr "Немає в каталозі FTbot"
 
 #: apps/mobile/app/(settings)/integrations.tsx
 #: apps/web/src/pages/plugins/plugin-browse.tsx
@@ -10713,13 +10713,13 @@ msgid "Not on an HTTPS site"
 msgstr "Не на сайті HTTPS"
 
 #: apps/web/src/pages/plugins/source-form.tsx
-msgid "Not reviewed by Rakazo. Only add it if you trust this address."
-msgstr "Не перевірено Rakazo. Додавайте, лише якщо довіряєте цій адресі."
+msgid "Not reviewed by FTbot. Only add it if you trust this address."
+msgstr "Не перевірено FTbot. Додавайте, лише якщо довіряєте цій адресі."
 
 #: apps/mobile/app/(settings)/skills.tsx
 #: apps/web/src/components/integrations/skills-dialog.tsx
-msgid "Not reviewed by Rakazo. Review the source before adding."
-msgstr "Не перевірено Rakazo. Перегляньте джерело, перш ніж додавати."
+msgid "Not reviewed by FTbot. Review the source before adding."
+msgstr "Не перевірено FTbot. Перегляньте джерело, перш ніж додавати."
 
 #. js-lingui-explicit-id
 #: packages/i18n/src/vault.ts
@@ -10745,12 +10745,12 @@ msgstr "Не надіслано. Торкніться, щоб повторити
 #: apps/mobile/app/(settings)/agent-import.tsx
 #: apps/web/src/pages/shell/bots/agent-import-plan.tsx
 #: apps/web/src/pages/shell/bots/import-status.ts
-msgid "Not supported in Rakazo"
-msgstr "Не підтримується в Rakazo"
+msgid "Not supported in FTbot"
+msgstr "Не підтримується в FTbot"
 
 #: apps/web/src/pages/shell/bots/agent-import-plan.tsx
-msgid "Not used by Rakazo"
-msgstr "Не використовується Rakazo"
+msgid "Not used by FTbot"
+msgstr "Не використовується FTbot"
 
 #. js-lingui-explicit-id
 #: packages/i18n/src/plugin-catalog.ts
@@ -11121,8 +11121,8 @@ msgstr "Відкрити фото {0} з {1}"
 #: apps/web/src/pages/auth/JoinOrganization.tsx
 #: apps/web/src/pages/auth/Redeem.tsx
 #: apps/web/src/pages/SharedPage.tsx
-msgid "Open Rakazo"
-msgstr "Відкрити Rakazo"
+msgid "Open FTbot"
+msgstr "Відкрити FTbot"
 
 #: apps/web/src/components/models/SubscriptionSignInSteps.tsx
 msgid "Open settings"
@@ -11447,8 +11447,8 @@ msgid "Pairing did not return a session"
 msgstr "Не вдалося отримати сеанс під час спарювання"
 
 #: apps/mobile/app/pair.tsx
-msgid "Pairing is for Rakazo running on your computer. For a separate server, enter its address on the Server screen."
-msgstr "Спарювання призначене для Rakazo, запущеного на вашому комп'ютері. Для окремого сервера введіть його адресу на екрані «Сервер»."
+msgid "Pairing is for FTbot running on your computer. For a separate server, enter its address on the Server screen."
+msgstr "Спарювання призначене для FTbot, запущеного на вашому комп'ютері. Для окремого сервера введіть його адресу на екрані «Сервер»."
 
 #: apps/mobile/app/pair.tsx
 msgid "Pairing link"
@@ -12078,24 +12078,24 @@ msgstr "Цитати"
 #: apps/web/src/pages/settings/AccountSettingsOverlay.tsx
 #: apps/web/src/pages/shell/bots/agent-import.tsx
 #: apps/web/src/pages/shell/bots/avatar-studio-popover.tsx
-msgid "Rakazo"
-msgstr "Rakazo"
+msgid "FTbot"
+msgstr "FTbot"
 
 #: apps/mobile/app/(settings)/billing.tsx
-msgid "Rakazo credits"
-msgstr "Кредити Rakazo"
+msgid "FTbot credits"
+msgstr "Кредити FTbot"
 
 #: apps/mobile/lib/billing/self-hosted-support.ts
-msgid "Rakazo is free to self-host. If you'd like to support it, subscribers can email support@rakazo.com for help."
-msgstr "Rakazo можна безплатно розмістити на власному сервері. Якщо хочете підтримати проєкт, напишіть на support@rakazo.com."
+msgid "FTbot is free to self-host. If you'd like to support it, subscribers can email support@rakazo.com for help."
+msgstr "FTbot можна безплатно розмістити на власному сервері. Якщо хочете підтримати проєкт, напишіть на support@rakazo.com."
 
 #: apps/web/src/components/models/ProviderSettingsForm.tsx
-msgid "rakazo-shared and IDs starting with bot- are reserved for Rakazo."
-msgstr "rakazo-shared та ідентифікатори, що починаються з bot-, зарезервовано для Rakazo."
+msgid "rakazo-shared and IDs starting with bot- are reserved for FTbot."
+msgstr "rakazo-shared та ідентифікатори, що починаються з bot-, зарезервовано для FTbot."
 
 #: apps/mobile/app/(settings)/account.tsx
-msgid "Rate Rakazo"
-msgstr "Оцінити Rakazo"
+msgid "Rate FTbot"
+msgstr "Оцінити FTbot"
 
 #. placeholder {0}: number.format(rating)
 #: apps/mobile/components/thread/products-block.tsx
@@ -12174,8 +12174,8 @@ msgid "Recall from banks"
 msgstr "Відтворювати з банків"
 
 #: apps/web/src/components/models/ProviderSettingsForm.tsx
-msgid "Recall from this peer; save to Rakazo’s own peers."
-msgstr "Відтворювати з цього джерела; зберігати у власних джерелах Rakazo."
+msgid "Recall from this peer; save to FTbot’s own peers."
+msgstr "Відтворювати з цього джерела; зберігати у власних джерелах FTbot."
 
 #: apps/web/src/components/models/ProviderSettingsForm.tsx
 msgid "Recall only"
@@ -13006,8 +13006,8 @@ msgstr "Повернутися до вхідних"
 
 #: apps/web/src/pages/integrations/ConnectionCallback.tsx
 #: apps/web/src/pages/integrations/McpOAuthCallback.tsx
-msgid "Return to Rakazo"
-msgstr "Повернутися в Rakazo"
+msgid "Return to FTbot"
+msgstr "Повернутися в FTbot"
 
 #. placeholder {0}: bot.name
 #. placeholder {0}: row.name
@@ -13875,8 +13875,8 @@ msgid "Set routines, stay in flow"
 msgstr "Налаштуйте рутини й не відволікайтеся"
 
 #: apps/web/src/pages/auth/Auth.tsx
-msgid "Set up Rakazo"
-msgstr "Налаштувати Rakazo"
+msgid "Set up FTbot"
+msgstr "Налаштувати FTbot"
 
 #: apps/mobile/app/(settings)/_layout.tsx
 #: apps/mobile/components/calls/CallCard.tsx
@@ -14233,8 +14233,8 @@ msgstr "Увійти в {0} знову"
 
 #: apps/mobile/app/sign-in.tsx
 #: apps/web/src/pages/auth/Auth.tsx
-msgid "Sign in to Rakazo"
-msgstr "Увійти в Rakazo"
+msgid "Sign in to FTbot"
+msgstr "Увійти в FTbot"
 
 #: apps/web/src/components/computers/ComputerDeviceSettings.tsx
 msgid "Sign in to the desktop app on a computer to let your bots use it."
@@ -14273,8 +14273,8 @@ msgid "Sign up"
 msgstr "Зареєструватися"
 
 #: apps/mobile/app/sign-in.tsx
-msgid "Sign up for Rakazo"
-msgstr "Зареєструватися в Rakazo"
+msgid "Sign up for FTbot"
+msgstr "Зареєструватися в FTbot"
 
 #: apps/web/src/pages/settings/OrganizationVaultSettings.tsx
 msgid "Sign-in button label"
@@ -14684,8 +14684,8 @@ msgid "Start the connection from your MCP client."
 msgstr "Почніть з'єднання зі свого клієнта MCP."
 
 #: apps/mobile/app/paywall.tsx
-msgid "Start using Rakazo"
-msgstr "Почати користуватися Rakazo"
+msgid "Start using FTbot"
+msgstr "Почати користуватися FTbot"
 
 #: apps/web/src/pages/shell/composer/composer-parts.tsx
 msgid "Start voice chat"
@@ -14893,8 +14893,8 @@ msgstr "Підтримка за $25 на місяць"
 
 #: apps/mobile/app/(settings)/account.tsx
 #: apps/mobile/lib/billing/self-hosted-support.ts
-msgid "Support Rakazo"
-msgstr "Підтримати Rakazo"
+msgid "Support FTbot"
+msgstr "Підтримати FTbot"
 
 #: apps/mobile/app/(settings)/model-settings.tsx
 #: apps/web/src/pages/model-settings/model-settings-panel.tsx
@@ -15067,12 +15067,12 @@ msgid "Test connection"
 msgstr "Перевірити з'єднання"
 
 #: apps/web/src/components/billing/CreditChoice.tsx
-msgid "Thanks for being an early user. Running Rakazo in the cloud has real costs, so it's now paid. It's still free if you <0>self-host</0>."
-msgstr "Дякуємо, що ви з нами з самого початку. Хмарний Rakazo має реальну вартість, тому тепер він платний. Він і далі безплатний, якщо ви <0>розмістите його на власному сервері</0>."
+msgid "Thanks for being an early user. Running FTbot in the cloud has real costs, so it's now paid. It's still free if you <0>self-host</0>."
+msgstr "Дякуємо, що ви з нами з самого початку. Хмарний FTbot має реальну вартість, тому тепер він платний. Він і далі безплатний, якщо ви <0>розмістите його на власному сервері</0>."
 
 #: apps/mobile/app/paywall.tsx
-msgid "Thanks for being an early user. Running Rakazo in the cloud has real costs, so it's now paid. It's still free if you self-host."
-msgstr "Дякуємо, що ви з нами з самого початку. Хмарний Rakazo має реальну вартість, тому тепер він платний. Він і далі безплатний, якщо ви розмістите його на власному сервері."
+msgid "Thanks for being an early user. Running FTbot in the cloud has real costs, so it's now paid. It's still free if you self-host."
+msgstr "Дякуємо, що ви з нами з самого початку. Хмарний FTbot має реальну вартість, тому тепер він платний. Він і далі безплатний, якщо ви розмістите його на власному сервері."
 
 #: apps/mobile/app/(settings)/feedback/index.tsx
 #: apps/web/src/components/account/FeedbackDialog.tsx
@@ -15085,16 +15085,16 @@ msgid "That address isn't available"
 msgstr "Ця адреса недоступна"
 
 #: apps/mobile/app/pair.tsx
-msgid "That doesn’t look like a Rakazo pairing link."
-msgstr "Це не схоже на посилання для спарювання Rakazo."
+msgid "That doesn’t look like a FTbot pairing link."
+msgstr "Це не схоже на посилання для спарювання FTbot."
 
 #: apps/mobile/lib/api/endpoint.ts
 msgid "That doesn’t look like a URL"
 msgstr "Це не схоже на URL"
 
 #: apps/web/src/lib/bots/agent-import-errors.ts
-msgid "That isn't a bot export from Rakazo."
-msgstr "Це не експорт бота з Rakazo."
+msgid "That isn't a bot export from FTbot."
+msgstr "Це не експорт бота з FTbot."
 
 #: apps/mobile/lib/bots/grok-bot-import.ts
 msgid "That isn't a Grok Bot export. Choose the .zip or paste the Bot's whole reply."
@@ -15105,8 +15105,8 @@ msgid "That isn't a Grok Bot export. Paste the Bot's whole reply."
 msgstr "Це не експорт Grok Bot. Вставте всю відповідь бота."
 
 #: apps/mobile/lib/api/endpoint.ts
-msgid "That URL did not look like a Rakazo server"
-msgstr "Цей URL не схожий на сервер Rakazo"
+msgid "That URL did not look like a FTbot server"
+msgstr "Цей URL не схожий на сервер FTbot"
 
 #: apps/mobile/lib/api/endpoint.ts
 msgid "That URL is missing a host"
@@ -15286,8 +15286,8 @@ msgstr "Токен входу прострочено або відкликано
 
 #: apps/mobile/app/meeting-transcript.tsx
 #: apps/web/src/pages/shell/meetings/meeting-transcript.tsx
-msgid "The transcript will be removed from Rakazo."
-msgstr "Транскрипт буде вилучено з Rakazo."
+msgid "The transcript will be removed from FTbot."
+msgstr "Транскрипт буде вилучено з FTbot."
 
 #: apps/mobile/app/(settings)/billing.tsx
 #: apps/web/src/components/billing/ModelCredits.tsx
@@ -15480,8 +15480,8 @@ msgstr "Ця адреса вже має обліковий запис. Увій�
 
 #: apps/mobile/lib/bots/grok-bot-import.ts
 #: apps/web/src/lib/bots/agent-import-errors.ts
-msgid "This export is newer than Rakazo can read. Update Rakazo and try again."
-msgstr "Цей експорт новіший, ніж Rakazo може прочитати. Оновіть Rakazo і спробуйте ще раз."
+msgid "This export is newer than FTbot can read. Update FTbot and try again."
+msgstr "Цей експорт новіший, ніж FTbot може прочитати. Оновіть FTbot і спробуйте ще раз."
 
 #: apps/mobile/lib/bots/grok-bot-import.ts
 #: apps/web/src/lib/bots/agent-import-errors.ts
@@ -15690,8 +15690,8 @@ msgid "This server did not request browser authorization."
 msgstr "Цей сервер не просив авторизації в браузері."
 
 #: apps/web/src/pages/routines/routine-editor/mcp-event-fields.tsx
-msgid "This server has no events Rakazo can watch"
-msgstr "Цей сервер не має подій, які Rakazo може відстежувати"
+msgid "This server has no events FTbot can watch"
+msgstr "Цей сервер не має подій, які FTbot може відстежувати"
 
 #: apps/web/src/pages/integrations/McpServersOverlay.tsx
 msgid "This server is already connected. Disconnect it first to authorize again."
@@ -15722,8 +15722,8 @@ msgstr "Цей простір має власне сховище. Його бо�
 
 #: apps/mobile/app/(settings)/model-connection.tsx
 #: apps/web/src/pages/model-settings/connection-controls.tsx
-msgid "This subscription sign-in is not available in Rakazo yet. Use a deployment credential or choose another provider."
-msgstr "Цей вхід за підпискою поки недоступний у Rakazo. Використайте облікові дані розгортання або виберіть іншого постачальника."
+msgid "This subscription sign-in is not available in FTbot yet. Use a deployment credential or choose another provider."
+msgstr "Цей вхід за підпискою поки недоступний у FTbot. Використайте облікові дані розгортання або виберіть іншого постачальника."
 
 #: apps/mobile/app/(settings)/bot-template.tsx
 msgid "This template is no longer available."
@@ -16289,8 +16289,8 @@ msgid "Update progress"
 msgstr "Перебіг оновлення"
 
 #: apps/web/src/lib/integrations/meeting-calendar-connect.ts
-msgid "Update Rakazo to connect your calendar from the desktop app."
-msgstr "Оновіть Rakazo, щоб під'єднати календар із застосунку для комп'ютера."
+msgid "Update FTbot to connect your calendar from the desktop app."
+msgstr "Оновіть FTbot, щоб під'єднати календар із застосунку для комп'ютера."
 
 #: apps/mobile/lib/api/client-update.ts
 #: apps/web/src/lib/platform/client-update.ts
@@ -16492,8 +16492,8 @@ msgstr "Для паролів використовуйте захищене вв
 
 #: apps/mobile/app/(settings)/billing.tsx
 #: apps/web/src/components/billing/ModelCredits.tsx
-msgid "Use Rakazo credits"
-msgstr "Використати кредити Rakazo"
+msgid "Use FTbot credits"
+msgstr "Використати кредити FTbot"
 
 #: apps/mobile/components/settings/space-bots-model.tsx
 msgid "Use space default"
@@ -16836,8 +16836,8 @@ msgstr "З поверненням"
 #: apps/mobile/app/(settings)/signup-survey.tsx
 #: apps/mobile/app/sign-in.tsx
 #: apps/web/src/components/account/SignupSurvey.tsx
-msgid "Welcome to Rakazo"
-msgstr "Вітаємо в Rakazo"
+msgid "Welcome to FTbot"
+msgstr "Вітаємо в FTbot"
 
 #: apps/web/src/pages/shell/create-delete-dialogs.tsx
 msgid "What about its memories?"
@@ -16849,8 +16849,8 @@ msgstr "Що може використовувати цей простір?"
 
 #: apps/mobile/app/(settings)/signup-survey.tsx
 #: apps/web/src/components/account/SignupSurvey.tsx
-msgid "What do you most want Rakazo to help with?"
-msgstr "З чим ви найбільше хочете, щоб Rakazo допомагав?"
+msgid "What do you most want FTbot to help with?"
+msgstr "З чим ви найбільше хочете, щоб FTbot допомагав?"
 
 #: apps/web/src/pages/shell/chat/message-cards.tsx
 msgid "What do you want me on first?"
