@@ -24,6 +24,7 @@ import {
   cardOpen,
   cardRunId,
   type FtbotMessage,
+  messageBlocks,
   OWNER_ID,
   syntheticRun,
   threadMessage,
@@ -47,7 +48,7 @@ type FtbotBot = {
   hidden?: boolean;
   activity?: string;
   busy?: boolean;
-  messages?: Array<{ text?: string; createdAt?: number; at?: number }>;
+  messages?: FtbotMessage[];
 };
 
 const BOT_COLORS: Record<string, string> = {
@@ -76,9 +77,16 @@ function iso(ms: number | undefined): string {
   return new Date(typeof ms === "number" && ms > 0 ? ms : 0).toISOString();
 }
 
+function previewText(message: FtbotMessage): string {
+  const block = messageBlocks(message)[0];
+  return block?.kind === "text" || block?.kind === "ask" ? block.text : "";
+}
+
 export function listedBot(bot: FtbotBot): ListedBot {
-  const last = bot.messages?.at(-1);
-  const lastAt = iso(last?.createdAt ?? last?.at);
+  const last = bot.messages?.findLast((message) =>
+    messageBlocks(message).some((block) => block.kind === "text" || block.kind === "ask"),
+  );
+  const lastAt = iso(last?.at);
   return {
     id: bot.id,
     spaceId: FTBOT_SPACE_ID,
@@ -95,7 +103,7 @@ export function listedBot(bot: FtbotBot): ListedBot {
     parentBotId: null,
     memoryScope: null,
     threadId: bot.threadId,
-    preview: last?.text ?? "",
+    preview: last ? previewText(last) : "",
     status: bot.activity === "working" ? "running" : "idle",
     runErrorId: null,
     computerMode: "dedicated",

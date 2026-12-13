@@ -31,6 +31,9 @@ export type FtbotMessage = {
   signIn?: { site?: string; done?: boolean; cancelled?: boolean; expired?: boolean; stopped?: boolean; savedLogin?: unknown };
 };
 
+const ANSWER_PREAMBLE = "The user answered your questions.";
+const JSON_ANSWERS_HEADER = "Answers (JSON):\n";
+
 export const cardRunId = (messageId: string) => `card-${messageId}`;
 export const turnRunId = (threadId: string) => `turn-${threadId}`;
 
@@ -71,17 +74,35 @@ function handoffText(message: FtbotMessage): string | null {
   return null;
 }
 
+/** What a person picked, without the question-and-answer wrapping the bot receives. */
+function shownAnswer(answer: string): string {
+  if (!answer.startsWith(`${ANSWER_PREAMBLE}\n\n`)) return answer;
+  const body = answer.slice(ANSWER_PREAMBLE.length + 2);
+  if (body.startsWith(JSON_ANSWERS_HEADER)) {
+    try {
+      const pairs = JSON.parse(body.slice(JSON_ANSWERS_HEADER.length)) as [string, string][];
+      return pairs.map(([, picked]) => picked).join("\n");
+    } catch {
+      return body;
+    }
+  }
+  const picked = [...body.matchAll(/^A: (.*)$/gm)].map((match) => match[1]);
+  return picked.length ? picked.join("\n") : body;
+}
+
 export function messageBlocks(message: FtbotMessage): MessageBlock[] {
   const card = message.card;
   if (card) {
     const settled = !cardOpen(card);
+    const question = card.questionRequest?.questions[0]?.question;
+    const answer = card.answeredText ?? card.answered;
     return [
       {
         kind: "ask",
-        text: card.title,
-        ...(card.subtitle ? { detail: card.subtitle } : {}),
+        text: question ?? card.title,
+        ...(card.subtitle && card.subtitle !== question ? { detail: card.subtitle } : {}),
         status: settled ? "answered" : "pending",
-        ...(card.answeredText || card.answered ? { answer: card.answeredText ?? card.answered } : {}),
+        ...(answer ? { answer: shownAnswer(answer) } : {}),
         ...(card.expired ? { expired: true as const } : {}),
         ...(card.options.length ? { actions: card.options.map((label) => ({ id: label, label })) } : {}),
       },
@@ -143,13 +164,12 @@ export function syntheticRun(
 
 export type CardRequest = { method: "POST" | "PATCH"; path: string; json: unknown };
 
-const ANSWER_PREAMBLE = "The user answered your questions.";
 
 function questionAnswer(questions: ReadonlyArray<{ question: string }>, answer: string): string {
   const question = questions[0]?.question;
   if (!question || !answer.trim()) return answer;
   if (/[\r\n]/.test(question) || /[\r\n]/.test(answer))
-    return `${ANSWER_PREAMBLE}\n\nAnswers (JSON):\n${JSON.stringify([[question, answer.trim()]])}`;
+    return `${ANSWER_PREAMBLE}\n\n${JSON_ANSWERS_HEADER}${JSON.stringify([[question, answer.trim()]])}`;
   return `${ANSWER_PREAMBLE}\n\nQ: ${question}\nA: ${answer.trim()}`;
 }
 
