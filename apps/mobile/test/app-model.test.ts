@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { answerSendId, applyFrame, handoffText, NOT_CONFIRMED, restoredOutbox, unconfirmedSends, chatRows, firstUnread, botStatus, cardAnswerRequests, cardOpen, busyThread, currentStep, quietRow, threadWorking, emptyModel, homeSections, needsYou, liveTurnId, unreadThreads, lastLine, messageText, openAsks, reduce, visibleMessages, workLine, groupMembers, groupWorking, homeChannels, threadLastLine, contextUse, openChats, pinnedMessage, type OptionCardData, type WireBot, type WireGroup, type WireMessage } from "../src/lib/model.ts";
+import { answerSendId, applyFrame, handoffText, NOT_CONFIRMED, restoredOutbox, unconfirmedSends, chatRows, firstUnread, botStatus, cardAnswerRequests, cardOpen, busyThread, currentStep, quietRow, threadWorking, emptyModel, homeSections, needsYou, liveTurnId, unreadThreads, lastLine, messageText, openAsks, reduce, visibleMessages, waitingThreads, workLine, groupMembers, groupWorking, homeChannels, threadLastLine, contextUse, openChats, pinnedMessage, type OptionCardData, type WireBot, type WireGroup, type WireMessage } from "../src/lib/model.ts";
 import { connectionLine, connectionSummary, routeHost, routeKind } from "../src/ui/connection-line.ts";
 
 const bot = (fields: Partial<WireBot> = {}): WireBot => ({ id: "b1", threadId: "t1", name: "Scout", title: "", description: "", notifications: true, color: "blue", avatarUrl: null, unread: false, ...fields }) as WireBot;
@@ -133,9 +133,20 @@ describe("the fleet and what needs you", () => {
     });
     const { asks, waiting } = openAsks(model);
     expect(asks.map((item) => item.message.id)).toEqual(["q3", "q1", "q4"]);
-    expect(waiting.map((item) => item.id)).toEqual(["b"]);
+    expect(waiting.map((item) => [item.bot.id, item.threadId])).toEqual([["b", "tb"]]);
     model = reduce(model, { type: "cardAnswered", threadId: "ta", messageId: "q3", answer: "Deny" });
     expect(openAsks(model).asks.map((item) => item.message.id)).toEqual(["q1", "q4"]);
+  });
+
+  it("lists a waiting conversation the phone has not opened, then its card once that conversation loads", () => {
+    const tasks = [{ threadId: "t1", title: "One" }, { threadId: "t2", title: "Two", activity: "waiting-on-you" }] as WireBot["tasks"];
+    let model = reduce(emptyModel(), { type: "fleet", bots: [{ ...bot({ activity: "waiting-on-you", tasks }), messages: [text("m1", "hi")] }] });
+    expect(waitingThreads(model.bots).map((item) => item.threadId)).toEqual(["t2"]);
+    expect(openAsks(model).waiting.map((item) => item.threadId)).toEqual(["t2"]);
+    expect(needsYou(model)).toEqual({ count: 1, first: "Scout needs you" });
+    model = reduce(model, { type: "thread", threadId: "t2", messages: [{ ...text("q1", ""), kind: "options", card: card() } as WireMessage], more: false });
+    expect(openAsks(model).asks.map((item) => [item.threadId, item.message.id])).toEqual([["t2", "q1"]]);
+    expect(openAsks(model).waiting).toEqual([]);
   });
 
   it("keeps open cards from a bot's other loaded threads after it switches chats", () => {

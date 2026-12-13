@@ -6,7 +6,7 @@ import { AppState } from "react-native";
 import type { ConnectionStatus } from "../core/connection.ts";
 import type { EventStream } from "../core/http.ts";
 import { ApiError, FtbotClient } from "../lib/client.ts";
-import { busyThread, cardAnswerRequests, emptyModel, unconfirmedSends, liveTurnId, reduce, unreadThreads, type BotQueuedMessages, type Model, type OptionCardData, type SearchHit, type Outgoing, type ServerFrame, type WireBot, type WireGroup, type WireMessage } from "../lib/model.ts";
+import { busyThread, cardAnswerRequests, emptyModel, unconfirmedSends, liveTurnId, reduce, unreadThreads, waitingThreads, type BotQueuedMessages, type Model, type OptionCardData, type SearchHit, type Outgoing, type ServerFrame, type WireBot, type WireGroup, type WireMessage } from "../lib/model.ts";
 import * as Crypto from "expo-crypto";
 import { toBase64 } from "../core/bytes.ts";
 import type { AppTrigger, Routine, RoutineRun, WebhookTrigger } from "../lib/routines.ts";
@@ -246,13 +246,14 @@ export function FtbotProvider({ children }: { children: ReactNode }) {
     });
   }, [status]);
 
-  // The computer moved a bot to a conversation this phone has not loaded (a new chat, a task opened on the desktop):
-  // load it, so its preview, its cards and its live messages show.
+  // The computer moved a bot to a conversation this phone has not loaded (a new chat, a task opened on the desktop), or
+  // marks one the phone has not opened as waiting on the person: load it, so its preview, its cards and its live
+  // messages show.
   const loading = useRef(new Set<string>());
   useEffect(() => {
     const client = clientRef.current;
     if (!client) return;
-    for (const { threadId } of [...model.bots, ...model.groups]) {
+    for (const { threadId } of [...model.bots, ...model.groups, ...waitingThreads(model.bots)]) {
       if (!threadId || model.threads[threadId] || loading.current.has(threadId)) continue;
       loading.current.add(threadId);
       fetchPage(client, threadId, "")

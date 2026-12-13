@@ -268,6 +268,12 @@ export interface Handoff {
   kind: HandoffKind;
 }
 
+/** A conversation that waits on the person with no request loaded on this phone: the chat opens there. */
+export interface Waiting {
+  bot: WireBot;
+  threadId: string;
+}
+
 export function handoffOpen(message: WireMessage): HandoffKind | null {
   const secret = message.secret;
   if (secret) return secret.provided || secret.savedAt || secret.dismissed || secret.superseded || secret.stopped ? null : "secret";
@@ -291,7 +297,7 @@ export function handoffText(message: WireMessage): { title: string; reason?: str
 
 /** Everything waiting on the person that the phone has loaded: each bot's open cards and computer-only requests in any
  * of its loaded threads, newest first, then bots that say they need you without a loaded request (their chat shows why). */
-export function openAsks(model: Model): { asks: Ask[]; handoffs: Handoff[]; waiting: WireBot[] } {
+export function openAsks(model: Model): { asks: Ask[]; handoffs: Handoff[]; waiting: Waiting[] } {
   const asks: Ask[] = [];
   const handoffs: Handoff[] = [];
   for (const bot of model.bots) {
@@ -307,9 +313,22 @@ export function openAsks(model: Model): { asks: Ask[]; handoffs: Handoff[]; wait
   const newest = (a: { message: WireMessage }, b: { message: WireMessage }) => (b.message.at ?? 0) - (a.message.at ?? 0);
   asks.sort(newest);
   handoffs.sort(newest);
-  const listed = new Set([...asks, ...handoffs].map((item) => item.bot.id));
-  const waiting = model.bots.filter((bot) => bot.activity === "waiting-on-you" && !listed.has(bot.id));
-  return { asks, handoffs, waiting };
+  const listedBots = new Set([...asks, ...handoffs].map((item) => item.bot.id));
+  const listedThreads = new Set([...asks, ...handoffs].map((item) => item.threadId));
+  const waiting = waitingThreads(model.bots).filter(({ bot, threadId, task }) => !listedThreads.has(threadId) && (task || !listedBots.has(bot.id)));
+  return { asks, handoffs, waiting: waiting.map(({ bot, threadId }) => ({ bot, threadId })) };
+}
+
+type WaitingThread = Waiting & { task: boolean };
+
+/** The conversations the computer marks as waiting on the person, loaded on this phone or not: each conversation of a
+ * bot that waits, or the bot's current one when only the bot as a whole does. */
+export function waitingThreads(bots: readonly WireBot[]): WaitingThread[] {
+  return bots.flatMap((bot): WaitingThread[] => {
+    const tasks = (bot.tasks ?? []).filter((task) => task.activity === "waiting-on-you");
+    if (tasks.length) return tasks.map((task) => ({ bot, threadId: task.threadId, task: true }));
+    return bot.activity === "waiting-on-you" ? [{ bot, threadId: bot.threadId, task: false }] : [];
+  });
 }
 
 const taskBusy = (task: NonNullable<WireBot["tasks"]>[number]) => task.busy === true || task.activity === "working";
@@ -546,6 +565,6 @@ export function needsYou(model: Model): { count: number; first: string | null } 
     ...asks.map((ask) => ({ at: ask.message.at ?? 0, line: `${ask.bot.name}: ${ask.message.card.title}` })),
     ...handoffs.map((handoff) => ({ at: handoff.message.at ?? 0, line: `${handoff.bot.name}: ${handoffText(handoff.message).title} · on the computer` })),
   ].sort((a, b) => b.at - a.at);
-  const first = requests[0]?.line ?? (waiting[0] ? `${waiting[0].name} needs you` : null);
+  const first = requests[0]?.line ?? (waiting[0] ? `${waiting[0].bot.name} needs you` : null);
   return { count: requests.length + waiting.length, first };
 }
