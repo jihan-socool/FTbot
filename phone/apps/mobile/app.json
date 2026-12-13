@@ -142,7 +142,7 @@
         "usesNonExemptEncryption": false
       },
       "infoPlist": {
-        "NSCameraUsageDescription": "FTbot uses the camera so you can attach photos to a bot message.",
+        "NSCameraUsageDescription": "FTbot uses the camera to scan the pairing QR code on your computer and to attach photos to a bot message.",
         "NSPhotoLibraryUsageDescription": "FTbot uses your photo library so you can attach images to a bot message.",
         "NSLocalNetworkUsageDescription": "FTbot connects to a self-hosted FTbot server on your local network.",
         "NSAppTransportSecurity": {

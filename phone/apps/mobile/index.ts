@@ -1,3 +1,4 @@
+import "./lib/ftbot/polyfills";
 import { installConsoleLogger } from "@rakazo/logging/console-logger";
 import { installMobileEarlyErrorReporting } from "./lib/platform/monitoring";
 

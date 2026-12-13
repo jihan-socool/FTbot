@@ -39,6 +39,8 @@ import {
   snapshotSessionToken,
 } from "./session";
 import { errorText } from "./user-error";
+import { currentComputer, loadComputer } from "../ftbot/computer";
+import { ftbotRpc } from "../ftbot/rpc";
 
 export const SPACE_KEY = "rakazo.space_id";
 export const SPACE_ROLLBACK_KEY = "rakazo.space_rollback";
@@ -686,6 +688,8 @@ async function request(
   body: unknown = {},
   options: RpcOptions = {},
 ): Promise<unknown> {
+  const computer = currentComputer() ?? (await loadComputer());
+  if (computer) return ftbotRpc(computer, proc);
   syncMobileAvatarSession(currentApiBase(), currentSessionGeneration());
   const avatarSnapshotOrder = proc === "threads/get" ? newMobileAvatarSnapshotRequest() : 0;
   const requestSpaceGeneration = spaceSelectionGeneration;

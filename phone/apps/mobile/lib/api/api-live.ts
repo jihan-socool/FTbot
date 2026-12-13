@@ -22,6 +22,7 @@ import {
 } from "../bots/logo-avatar-activity";
 import type { ApiRequestContext } from "./api";
 import { captureApiRequestContext, currentApiBase, httpError, noteServerReachable } from "./api";
+import { currentComputer } from "../ftbot/computer";
 import { fetchServer } from "./server-headers";
 import { currentSessionGeneration } from "./session";
 
@@ -188,6 +189,14 @@ async function subscribeRpcEvents<Event = ThreadEvent>(
     json: ThreadEvent,
   ) => Event | null,
 ) {
+  if (currentComputer()) {
+    await new Promise<void>((resolve) => {
+      if (signal.aborted) resolve();
+      else signal.addEventListener("abort", () => resolve(), { once: true });
+    });
+    onClose();
+    return;
+  }
   const current = () =>
     context.apiBase === currentApiBase() &&
     context.sessionGeneration === currentSessionGeneration();

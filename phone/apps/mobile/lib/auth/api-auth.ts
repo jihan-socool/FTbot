@@ -36,6 +36,7 @@ import {
   tokenFromAuthResponse,
 } from "../api/session";
 import { authResponseErrorText, sessionSaveErrorText } from "../api/user-error";
+import { currentComputer, forgetComputer } from "../ftbot/computer";
 import { getActiveUiLocale } from "../i18n/i18n";
 import { resumeLiveNotifications } from "../notifications/live-notifications";
 
@@ -258,6 +259,13 @@ async function replaceSessionAfterPasswordChange(
 }
 /** `allAccounts` also signs out of every account parked on this device, on every server. */
 export async function signOut(options: { allAccounts?: boolean } = {}) {
+  if (currentComputer()) {
+    await forgetComputer();
+    const sessionCleared = await clearSessionToken();
+    const spaceCleared = await clearSpace();
+    if (!sessionCleared || !spaceCleared) throw new Error(t`Could not clear the local session`);
+    return;
+  }
   const apiBase = currentApiBase();
   // A save still running reads as no session, and the clear would delete its token once it lands
   // with no record to revoke it: as in a server switch, the sign-out stops and the user retries.
