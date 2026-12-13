@@ -44,6 +44,7 @@ export type FtbotMessage = {
   card?: FtbotCard;
   helperIntro?: unknown;
   secret?: { label: string; provided?: boolean; savedAt?: number; dismissed?: boolean; superseded?: boolean; stopped?: boolean };
+  from?: { botId: string; name: string; color: string };
   signIn?: { site?: string; done?: boolean; cancelled?: boolean; expired?: boolean; stopped?: boolean; savedLogin?: unknown };
 };
 
@@ -68,6 +69,15 @@ export function cardAnswerable(card: FtbotCard | undefined): boolean {
   return questions.length === 1 && !questions[0]!.multiSelect;
 }
 
+/** A bot's own chat or a channel of several bots. */
+export type FtbotChat = { kind: "bot" | "group"; id: string };
+
+export const speakerOf = (chat: FtbotChat, message: FtbotMessage): string | undefined =>
+  message.from?.botId ?? (chat.kind === "bot" ? chat.id : undefined);
+
+export const chatCardAnswerable = (chat: FtbotChat, card: FtbotCard | undefined): boolean =>
+  card !== undefined && cardAnswerable(card) && (chat.kind === "bot" || Boolean(card.requestId));
+
 const REFUSALS = new Set(["Deny", "Cancel"]);
 
 /** Message order for Rakazo's numeric `seq`: the computer orders by time and names messages by id. */
@@ -83,6 +93,13 @@ export class MessageSeqs {
     this.seqs.set(message.id, seq);
     this.ids.set(seq, message.id);
     return seq;
+  }
+
+  /** The first known message at or after `seq`. */
+  idFrom(seq: number): string | undefined {
+    let best: number | undefined;
+    for (const known of this.ids.keys()) if (known >= seq && (best === undefined || known < best)) best = known;
+    return best === undefined ? undefined : this.ids.get(best);
   }
 
   idOf(seq: number): string | undefined {
@@ -119,9 +136,9 @@ function shownAnswer(answer: string): string {
   return picked.length ? picked.join("\n") : body;
 }
 
-export function messageBlocks(message: FtbotMessage): MessageBlock[] {
+export function messageBlocks(message: FtbotMessage, chat: FtbotChat = { kind: "bot", id: "" }): MessageBlock[] {
   const card = message.card;
-  if (card && cardOpen(card) && !cardAnswerable(card))
+  if (card && cardOpen(card) && !chatCardAnswerable(chat, card))
     return [
       {
         kind: "text",
@@ -155,12 +172,13 @@ export function messageBlocks(message: FtbotMessage): MessageBlock[] {
 
 export function threadMessage(
   threadId: string,
-  botId: string,
+  chat: FtbotChat,
   message: FtbotMessage,
   seqs: MessageSeqs,
 ): ThreadMessage | null {
   if (message.helperIntro) return null;
-  const blocks = messageBlocks(message);
+  const blocks = messageBlocks(message, chat);
+  const botId = speakerOf(chat, message);
   if (!blocks.length) return null;
   return {
     id: message.id,
@@ -168,8 +186,8 @@ export function threadMessage(
     seq: seqs.seqOf(message),
     role: message.role === "user" ? "user" : "bot",
     blocks,
-    ...(message.role === "user" ? { author: { id: OWNER_ID, name: "" } } : { botId }),
-    ...(cardAnswerable(message.card) ? { runId: cardRunId(message.id) } : {}),
+    ...(message.role === "user" ? { author: { id: OWNER_ID, name: "" } } : botId ? { botId } : {}),
+    ...(chatCardAnswerable(chat, message.card) ? { runId: cardRunId(message.id) } : {}),
     createdAt: new Date(message.at).toISOString(),
   };
 }

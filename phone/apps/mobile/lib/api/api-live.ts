@@ -23,7 +23,7 @@ import {
 import type { ApiRequestContext } from "./api";
 import { captureApiRequestContext, currentApiBase, httpError, noteServerReachable } from "./api";
 import { currentComputer } from "../ftbot/computer";
-import { subscribeBotEvents, subscribeRoster } from "../ftbot/live";
+import { subscribeChatEvents, subscribeRoster } from "../ftbot/live";
 import { fetchServer } from "./server-headers";
 import { currentSessionGeneration } from "./session";
 
@@ -192,9 +192,10 @@ async function subscribeRpcEvents<Event = ThreadEvent>(
 ) {
   if (currentComputer()) {
     try {
-      if (procedure === "threads/subscribe" && typeof input.botId === "string")
-        await subscribeBotEvents(
-          input.botId,
+      const chatId = typeof input.botId === "string" ? input.botId : input.groupId;
+      if (procedure === "threads/subscribe" && typeof chatId === "string")
+        await subscribeChatEvents(
+          { kind: typeof input.botId === "string" ? "bot" : "group", id: chatId },
           typeof input.cursor === "number" ? input.cursor : -1,
           (event) => {
             const frame = read(event);

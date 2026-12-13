@@ -55,6 +55,7 @@ import { ComposerKeyboard } from "./composer-keyboard";
 import { ComposerMentionPicker } from "./composer-mention-picker";
 import { ModelChip, TrailingControls } from "./composer-model-chip";
 import { DictationBar } from "./dictation-bar";
+import { currentComputer } from "../../lib/ftbot/computer";
 
 type NativeEdit = {
   beforeText: string;
@@ -951,7 +952,7 @@ export function ThreadComposer({
                   </View>
                 </Pressable>
               )}
-              {!canSend && botId && !onCall ? (
+              {!canSend && botId && !onCall && !currentComputer() ? (
                 <Pressable
                   accessibilityRole="button"
                   accessibilityLabel={t`Call`}

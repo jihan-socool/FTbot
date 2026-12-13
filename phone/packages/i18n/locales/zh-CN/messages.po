@@ -17454,3 +17454,6 @@ msgstr "有几个问题要问你，请在电脑上回答。"
 
 msgid "Waiting for your decision on the computer."
 msgstr "正在等你在电脑上做决定。"
+
+msgid "This channel is no longer on the computer."
+msgstr "电脑上已经没有这个频道了。"

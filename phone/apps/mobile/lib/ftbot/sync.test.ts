@@ -9,7 +9,7 @@ import {
   liveCursor,
   noteMessage,
   resetLive,
-  subscribeBotEvents,
+  subscribeChatEvents,
 } from "./live";
 import type { FtbotMessage } from "./messages";
 import { ftbotRpc } from "./rpc";
@@ -76,12 +76,14 @@ const text = (id: string, parentId: string | null, at: number, role: "user" | "b
   parentId,
 });
 
+const BOT = { kind: "bot" as const, id: "b1" };
+
 const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
 
 function subscribe(cursor = liveCursor()) {
   const events: FtbotEvent[] = [];
   const abort = new AbortController();
-  const done = subscribeBotEvents("b1", cursor, (event) => events.push(event), abort.signal);
+  const done = subscribeChatEvents(BOT, cursor, (event) => events.push(event), abort.signal);
   done.catch(() => {});
   return { events, abort, done };
 }
@@ -126,9 +128,9 @@ describe("the chat shows the computer's active branch", () => {
     );
     await ftbotRpc(client, "threads/get", { botId: "b1" });
     const { events, abort } = subscribe();
-    noteMessage("t1", "b1", text("d2", "c2", 6), false);
-    noteMessage("t1", "b1", text("d", "c", 7), false);
-    noteMessage("t1", "b1", { ...text("b", "a", 2), text: "b, edited" }, true);
+    noteMessage("t1", BOT, text("d2", "c2", 6), false);
+    noteMessage("t1", BOT, text("d", "c", 7), false);
+    noteMessage("t1", BOT, { ...text("b", "a", 2), text: "b, edited" }, true);
     abort.abort();
     expect(events.map((event) => [event.type, event.payload.messageId])).toEqual([
       ["thread.message.created", "d2"],
@@ -152,7 +154,7 @@ describe("the chat shows the computer's active branch", () => {
     const { client } = computer(({ path }) => (path.startsWith("/api/bots") ? { bots: [bot()] } : page));
     await ftbotRpc(client, "threads/get", { botId: "b1" });
     const { events, abort } = subscribe();
-    noteMessage("t1", "b1", text("d", "c", 9), false);
+    noteMessage("t1", BOT, text("d", "c", 9), false);
     expect(events).toEqual([]);
     page = { messages: tree.slice(0, 3), activeLeafId: "c" };
     const snap = (await ftbotRpc(client, "threads/get", { botId: "b1" })) as ThreadSnapshot;
@@ -174,8 +176,8 @@ describe("the chat follows the computer's open thread", () => {
     push({ kind: "bot", bot: bot({ threadId: "t2" }) });
     await expect(done).rejects.toBeInstanceOf(ChatReload);
     const next = subscribe(before);
-    noteMessage("t1", "b1", text("old", null, 1), false);
-    noteMessage("t2", "b1", text("new", null, 2), false);
+    noteMessage("t1", BOT, text("old", null, 1), false);
+    noteMessage("t2", BOT, text("new", null, 2), false);
     next.abort.abort();
     expect(events).toEqual([]);
     expect(next.events.map((event) => event.type)).toContain("bot.updated");
@@ -201,7 +203,7 @@ describe("the chat follows the computer's open thread", () => {
 
   it("asks once for a fresh read when events after the cursor were dropped", async () => {
     const cursor = liveCursor();
-    for (let index = 0; index < 2_100; index += 1) noteMessage("tx", "b9", text(`m${index}`, null, index), false);
+    for (let index = 0; index < 2_100; index += 1) noteMessage("tx", { kind: "bot", id: "b9" }, text(`m${index}`, null, index), false);
     await expect(subscribe(cursor).done).rejects.toBeInstanceOf(ChatReload);
     const again = subscribe(cursor);
     again.abort.abort();

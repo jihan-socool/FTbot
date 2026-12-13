@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from "vitest";
-import { type FtbotEvent, liveCursor, noteBot, noteMessage, resetLive, subscribeBotEvents } from "./live";
+import { type FtbotEvent, liveCursor, noteBot, noteGroup, noteMessage, resetLive, subscribeChatEvents } from "./live";
 import { cardAnswerRequests, type FtbotMessage, messageBlocks } from "./messages";
 
 const card = (patch: Partial<NonNullable<FtbotMessage["card"]>> = {}): FtbotMessage => ({
@@ -17,9 +17,9 @@ describe("FTbot live events", () => {
     const start = liveCursor();
     const events: FtbotEvent[] = [];
     const abort = new AbortController();
-    void subscribeBotEvents("b1", start, (event) => events.push(event), abort.signal);
-    noteMessage("t1", "b1", card(), false);
-    noteMessage("t1", "b1", card({ answered: "Price" }), true);
+    void subscribeChatEvents({ kind: "bot", id: "b1" }, start, (event) => events.push(event), abort.signal);
+    noteMessage("t1", { kind: "bot", id: "b1" }, card(), false);
+    noteMessage("t1", { kind: "bot", id: "b1" }, card({ answered: "Price" }), true);
     abort.abort();
     expect(events.map((event) => [event.type, event.runId])).toEqual([
       ["run.waiting_input", "card-m1"],
@@ -37,9 +37,32 @@ describe("FTbot live events", () => {
     noteBot({ id: "b1", threadId: "t1", activity: "idle" });
     const events: FtbotEvent[] = [];
     const abort = new AbortController();
-    void subscribeBotEvents("b1", cursor, (event) => events.push(event), abort.signal);
+    void subscribeChatEvents({ kind: "bot", id: "b1" }, cursor, (event) => events.push(event), abort.signal);
     abort.abort();
     expect(events.map((event) => event.type)).toEqual(["run.completed"]);
+  });
+});
+
+describe("FTbot channels", () => {
+  it("replays a channel's events with the speaking bot, not a bot chat's", () => {
+    const cursor = liveCursor();
+    noteGroup({ id: "g1", threadId: "t9", working: true });
+    noteMessage("t9", { kind: "group", id: "g1" }, { id: "m9", role: "bot", kind: "text", text: "Hi", at: 2_000, from: { botId: "b2", name: "B", color: "blue" } }, false);
+    const events: FtbotEvent[] = [];
+    const abort = new AbortController();
+    void subscribeChatEvents({ kind: "group", id: "g1" }, cursor, (event) => events.push(event), abort.signal);
+    void subscribeChatEvents({ kind: "bot", id: "b2" }, cursor, () => events.push({} as FtbotEvent), abort.signal);
+    abort.abort();
+    expect(events.map((event) => [event.type, event.botId])).toEqual([
+      ["run.started", undefined],
+      ["thread.message.created", "b2"],
+    ]);
+  });
+
+  it("sends a channel's plain card to the computer", () => {
+    expect(messageBlocks(card(), { kind: "group", id: "g1" })).toEqual([
+      { kind: "text", text: "Waiting for your decision on the computer." },
+    ]);
   });
 });
 
