@@ -100,6 +100,7 @@ import { ThreadMessageList } from "./thread-message-list";
 import { useThreadPins } from "./thread-pins";
 import { useLatestRowActions, useThreadRows } from "./thread-rows";
 import { useThreadRunError } from "./thread-run-error";
+import { currentComputer } from "../../lib/ftbot/computer";
 
 function isActiveStatus(status: string | undefined): boolean {
   return isRunWorking(status) || isRunWaitingOnUser(status);
@@ -477,7 +478,10 @@ export function Thread({ sessionEpoch, userId }: { sessionEpoch: number; userId:
 
   const openComputer = useCallback(
     (id: string, botName: string) =>
-      router.push({ pathname: "/computer", params: { botId: id, name: botName } }),
+      router.push({
+        pathname: currentComputer() ? "/browser" : "/computer",
+        params: { botId: id, name: botName },
+      }),
     [router],
   );
 
