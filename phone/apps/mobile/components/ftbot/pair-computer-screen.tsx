@@ -109,13 +109,16 @@ export function PairComputerScreen({ sheet = false }: { sheet?: boolean }) {
           text: t`Cancel`,
           style: "cancel",
           onPress: () => {
+            usedLinks.delete(opened);
             scanned.current = false;
+            if (router.canGoBack()) router.back();
+            else router.replace("/");
           },
         },
         { text: t`Pair`, onPress: () => void pair(opened) },
       ],
     );
-  }, [opened, pair, t]);
+  }, [opened, pair, router, t]);
 
   if (paired === null) return null;
   if (paired && !sheet && !opened) return <Redirect href="/" />;
