@@ -120,8 +120,8 @@ export default function BrowserScreen() {
   }, [stage, frame?.width, frame?.height]);
 
   const gesture = useRef({ x: 0, y: 0, moved: false, lastX: 0, lastY: 0 });
-  const latest = useRef({ mine, shown, frame });
-  latest.current = { mine, shown, frame };
+  const latest = useRef({ mine, shown, frame, act });
+  latest.current = { mine, shown, frame, act };
   const touches = useMemo(
     () =>
       PanResponder.create({
@@ -142,14 +142,14 @@ export default function BrowserScreen() {
           const deltaY = -(move.dy - now.lastY) * scale;
           now.lastX = move.dx;
           now.lastY = move.dy;
-          void act(scroll(pagePoint({ x: now.x, y: now.y }, size, page), deltaX, deltaY)).catch(
-            () => undefined,
-          );
+          void latest.current
+            .act(scroll(pagePoint({ x: now.x, y: now.y }, size, page), deltaX, deltaY))
+            .catch(() => undefined);
         },
         onPanResponderRelease: () => {
           const { shown: size, frame: page } = latest.current;
           if (!size || !page || gesture.current.moved) return;
-          void act(click(pagePoint(gesture.current, size, page))).catch(failed);
+          void latest.current.act(click(pagePoint(gesture.current, size, page))).catch(failed);
         },
       }),
     [],
@@ -202,7 +202,9 @@ export default function BrowserScreen() {
   const onType = (text: string) => {
     if (!text) return;
     setTyping("");
-    void act(typed(text)).catch(failed);
+    void (async () => {
+      for (const chunk of typed(text)) await act(chunk);
+    })().catch(failed);
   };
 
   const tool = (

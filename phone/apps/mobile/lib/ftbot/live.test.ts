@@ -123,3 +123,13 @@ describe("MessageSeqs", () => {
     expect(seqs.idUpTo(500)).toBeUndefined();
   });
 });
+
+describe("typed", () => {
+  it("sends long text in pieces without splitting a character", async () => {
+    const { typed } = await import("./browser-live");
+    const text = `${"a".repeat(4095)}😀${"b".repeat(10)}`;
+    const chunks = typed(text);
+    expect(chunks.map((chunk) => chunk.text).join("")).toBe(text);
+    expect(chunks[0]!.text).toHaveLength(4095);
+  });
+});

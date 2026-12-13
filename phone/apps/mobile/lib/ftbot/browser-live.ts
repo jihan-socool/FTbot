@@ -134,8 +134,17 @@ export function key(name: keyof typeof KEYS) {
   return { type: "input_batch", events: [press("keyDown"), press("keyUp")] };
 }
 
+const TYPED_CHUNK = 4096;
+
 export function typed(text: string) {
-  return { type: "input_keyboard", eventType: "char", text: text.slice(0, 4096) };
+  const chunks: { type: "input_keyboard"; eventType: "char"; text: string }[] = [];
+  for (let start = 0; start < text.length; ) {
+    let end = Math.min(start + TYPED_CHUNK, text.length);
+    if (end < text.length && /[\uD800-\uDBFF]/.test(text[end - 1]!)) end -= 1;
+    chunks.push({ type: "input_keyboard", eventType: "char", text: text.slice(start, end) });
+    start = end;
+  }
+  return chunks;
 }
 
 export function webAddress(value: string): string | null {
