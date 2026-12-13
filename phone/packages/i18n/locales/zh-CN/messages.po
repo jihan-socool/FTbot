@@ -17430,3 +17430,9 @@ msgstr "连不上电脑（{reason}）。请确认电脑已开机；如果走 Wi-
 
 msgid "This isn’t available with FTbot yet."
 msgstr "FTbot 暂时还不支持这个功能。"
+
+msgid "Pair with another computer?"
+msgstr "要与另一台电脑配对吗？"
+
+msgid "This iPhone is paired with {paired}. Pairing with the computer in this link replaces it."
+msgstr "这台 iPhone 已和「{paired}」配对。和这个链接里的电脑配对后，会替换掉它。"

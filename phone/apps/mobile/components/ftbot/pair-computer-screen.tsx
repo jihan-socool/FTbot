@@ -5,6 +5,7 @@ import { Redirect, useLocalSearchParams, useRouter } from "expo-router";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
   ActivityIndicator,
+  Alert,
   KeyboardAvoidingView,
   Platform,
   ScrollView,
@@ -15,7 +16,7 @@ import {
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { settledSessionToken, saveSessionToken } from "../../lib/api/session";
-import { adoptPairing, pairComputer } from "../../lib/ftbot/computer";
+import { adoptPairing, currentComputer, pairComputer } from "../../lib/ftbot/computer";
 import { useSideInsets } from "../../lib/layout/side-insets";
 import { announceToScreenReader } from "../../lib/native/announce";
 import { useMobileTokens } from "../../lib/native/native";
@@ -36,7 +37,7 @@ function linkFromParams(params: Record<string, string | string[] | undefined>): 
   return query.get("token") ? `ftbot://pair?${query.toString()}` : null;
 }
 
-export function PairComputerScreen({ showTitle = true }: { showTitle?: boolean }) {
+export function PairComputerScreen({ sheet = false }: { sheet?: boolean }) {
   const { t } = useLingui();
   const tokens = useMobileTokens();
   const sideInsets = useSideInsets();
@@ -48,6 +49,14 @@ export function PairComputerScreen({ showTitle = true }: { showTitle?: boolean }
   const [error, setError] = useState<string | null>(null);
   const [pasted, setPasted] = useState("");
   const scanned = useRef(false);
+  const mounted = useRef(true);
+
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
 
   useEffect(() => {
     void settledSessionToken().then((token) => setPaired(Boolean(token)));
@@ -60,6 +69,7 @@ export function PairComputerScreen({ showTitle = true }: { showTitle?: boolean }
       setError(null);
       const outcome = await pairComputer(link, Device.deviceName ?? "iPhone");
       let message: string;
+      if (!mounted.current) return;
       if (outcome.outcome === "ok") {
         try {
           await adoptPairing(outcome.pairing);
@@ -86,17 +96,35 @@ export function PairComputerScreen({ showTitle = true }: { showTitle?: boolean }
     if (!opened || usedLinks.has(opened) || scanned.current) return;
     usedLinks.add(opened);
     scanned.current = true;
-    void pair(opened);
-  }, [opened, pair]);
+    const paired = currentComputer()?.pairing.name;
+    if (!paired) {
+      void pair(opened);
+      return;
+    }
+    Alert.alert(
+      t`Pair with another computer?`,
+      t`This iPhone is paired with ${paired}. Pairing with the computer in this link replaces it.`,
+      [
+        {
+          text: t`Cancel`,
+          style: "cancel",
+          onPress: () => {
+            scanned.current = false;
+          },
+        },
+        { text: t`Pair`, onPress: () => void pair(opened) },
+      ],
+    );
+  }, [opened, pair, t]);
 
   if (paired === null) return null;
-  if (paired && !opened) return <Redirect href="/" />;
+  if (paired && !sheet && !opened) return <Redirect href="/" />;
 
   const canPaste = isPairingLink(pasted) && !busy;
 
   return (
     <SafeAreaView
-      edges={showTitle ? undefined : ["bottom"]}
+      edges={sheet ? ["bottom"] : undefined}
       style={{ flex: 1, backgroundColor: tokens.background }}
     >
       <KeyboardAvoidingView
@@ -109,7 +137,7 @@ export function PairComputerScreen({ showTitle = true }: { showTitle?: boolean }
           contentContainerStyle={styles.content}
           keyboardShouldPersistTaps="handled"
         >
-          {showTitle ? (
+          {!sheet ? (
             <Text accessibilityRole="header" style={[styles.title, { color: tokens.foreground }]}>
               {t`Pair with computer`}
             </Text>
