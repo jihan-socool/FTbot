@@ -144,7 +144,7 @@ export function listedBot(bot: FtbotBot): ListedBot {
     thinkingLevel: null,
     teamChatAmbientEnabled: false,
     teamChatRules: "",
-    fleetManagement: false,
+    fleetManagement: true,
     replyMode: "chat",
     conversationMode: "shared",
     canEdit: true,
@@ -473,6 +473,36 @@ async function group(client: FtbotClient, input: { groupId?: string }, signal?: 
   return listedGroup(found, bots);
 }
 
+async function fleetBot(client: FtbotClient, botId: unknown, messages: boolean, signal?: AbortSignal) {
+  const found = (await fleet(client, messages, signal)).bots.find((candidate) => candidate.id === botId);
+  if (!found) throw new Error(t`This bot is no longer on the computer.`);
+  return found;
+}
+
+const BOT_FIELDS: Record<string, string> = {
+  name: "name",
+  description: "description",
+  instructions: "soul",
+  notifyOnFinish: "notifications",
+};
+const BOT_GUARDS = new Set(["botId", "expectedInstructions"]);
+
+async function updateBot(
+  client: FtbotClient,
+  input: Record<string, unknown>,
+  signal?: AbortSignal,
+): Promise<ListedBot> {
+  const patch: Record<string, unknown> = {};
+  for (const [key, value] of Object.entries(input)) {
+    if (BOT_GUARDS.has(key) || value === undefined) continue;
+    const field = BOT_FIELDS[key];
+    if (!field) throw new FtbotUnavailable("bots/update");
+    patch[field] = value;
+  }
+  await client.api("PATCH", `/api/bots/${enc(String(input.botId))}`, patch, signal);
+  return listedBot(await fleetBot(client, input.botId, true, signal));
+}
+
 const NO_VOICE = { configured: false, ready: false, transcribe: false, provider: null, voiceId: "" };
 
 /** Answers a Rakazo procedure from the paired FTbot computer. Once `signal` aborts, no further request goes out. */
@@ -494,6 +524,10 @@ export async function ftbotRpc(
       return listedFleet(await fleet(client, true, signal)).bots;
     case "groups/list":
       return listedFleet(await fleet(client, true, signal)).groups;
+    case "bots/get":
+      return listedBot(await fleetBot(client, input.botId, true, signal));
+    case "bots/update":
+      return updateBot(client, input, signal);
     case "groups/get":
       return group(client, input, signal);
     case "botSections/list":
