@@ -52,7 +52,7 @@ export function ConnectionBanner({ status, onRetry }: { status: ConnectionStatus
         </Pressable>
       ) : line.tone === "stop" ? (
         <Pressable onPress={() => router.push("/pair")} hitSlop={10} accessibilityRole="button">
-          <Text style={[type.footnote, { color: theme.accent, fontWeight: "600" }]}>Pair again</Text>
+          <Text style={[type.footnote, { color: theme.accent, fontWeight: "600" }]}>{t("Pair again")}</Text>
         </Pressable>
       ) : null}
     </View>

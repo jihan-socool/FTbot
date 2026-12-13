@@ -43,6 +43,7 @@ export const ZH: Record<string, string> = {
   "Needs you": "需要你处理",
   "Needs you, {n}": "需要你处理，{n} 项",
   "Needs you · {n}": "需要你处理 · {n}",
+  "Pair again": "重新配对",
   "Try again": "重试",
   "Loading your bots…": "正在加载 bot…",
   "Couldn't load your bots. {reason}": "没能加载 bot。{reason}",
