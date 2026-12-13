@@ -2,6 +2,7 @@
 import { splitAttachmentTags, type Tagged } from "../lib/attachments.ts";
 import Markdown from "@ronradtke/react-native-markdown-display";
 import { MenuView, type MenuAction } from "@expo/ui/community/menu";
+import { useRouter } from "expo-router";
 import * as Clipboard from "expo-clipboard";
 import * as Haptics from "expo-haptics";
 import { SymbolView } from "expo-symbols";
@@ -25,6 +26,7 @@ import { t } from "./i18n.ts";
 
 export function ConnectionBanner({ status, onRetry }: { status: ConnectionStatus | null; onRetry(): void }) {
   const theme = useTheme();
+  const router = useRouter();
   const { online, droppedAt, model } = useFtbot();
   const [now, setNow] = useState(Date.now());
   useEffect(() => {
@@ -47,6 +49,10 @@ export function ConnectionBanner({ status, onRetry }: { status: ConnectionStatus
       {line.retry ? (
         <Pressable onPress={onRetry} hitSlop={10} accessibilityRole="button">
           <Text style={[type.footnote, { color: theme.accent, fontWeight: "600" }]}>{t("Try again")}</Text>
+        </Pressable>
+      ) : line.tone === "stop" ? (
+        <Pressable onPress={() => router.push("/pair")} hitSlop={10} accessibilityRole="button">
+          <Text style={[type.footnote, { color: theme.accent, fontWeight: "600" }]}>Pair again</Text>
         </Pressable>
       ) : null}
     </View>
