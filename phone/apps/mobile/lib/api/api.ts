@@ -683,13 +683,31 @@ export type RpcArgs<P extends RpcPath> =
 export function rpc<P extends RpcPath>(proc: P, ...[body, options]: RpcArgs<P>) {
   return request(proc, body, options) as Promise<RpcOutput<P>>;
 }
+function boundedComputerCall(call: Promise<unknown>, options: RpcOptions): Promise<unknown> {
+  const timeoutMs = options.timeoutMs === null ? undefined : (options.timeoutMs ?? RPC_TIMEOUT_MS);
+  const signal = options.signal;
+  return new Promise((resolve, reject) => {
+    const cancel = () => reject(signal?.reason ?? new Error("Request canceled"));
+    if (signal?.aborted) cancel();
+    signal?.addEventListener("abort", cancel, { once: true });
+    const timer =
+      timeoutMs === undefined
+        ? undefined
+        : setTimeout(() => reject(new Error("Request timed out")), timeoutMs);
+    call.then(resolve, reject).finally(() => {
+      clearTimeout(timer);
+      signal?.removeEventListener("abort", cancel);
+    });
+  });
+}
+
 async function request(
   proc: RpcPath,
   body: unknown = {},
   options: RpcOptions = {},
 ): Promise<unknown> {
   const computer = currentComputer() ?? (await loadComputer());
-  if (computer) return ftbotRpc(computer, proc);
+  if (computer) return boundedComputerCall(ftbotRpc(computer, proc), options);
   syncMobileAvatarSession(currentApiBase(), currentSessionGeneration());
   const avatarSnapshotOrder = proc === "threads/get" ? newMobileAvatarSnapshotRequest() : 0;
   const requestSpaceGeneration = spaceSelectionGeneration;
