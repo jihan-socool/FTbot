@@ -150,6 +150,7 @@ export default function GroupScreen() {
       ) : (
         <FlatList
           inverted
+          keyboardShouldPersistTaps="handled"
           data={rows}
           keyExtractor={(row: ChatRow) => row.key}
           contentContainerStyle={{ paddingTop: 10 + barHeight, paddingBottom: 10, flexGrow: 1 }}

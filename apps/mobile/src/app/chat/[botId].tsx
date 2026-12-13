@@ -395,6 +395,7 @@ export default function ChatScreen() {
         <FlatList
           ref={list}
           inverted
+          keyboardShouldPersistTaps="handled"
           data={rows}
           onScroll={(event) => setScrolledUp(event.nativeEvent.contentOffset.y > 400)}
           scrollEventThrottle={100}
