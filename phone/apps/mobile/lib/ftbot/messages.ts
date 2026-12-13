@@ -1,0 +1,186 @@
+import { t } from "@lingui/core/macro";
+import type { MessageBlock, Run, ThreadMessage } from "@rakazo/contracts";
+
+export const OWNER_ID = "ftbot-owner";
+
+/** The fields of the computer's `OptionCardData` (packages/phone-protocol) this app reads. */
+export type FtbotCard = {
+  title: string;
+  subtitle: string;
+  options: string[];
+  answered?: string;
+  answeredText?: string;
+  dismissed?: boolean;
+  expired?: boolean;
+  stopped?: boolean;
+  requestId?: string;
+  tool?: string;
+  questionRequest?: { questions: Array<{ question: string }> };
+};
+
+/** The fields of the computer's `WireMessage` (packages/phone-protocol) this app reads. */
+export type FtbotMessage = {
+  id: string;
+  role: "bot" | "user";
+  kind: string;
+  text?: string;
+  at: number;
+  card?: FtbotCard;
+  helperIntro?: unknown;
+  secret?: { label: string; provided?: boolean; savedAt?: number; dismissed?: boolean; superseded?: boolean; stopped?: boolean };
+  signIn?: { site?: string; done?: boolean; cancelled?: boolean; expired?: boolean; stopped?: boolean; savedLogin?: unknown };
+};
+
+export const cardRunId = (messageId: string) => `card-${messageId}`;
+export const turnRunId = (threadId: string) => `turn-${threadId}`;
+
+export function cardOpen(card: FtbotCard | undefined): card is FtbotCard {
+  return Boolean(card && !card.answered && !card.dismissed && !card.expired && !card.stopped);
+}
+
+/** Message order for Rakazo's numeric `seq`: the computer orders by time and names messages by id. */
+export class MessageSeqs {
+  private readonly seqs = new Map<string, number>();
+  private readonly ids = new Map<number, string>();
+
+  seqOf(message: FtbotMessage): number {
+    const known = this.seqs.get(message.id);
+    if (known !== undefined) return known;
+    let seq = Math.max(0, Math.floor(message.at));
+    while (this.ids.has(seq)) seq += 1;
+    this.seqs.set(message.id, seq);
+    this.ids.set(seq, message.id);
+    return seq;
+  }
+
+  idOf(seq: number): string | undefined {
+    return this.ids.get(seq);
+  }
+}
+
+function handoffText(message: FtbotMessage): string | null {
+  const { secret, signIn } = message;
+  if (secret && !(secret.provided || secret.savedAt || secret.dismissed || secret.superseded || secret.stopped)) {
+    const label = secret.label;
+    return t`Wants a password or key: ${label}. Answer it on the computer.`;
+  }
+  if (signIn && !(signIn.done || signIn.cancelled || signIn.expired || signIn.stopped || signIn.savedLogin)) {
+    const site = signIn.site ?? "";
+    return t`Wants you to sign in to ${site}. Sign in on the computer.`;
+  }
+  return null;
+}
+
+export function messageBlocks(message: FtbotMessage): MessageBlock[] {
+  const card = message.card;
+  if (card) {
+    const settled = !cardOpen(card);
+    return [
+      {
+        kind: "ask",
+        text: card.title,
+        ...(card.subtitle ? { detail: card.subtitle } : {}),
+        status: settled ? "answered" : "pending",
+        ...(card.answeredText || card.answered ? { answer: card.answeredText ?? card.answered } : {}),
+        ...(card.expired ? { expired: true as const } : {}),
+        ...(card.options.length ? { actions: card.options.map((label) => ({ id: label, label })) } : {}),
+      },
+    ];
+  }
+  const handoff = handoffText(message);
+  if (handoff) return [{ kind: "text", text: handoff }];
+  if (message.kind === "digest" || message.kind === "compaction" || message.kind === "activity") return [];
+  const text = message.text?.trim();
+  return text ? [{ kind: "text", text }] : [];
+}
+
+export function threadMessage(
+  threadId: string,
+  botId: string,
+  message: FtbotMessage,
+  seqs: MessageSeqs,
+): ThreadMessage | null {
+  if (message.helperIntro) return null;
+  const blocks = messageBlocks(message);
+  if (!blocks.length) return null;
+  return {
+    id: message.id,
+    threadId,
+    seq: seqs.seqOf(message),
+    role: message.role === "user" ? "user" : "bot",
+    blocks,
+    ...(message.role === "user" ? { author: { id: OWNER_ID, name: "" } } : { botId }),
+    ...(cardOpen(message.card) ? { runId: cardRunId(message.id) } : {}),
+    createdAt: new Date(message.at).toISOString(),
+  };
+}
+
+export function syntheticRun(
+  id: string,
+  botId: string,
+  threadId: string,
+  status: "running" | "waiting_input",
+  at: number,
+): Run {
+  const createdAt = new Date(at).toISOString();
+  return {
+    id,
+    userId: OWNER_ID,
+    botId,
+    threadId,
+    taskId: threadId,
+    status,
+    trigger: "user",
+    routineId: null,
+    modelProvider: null,
+    modelId: null,
+    error: null,
+    startedAt: createdAt,
+    completedAt: null,
+    createdAt,
+  };
+}
+
+export type CardRequest = { method: "POST" | "PATCH"; path: string; json: unknown };
+
+const ANSWER_PREAMBLE = "The user answered your questions.";
+
+function questionAnswer(questions: ReadonlyArray<{ question: string }>, answer: string): string {
+  const question = questions[0]?.question;
+  if (!question || !answer.trim()) return answer;
+  if (/[\r\n]/.test(question) || /[\r\n]/.test(answer))
+    return `${ANSWER_PREAMBLE}\n\nAnswers (JSON):\n${JSON.stringify([[question, answer.trim()]])}`;
+  return `${ANSWER_PREAMBLE}\n\nQ: ${question}\nA: ${answer.trim()}`;
+}
+
+export const answerSendId = (messageId: string): string =>
+  `answer-${messageId.replace(/[^A-Za-z0-9_-]/g, "_")}`.padEnd(16, "_").slice(0, 80);
+
+/** The requests that answer a card as the FTbot desktop app does: a live provider ask goes to its thread's respond
+ * route; any other card is marked answered and the answer is sent as a message. */
+export function cardAnswerRequests(
+  botId: string,
+  threadId: string,
+  messageId: string,
+  card: FtbotCard,
+  answer: string,
+  dismiss: boolean,
+): CardRequest[] {
+  const enc = encodeURIComponent;
+  const cardPath = `/api/bots/${enc(botId)}/cards/${enc(messageId)}`;
+  if (dismiss) return [{ method: "PATCH", path: cardPath, json: { dismissed: true, threadId } }];
+  if (card.requestId) {
+    const questions = card.questionRequest?.questions;
+    const message = questions ? questionAnswer(questions, answer) : answer;
+    const response = card.tool
+      ? { behavior: answer === "Deny" ? "deny" : "allow" }
+      : { behavior: "answer", message };
+    return [
+      { method: "POST", path: `/api/threads/${enc(threadId)}/respond`, json: { requestId: card.requestId, ...response } },
+    ];
+  }
+  return [
+    { method: "PATCH", path: cardPath, json: { answered: answer, dismissed: true, threadId } },
+    { method: "POST", path: `/api/bots/${enc(botId)}/messages`, json: { text: answer, threadId, sendId: answerSendId(messageId) } },
+  ];
+}

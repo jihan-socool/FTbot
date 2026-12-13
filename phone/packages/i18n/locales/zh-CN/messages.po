@@ -17436,3 +17436,15 @@ msgstr "要与另一台电脑配对吗？"
 
 msgid "This iPhone is paired with {paired}. Pairing with the computer in this link replaces it."
 msgstr "这台 iPhone 已和「{paired}」配对。和这个链接里的电脑配对后，会替换掉它。"
+
+msgid "Wants a password or key: {label}. Answer it on the computer."
+msgstr "需要密码或密钥：{label}。请在电脑上填写。"
+
+msgid "Wants you to sign in to {site}. Sign in on the computer."
+msgstr "需要你登录 {site}。请在电脑上登录。"
+
+msgid "This bot is no longer on the computer."
+msgstr "电脑上已经没有这个 bot 了。"
+
+msgid "This request is no longer waiting for an answer."
+msgstr "这个请求已经不需要回答了。"

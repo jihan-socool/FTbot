@@ -707,7 +707,7 @@ async function request(
   options: RpcOptions = {},
 ): Promise<unknown> {
   const computer = currentComputer() ?? (await loadComputer());
-  if (computer) return boundedComputerCall(ftbotRpc(computer, proc), options);
+  if (computer) return boundedComputerCall(ftbotRpc(computer, proc, body), options);
   syncMobileAvatarSession(currentApiBase(), currentSessionGeneration());
   const avatarSnapshotOrder = proc === "threads/get" ? newMobileAvatarSnapshotRequest() : 0;
   const requestSpaceGeneration = spaceSelectionGeneration;

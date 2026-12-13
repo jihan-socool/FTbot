@@ -1,9 +1,37 @@
 import { t } from "@lingui/core/macro";
-import type { ListedBot, Me, RpcPath, SpaceNavigation } from "@rakazo/contracts";
+import type {
+  ListedBot,
+  Me,
+  RpcPath,
+  SpaceNavigation,
+  ThreadMessage,
+  ThreadMessagePage,
+  ThreadSnapshot,
+} from "@rakazo/contracts";
 import type { FtbotClient } from "./client";
+import {
+  cardFor,
+  FTBOT_SPACE_ID,
+  isWorking,
+  liveCursor,
+  noteBot,
+  noteMessage,
+  noteMessages,
+  seqsFor,
+} from "./live";
+import {
+  cardAnswerRequests,
+  cardOpen,
+  cardRunId,
+  type FtbotMessage,
+  OWNER_ID,
+  syntheticRun,
+  threadMessage,
+  turnRunId,
+} from "./messages";
 
-export const FTBOT_SPACE_ID = "ftbot";
-const OWNER_ID = "ftbot-owner";
+export { FTBOT_SPACE_ID };
+const PAGE = 50;
 
 /** The fields of the computer's `WireBot` (packages/phone-protocol) this app reads. */
 type FtbotBot = {
@@ -18,6 +46,7 @@ type FtbotBot = {
   pinned?: boolean;
   hidden?: boolean;
   activity?: string;
+  busy?: boolean;
   messages?: Array<{ text?: string; createdAt?: number; at?: number }>;
 };
 
@@ -117,9 +146,17 @@ function me(client: FtbotClient): Me {
   };
 }
 
+async function fleet(client: FtbotClient, messages: boolean): Promise<FtbotBot[]> {
+  const reply = await client.api<{ bots: FtbotBot[] }>(
+    "GET",
+    `/api/bots?messages=${messages ? 1 : 0}`,
+  );
+  for (const bot of reply.bots) noteBot(bot);
+  return reply.bots;
+}
+
 async function bots(client: FtbotClient): Promise<ListedBot[]> {
-  const fleet = await client.api<{ bots: FtbotBot[] }>("GET", "/api/bots?messages=1");
-  return fleet.bots.filter((bot) => !bot.hidden).map(listedBot);
+  return (await fleet(client, true)).filter((bot) => !bot.hidden).map(listedBot);
 }
 
 async function navigation(client: FtbotClient): Promise<SpaceNavigation> {
@@ -149,8 +186,131 @@ async function navigation(client: FtbotClient): Promise<SpaceNavigation> {
   };
 }
 
+type Target = { botId?: string; groupId?: string };
+type Page = { messages: FtbotMessage[]; hasMore?: boolean };
+const enc = encodeURIComponent;
+
+async function targetBot(client: FtbotClient, input: Target, procedure: string): Promise<FtbotBot> {
+  if (!input.botId) throw new FtbotUnavailable(procedure);
+  const bot = (await fleet(client, false)).find((candidate) => candidate.id === input.botId);
+  if (!bot) throw new Error(t`This bot is no longer on the computer.`);
+  return bot;
+}
+
+function pageMessages(bot: FtbotBot, page: Page): ThreadMessage[] {
+  noteMessages(bot.threadId, bot.id, page.messages);
+  const seqs = seqsFor(bot.threadId);
+  return page.messages.flatMap((message) => threadMessage(bot.threadId, bot.id, message, seqs) ?? []);
+}
+
+const olderCursor = (page: Page, messages: ThreadMessage[]) =>
+  page.hasMore && messages[0] ? messages[0].seq : null;
+
+async function snapshot(client: FtbotClient, input: Target): Promise<ThreadSnapshot> {
+  const bot = await targetBot(client, input, "threads/get");
+  const cursor = liveCursor();
+  const page = await client.api<Page>(
+    "GET",
+    `/api/threads/${enc(bot.threadId)}/messages?limit=${PAGE}`,
+  );
+  const messages = pageMessages(bot, page);
+  const now = Date.now();
+  const activeRuns = [
+    ...(isWorking(bot.threadId)
+      ? [syntheticRun(turnRunId(bot.threadId), bot.id, bot.threadId, "running", now)]
+      : []),
+    ...page.messages
+      .filter((message) => cardOpen(message.card))
+      .map((message) =>
+        syntheticRun(cardRunId(message.id), bot.id, bot.threadId, "waiting_input", message.at),
+      ),
+  ];
+  return {
+    threadId: bot.threadId,
+    spaceId: FTBOT_SPACE_ID,
+    cursor,
+    messages,
+    olderCursor: olderCursor(page, messages),
+    botId: bot.id,
+    run: activeRuns[0] ?? null,
+    activeRuns,
+  };
+}
+
+async function olderPage(
+  client: FtbotClient,
+  input: Target & { before?: number },
+): Promise<ThreadMessagePage> {
+  const bot = await targetBot(client, input, "threads/messages");
+  const before = input.before === undefined ? undefined : seqsFor(bot.threadId).idOf(input.before);
+  if (input.before !== undefined && !before)
+    return { threadId: bot.threadId, messages: [], olderCursor: null };
+  const page = await client.api<Page>(
+    "GET",
+    `/api/threads/${enc(bot.threadId)}/messages?limit=${PAGE}${before ? `&before=${enc(before)}` : ""}`,
+  );
+  const messages = pageMessages(bot, page);
+  return { threadId: bot.threadId, messages, olderCursor: olderCursor(page, messages) };
+}
+
+const SEND_ID = /^[A-Za-z0-9_-]{16,80}$/;
+
+function sendId(nonce: string | undefined): string {
+  if (nonce && SEND_ID.test(nonce)) return nonce;
+  const random = Array.from(crypto.getRandomValues(new Uint8Array(12)), (byte) =>
+    byte.toString(16).padStart(2, "0"),
+  ).join("");
+  return `send-${(nonce ?? random).replace(/[^A-Za-z0-9_-]/g, "_")}`.padEnd(16, "_").slice(0, 80);
+}
+
+async function send(
+  client: FtbotClient,
+  input: Target & { text?: string; artifactIds?: string[]; clientNonce?: string },
+) {
+  if (input.artifactIds?.length) throw new FtbotUnavailable("threads/send");
+  const bot = await targetBot(client, input, "threads/send");
+  const reply = await client.api<{ message?: FtbotMessage; threadId?: string }>(
+    "POST",
+    `/api/bots/${enc(bot.id)}/messages`,
+    { text: input.text ?? "", threadId: bot.threadId, sendId: sendId(input.clientNonce) },
+  );
+  const threadId = reply.threadId ?? bot.threadId;
+  const sent = reply.message ? noteMessage(threadId, bot.id, reply.message, false) : null;
+  return { taskId: threadId, runId: turnRunId(threadId), seq: sent?.seq ?? Date.now() };
+}
+
+async function answer(
+  client: FtbotClient,
+  input: Target & { messageId: string; answer: string; dismiss?: true },
+) {
+  const open = cardFor(input.messageId);
+  if (!open || (input.botId && open.botId !== input.botId))
+    throw new Error(t`This request is no longer waiting for an answer.`);
+  for (const step of cardAnswerRequests(
+    open.botId,
+    open.threadId,
+    input.messageId,
+    open.card,
+    input.answer,
+    input.dismiss === true,
+  ))
+    await client.api(step.method, step.path, step.json);
+  return { ok: true as const };
+}
+
+async function markRead(client: FtbotClient, input: Target) {
+  const bot = await targetBot(client, input, "threads/markRead");
+  await client.api("POST", `/api/bots/${enc(bot.id)}/read`, { threadId: bot.threadId });
+  return { ok: true as const, unreadAfterSeq: null };
+}
+
 /** Answers a Rakazo procedure from the paired FTbot computer. */
-export async function ftbotRpc(client: FtbotClient, procedure: RpcPath): Promise<unknown> {
+export async function ftbotRpc(
+  client: FtbotClient,
+  procedure: RpcPath,
+  body: unknown = {},
+): Promise<unknown> {
+  const input = (body ?? {}) as Record<string, unknown> & Target;
   switch (procedure) {
     case "me":
       return me(client);
@@ -161,6 +321,18 @@ export async function ftbotRpc(client: FtbotClient, procedure: RpcPath): Promise
     case "groups/list":
     case "botSections/list":
       return [];
+    case "threads/get":
+      return snapshot(client, input);
+    case "threads/head":
+      return { threadId: (await targetBot(client, input, procedure)).threadId, cursor: liveCursor() };
+    case "threads/messages":
+      return olderPage(client, input as Target & { before?: number });
+    case "threads/send":
+      return send(client, input);
+    case "threads/answer":
+      return answer(client, input as Target & { messageId: string; answer: string; dismiss?: true });
+    case "threads/markRead":
+      return markRead(client, input);
     default:
       throw new FtbotUnavailable(procedure);
   }

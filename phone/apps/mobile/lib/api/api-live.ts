@@ -23,6 +23,7 @@ import {
 import type { ApiRequestContext } from "./api";
 import { captureApiRequestContext, currentApiBase, httpError, noteServerReachable } from "./api";
 import { currentComputer } from "../ftbot/computer";
+import { subscribeBotEvents, subscribeRoster } from "../ftbot/live";
 import { fetchServer } from "./server-headers";
 import { currentSessionGeneration } from "./session";
 
@@ -190,11 +191,30 @@ async function subscribeRpcEvents<Event = ThreadEvent>(
   ) => Event | null,
 ) {
   if (currentComputer()) {
-    await new Promise<void>((resolve) => {
-      if (signal.aborted) resolve();
-      else signal.addEventListener("abort", () => resolve(), { once: true });
-    });
-    onClose();
+    try {
+      if (procedure === "threads/subscribe" && typeof input.botId === "string")
+        await subscribeBotEvents(
+          input.botId,
+          typeof input.cursor === "number" ? input.cursor : -1,
+          (event) => {
+            const frame = read(event);
+            if (frame !== null) onEvent(frame);
+          },
+          signal,
+        );
+      else if (procedure === "notifications/subscribe")
+        await subscribeRoster(() => {
+          const frame = read({ type: "roster" });
+          if (frame !== null) onEvent(frame);
+        }, signal);
+      else
+        await new Promise<void>((resolve) => {
+          if (signal.aborted) resolve();
+          else signal.addEventListener("abort", () => resolve(), { once: true });
+        });
+    } finally {
+      onClose();
+    }
     return;
   }
   const current = () =>
