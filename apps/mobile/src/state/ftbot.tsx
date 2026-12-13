@@ -6,7 +6,7 @@ import { AppState } from "react-native";
 import type { ConnectionStatus } from "../core/connection.ts";
 import type { EventStream } from "../core/http.ts";
 import { ApiError, FtbotClient } from "../lib/client.ts";
-import { busyThread, cardAnswerRequests, emptyModel, unconfirmedSends, liveTurnId, reduce, unreadThreads, waitingThreads, type BotQueuedMessages, type Model, type OptionCardData, type SearchHit, type Outgoing, type ServerFrame, type WireBot, type WireGroup, type WireMessage } from "../lib/model.ts";
+import { busyThread, cardAnswerRequests, emptyModel, unconfirmedSends, liveTurnId, reduce, unreadThreads, otherAskThreads, waitingThreads, type BotQueuedMessages, type Model, type OptionCardData, type SearchHit, type Outgoing, type ServerFrame, type WireBot, type WireGroup, type WireMessage } from "../lib/model.ts";
 import * as Crypto from "expo-crypto";
 import { toBase64 } from "../core/bytes.ts";
 import type { AppTrigger, Routine, RoutineRun, WebhookTrigger } from "../lib/routines.ts";
@@ -118,6 +118,8 @@ export function FtbotProvider({ children }: { children: ReactNode }) {
   const [status, setStatus] = useState<ConnectionStatus | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [model, dispatch] = useReducer(reduce, undefined, emptyModel);
+  const modelRef = useRef(model);
+  modelRef.current = model;
   const [outbox, setOutbox] = useState<Outgoing[]>([]);
   const outboxNow = useRef(outbox);
   outboxNow.current = outbox;
@@ -150,7 +152,11 @@ export function FtbotProvider({ children }: { children: ReactNode }) {
   const loadAll = useCallback(async (client: FtbotClient) => {
     type Paged = { messages?: WireMessage[]; hasMore?: boolean; activeLeafId?: string | null };
     const fleet = await client.api<{ bots: Array<WireBot & Paged>; groups?: Array<WireGroup & Paged>; botQueuedMessages?: BotQueuedMessages }>("GET", `/api/bots?messages=${FLEET_MESSAGES}`);
+    const others = otherAskThreads({ ...modelRef.current, bots: fleet.bots, groups: fleet.groups ?? [] });
     dispatch({ type: "fleet", bots: fleet.bots, groups: fleet.groups ?? [], queued: fleet.botQueuedMessages ?? {} });
+    await Promise.all(others.map((threadId) => fetchPage(client, threadId, "")
+      .then((page) => dispatch({ type: "thread", threadId, messages: page.messages, more: page.hasMore === true, leaf: page.activeLeafId }))
+      .catch(() => {})));
     dispatch({ type: "reloaded" });
   }, []);
 

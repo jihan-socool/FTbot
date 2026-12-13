@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { answerSendId, applyFrame, handoffText, NOT_CONFIRMED, restoredOutbox, unconfirmedSends, chatRows, firstUnread, botStatus, cardAnswerRequests, cardOpen, busyThread, currentStep, quietRow, threadWorking, emptyModel, homeSections, needsYou, liveTurnId, unreadThreads, lastLine, messageText, openAsks, reduce, visibleMessages, waitingThreads, workLine, groupMembers, groupWorking, homeChannels, threadLastLine, contextUse, openChats, pinnedMessage, type OptionCardData, type WireBot, type WireGroup, type WireMessage } from "../src/lib/model.ts";
+import { answerSendId, applyFrame, handoffText, NOT_CONFIRMED, restoredOutbox, unconfirmedSends, chatRows, firstUnread, botStatus, cardAnswerRequests, cardOpen, busyThread, currentStep, quietRow, threadWorking, emptyModel, homeSections, needsYou, liveTurnId, unreadThreads, lastLine, messageText, openAsks, otherAskThreads, reduce, visibleMessages, waitingThreads, workLine, groupMembers, groupWorking, homeChannels, threadLastLine, contextUse, openChats, pinnedMessage, type OptionCardData, type WireBot, type WireGroup, type WireMessage } from "../src/lib/model.ts";
 import { connectionLine, connectionSummary, routeHost, routeKind } from "../src/ui/connection-line.ts";
 
 const bot = (fields: Partial<WireBot> = {}): WireBot => ({ id: "b1", threadId: "t1", name: "Scout", title: "", description: "", notifications: true, color: "blue", avatarUrl: null, unread: false, ...fields }) as WireBot;
@@ -149,14 +149,12 @@ describe("the fleet and what needs you", () => {
     expect(openAsks(model).waiting).toEqual([]);
   });
 
-  it("forgets other conversations on a full sync, so a card answered on the computer while away does not stay listed", () => {
-    const tasks = [{ threadId: "t1", title: "One" }, { threadId: "t2", title: "Two", activity: "waiting-on-you" }] as WireBot["tasks"];
-    let model = reduce(emptyModel(), { type: "fleet", bots: [{ ...bot({ tasks }), messages: [] }] });
+  it("names the loaded conversations other than the current ones that hold a request, for a full sync to reload", () => {
+    const tasks = [{ threadId: "t1", title: "One" }, { threadId: "t2", title: "Two" }, { threadId: "t3", title: "Three" }] as WireBot["tasks"];
+    let model = reduce(emptyModel(), { type: "fleet", bots: [{ ...bot({ tasks }), messages: [{ ...text("q0", ""), kind: "options", card: card() } as WireMessage] }] });
     model = reduce(model, { type: "thread", threadId: "t2", messages: [{ ...text("q1", ""), kind: "options", card: card() } as WireMessage], more: false });
-    expect(openAsks(model).asks).toHaveLength(1);
-    model = reduce(model, { type: "fleet", bots: [{ ...bot({ tasks: [tasks![0]!, { ...tasks![1]!, activity: "idle" }] }), messages: [] }] });
-    expect(model.threads.t2).toBeUndefined();
-    expect(openAsks(model)).toMatchObject({ asks: [], waiting: [] });
+    model = reduce(model, { type: "thread", threadId: "t3", messages: [text("m1", "hi")], more: false });
+    expect(otherAskThreads(model)).toEqual(["t2"]);
   });
 
   it("keeps open cards from a bot's other loaded threads after it switches chats", () => {

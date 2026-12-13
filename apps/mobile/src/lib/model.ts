@@ -112,13 +112,6 @@ export function reduce(model: Model, action: Action): Model {
         absorbPage(pages, group.threadId, { messages, hasMore, activeLeafId });
         return group as WireGroup;
       }) ?? model.groups;
-      const current = new Set([...bots, ...groups].map((item) => item.threadId));
-      for (const threadId of Object.keys(pages.threads)) {
-        if (current.has(threadId)) continue;
-        delete pages.threads[threadId];
-        delete pages.more[threadId];
-        delete pages.leaves[threadId];
-      }
       return { ...model, bots, groups, queued: action.queued ?? model.queued, ...pages, synced: true };
     }
     case "sent": {
@@ -327,6 +320,14 @@ export function openAsks(model: Model): { asks: Ask[]; handoffs: Handoff[]; wait
 }
 
 type WaitingThread = Waiting & { task: boolean };
+
+/** Loaded conversations, other than a bot's or channel's current one, that hold a request: a full sync reloads them,
+ * so one settled on the computer meanwhile leaves the list. */
+export function otherAskThreads(model: Model): string[] {
+  const current = new Set([...model.bots, ...model.groups].map((item) => item.threadId));
+  const { asks, handoffs } = openAsks(model);
+  return [...new Set([...asks, ...handoffs].map((item) => item.threadId))].filter((threadId) => !current.has(threadId));
+}
 
 /** The conversations the computer marks as waiting on the person, loaded on this phone or not: each conversation of a
  * bot that waits, or the bot's current one when only the bot as a whole does. */
