@@ -33,6 +33,7 @@ import {
 
 export { FTBOT_SPACE_ID };
 const PAGE = 50;
+const PREVIEW_MESSAGES = 10;
 
 /** The fields of the computer's `WireBot` (packages/phone-protocol) this app reads. */
 type FtbotBot = {
@@ -86,7 +87,7 @@ export function listedBot(bot: FtbotBot): ListedBot {
   const last = bot.messages?.findLast((message) =>
     messageBlocks(message).some((block) => block.kind === "text" || block.kind === "ask"),
   );
-  const lastAt = iso(last?.at);
+  const lastAt = iso((last ?? bot.messages?.at(-1))?.at);
   return {
     id: bot.id,
     spaceId: FTBOT_SPACE_ID,
@@ -157,7 +158,7 @@ function me(client: FtbotClient): Me {
 async function fleet(client: FtbotClient, messages: boolean): Promise<FtbotBot[]> {
   const reply = await client.api<{ bots: FtbotBot[] }>(
     "GET",
-    `/api/bots?messages=${messages ? 1 : 0}`,
+    `/api/bots?messages=${messages ? PREVIEW_MESSAGES : 0}`,
   );
   for (const bot of reply.bots) noteBot(bot);
   return reply.bots;
