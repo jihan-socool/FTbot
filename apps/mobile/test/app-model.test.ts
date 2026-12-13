@@ -150,11 +150,12 @@ describe("the fleet and what needs you", () => {
   });
 
   it("names the loaded conversations other than the current ones that hold a request, for a full sync to reload", () => {
-    const tasks = [{ threadId: "t1", title: "One" }, { threadId: "t2", title: "Two" }, { threadId: "t3", title: "Three" }] as WireBot["tasks"];
+    const tasks = [{ threadId: "t1", title: "One" }, { threadId: "t2", title: "Two" }, { threadId: "t3", title: "Three" }, { threadId: "t4", title: "Four", activity: "waiting-on-you" }] as WireBot["tasks"];
     let model = reduce(emptyModel(), { type: "fleet", bots: [{ ...bot({ tasks }), messages: [{ ...text("q0", ""), kind: "options", card: card() } as WireMessage] }] });
     model = reduce(model, { type: "thread", threadId: "t2", messages: [{ ...text("q1", ""), kind: "options", card: card() } as WireMessage], more: false });
     model = reduce(model, { type: "thread", threadId: "t3", messages: [text("m1", "hi")], more: false });
-    expect(otherAskThreads(model)).toEqual(["t2"]);
+    model = reduce(model, { type: "thread", threadId: "t4", messages: [text("m2", "hi")], more: false });
+    expect(otherAskThreads(model)).toEqual(["t2", "t4"]);
   });
 
   it("keeps open cards from a bot's other loaded threads after it switches chats", () => {
