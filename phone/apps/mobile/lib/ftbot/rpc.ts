@@ -11,6 +11,7 @@ import type {
   ThreadSnapshot,
 } from "@rakazo/contracts";
 import type { FtbotClient } from "./client";
+import { routinesRpc } from "./routines";
 import {
   cardFor,
   FTBOT_SPACE_ID,
@@ -513,7 +514,12 @@ export async function ftbotRpc(
       return answer(client, input as Target & { messageId: string; answer: string; dismiss?: true }, signal);
     case "threads/markRead":
       return markRead(client, input, signal);
-    default:
-      throw new FtbotUnavailable(procedure);
+    default: {
+      const routines = procedure.startsWith("routines/")
+        ? await routinesRpc(client, procedure, input)
+        : undefined;
+      if (routines === undefined) throw new FtbotUnavailable(procedure);
+      return routines;
+    }
   }
 }

@@ -17457,3 +17457,12 @@ msgstr "正在等你在电脑上做决定。"
 
 msgid "This channel is no longer on the computer."
 msgstr "电脑上已经没有这个频道了。"
+
+msgid "A routine on FTbot runs on one schedule."
+msgstr "FTbot 的定时任务只能设一个时间安排。"
+
+msgid "Choose when this routine runs."
+msgstr "请选择这个定时任务什么时候运行。"
+
+msgid "This routine is no longer on the computer."
+msgstr "电脑上已经没有这个定时任务了。"
