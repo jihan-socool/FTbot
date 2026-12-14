@@ -17374,3 +17374,66 @@ msgstr "零資料保留"
 #: apps/web/src/components/vault/VaultItemEditor.tsx
 msgid "ZIP or postal code"
 msgstr "郵遞區號"
+
+msgid "Paired, but this iPhone could not keep the pairing: {reason}"
+msgstr "已配對，但這台 iPhone 沒能儲存配對：{reason}"
+
+msgid "On the computer, open FTbot, choose Settings → Phone & devices, and scan the QR code it shows."
+msgstr "在電腦上打開 FTbot，進入「設定 → 手機和裝置」，掃描顯示的 QR 碼。"
+
+msgid "Camera access is off. Turn it on in Settings, or paste the pairing link below."
+msgstr "相機權限已關閉。請在「設定」裡打開，或在下面貼上配對連結。"
+
+msgid "FTbot uses the camera to read the QR code."
+msgstr "FTbot 用相機掃描 QR 碼。"
+
+msgid "Allow camera"
+msgstr "允許使用相機"
+
+msgid "Pairing…"
+msgstr "正在配對…"
+
+msgid "This needs a newer FTbot on the computer. Update FTbot there, then try again."
+msgstr "需要電腦上裝更新版本的 FTbot。請在電腦上更新後再試。"
+
+msgid "Browser control is off for this iPhone. On the computer, open Settings → Phone & devices and turn on \"Allow browser control\" for it."
+msgstr "這台 iPhone 沒有瀏覽器控制權限。請在電腦上打開「設定 → 手機和裝置」，為它打開「Allow browser control」。"
+
+msgid "Computer access is off for this iPhone. On the computer, open Settings → Phone & devices and turn it on for it."
+msgstr "這台 iPhone 沒有電腦存取權限。請在電腦上打開「設定 → 手機和裝置」，為它打開。"
+
+msgid "The computer answered {status}."
+msgstr "電腦回傳了 {status}。"
+
+msgid "This computer runs a newer FTbot. Update the app on this iPhone."
+msgstr "這台電腦上的 FTbot 版本較新。請更新這台 iPhone 上的 App。"
+
+msgid "This computer has no encrypted connection yet. Update FTbot on the computer."
+msgstr "這台電腦還不支援加密連線。請更新電腦上的 FTbot。"
+
+msgid "That is not an FTbot pairing code."
+msgstr "這不是 FTbot 的配對碼。"
+
+msgid "The pairing code names no way to reach the computer."
+msgstr "配對碼裡沒有可以連到電腦的位址。"
+
+msgid "The computer did not give this iPhone a token."
+msgstr "電腦沒有給這台 iPhone 發放憑證。"
+
+msgid "The computer refused this code. It may have expired: show a new one and scan again."
+msgstr "電腦拒絕了這個配對碼，可能已過期。請在電腦上重新顯示 QR 碼再掃。"
+
+msgid "The computer's key does not match the QR code."
+msgstr "電腦的金鑰和 QR 碼不一致。"
+
+msgid "Could not reach the computer ({reason}). Check that it is on and, for Wi-Fi, that this iPhone is on the same network."
+msgstr "連不上電腦（{reason}）。請確認電腦已開機；如果走 Wi-Fi，請確認 iPhone 在同一網路。"
+
+msgid "This isn’t available with FTbot yet."
+msgstr "FTbot 暫時還不支援這個功能。"
+
+msgid "Pair with another computer?"
+msgstr "要與另一台電腦配對嗎？"
+
+msgid "This iPhone is paired with {paired}. Pairing with the computer in this link replaces it."
+msgstr "這台 iPhone 已和「{paired}」配對。和這個連結裡的電腦配對後，會取代它。"
