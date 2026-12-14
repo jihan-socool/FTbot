@@ -249,11 +249,12 @@ it("omits hidden credential settings and protected answers from saved secret req
 it("deletes the old cache format, including other scopes, before restoring saved chats", async () => {
   state.files.set("cache/saved-chats-v1/old-session/space-a/inbox.json", "private-placeholder");
   state.files.set("cache/saved-chats-v1/other-session/space-b/bot.json", "private-placeholder");
+  state.files.set("cache/saved-chats-v2/other-session/space-b/bot.json", "private-placeholder");
   state.verified = verified;
   expect(await loadSavedInbox()).toBeNull();
   expect(state.files.size).toBe(0);
   writeSavedThread(scope, "bot:bot-a", thread(1));
-  expect([...state.files.keys()][0]).toContain("saved-chats-v2");
+  expect([...state.files.keys()][0]).toContain("saved-chats-v3");
 });
 
 it("knows a Space's scope once read, while the session and selection still match", async () => {
@@ -304,6 +305,16 @@ it("caps total bytes across Spaces before admitting another transcript", () => {
   expect(bytes).toBeLessThanOrEqual(SAVED_CHATS_MAX_BYTES);
   expect(state.files.size).toBeLessThan(SAVED_CHATS);
   expect(readSavedThread(scope, "bot:bot-0")).toBeNull();
+});
+
+it("keeps saved chats encrypted, and unreadable after a clear even if a copy stays", () => {
+  writeSavedThread(scope, "bot:bot-a", thread(1));
+  const [path, sealed] = [...state.files.entries()][0]!;
+  expect(sealed).not.toContain("messages");
+  expect(readSavedThread(scope, "bot:bot-a")?.messages).toHaveLength(1);
+  clearSavedChats();
+  state.files.set(path, sealed);
+  expect(readSavedThread(scope, "bot:bot-a")).toBeNull();
 });
 
 it("clears everything", () => {
