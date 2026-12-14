@@ -9,6 +9,7 @@ import { fontWeight, typeScale } from "@rakazo/ui-tokens";
 import { useState } from "react";
 import { StyleSheet, Text, TextInput, View } from "react-native";
 import { errorText } from "../../lib/api/user-error";
+import { usePaired } from "../../lib/ftbot/paired";
 import type { MobileArtifactTarget } from "../../lib/artifacts/artifact-open";
 import { useMobileTokens } from "../../lib/native/native";
 import { useSave } from "../../lib/query/query";
@@ -139,6 +140,7 @@ export function ToolQuestionCard({
   const { t } = useLingui();
   const tokens = useMobileTokens();
   const readOnly = useThreadReadOnly();
+  const paired = usePaired();
   const { question } = block;
   const [values, setValues] = useState<ToolQuestionDraft>(() =>
     toolQuestionInitialDraft(question.fields),
@@ -157,32 +159,42 @@ export function ToolQuestionCard({
   const open = status === "pending" && canAnswer && !readOnly;
   return (
     <ThreadCard testID="tool-question-card" gap={10}>
-      <Text style={[typeScale.caption, { color: tokens.mutedForeground }]}>{question.source}</Text>
+      {question.source ? (
+        <Text style={[typeScale.caption, { color: tokens.mutedForeground }]}>{question.source}</Text>
+      ) : null}
       <Text style={[typeScale.body, { color: tokens.foreground }]}>{question.message}</Text>
       {open ? (
         <>
           {question.fields.map((field) => (
-            <QuestionField
-              key={field.name}
-              field={field}
-              value={values[field.name]}
-              disabled={answer.pending}
-              onChange={(value) => setValues((now) => ({ ...now, [field.name]: value }))}
-            />
+            <View key={field.name} style={styles.field}>
+              {field.heading ? (
+                <Text style={[typeScale.body, { color: tokens.foreground, fontWeight: fontWeight.medium }]}>
+                  {field.heading}
+                </Text>
+              ) : null}
+              <QuestionField
+                field={field}
+                value={values[field.name]}
+                disabled={answer.pending}
+                onChange={(value) => setValues((now) => ({ ...now, [field.name]: value }))}
+              />
+            </View>
           ))}
           <ThreadCardActions>
             <NativeActionButton
-              label={t`Accept`}
+              label={paired ? t`Send answer` : t`Accept`}
               busy={answer.pending && answer.input?.action === "accept"}
               disabled={answer.pending}
               onPress={() => answer.run({ action: "accept", values })}
             />
-            <NativeActionButton
-              label={t`Decline`}
-              prominence="secondary"
-              disabled={answer.pending}
-              onPress={() => answer.run({ action: "decline" })}
-            />
+            {paired ? null : (
+              <NativeActionButton
+                label={t`Decline`}
+                prominence="secondary"
+                disabled={answer.pending}
+                onPress={() => answer.run({ action: "decline" })}
+              />
+            )}
           </ThreadCardActions>
           {answer.error ? (
             <Text

@@ -17556,3 +17556,9 @@ msgstr "请在电脑上的 FTbot 里打开。"
 
 msgid "FTbot can't take photos or files from this iPhone yet. Send them from the computer."
 msgstr "FTbot 暂时还不能从这台 iPhone 接收照片或文件，请在电脑上发送。"
+
+msgid "Pick one"
+msgstr "选一项"
+
+msgid "Answer at least one question."
+msgstr "请至少回答一个问题。"
