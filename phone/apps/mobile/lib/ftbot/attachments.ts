@@ -93,7 +93,7 @@ export function composeMessage(text: string, attachments: readonly FtbotAttachme
 }
 
 const ATTACHMENT_TAG = /^<attached-(image|file)[\t ]+path="([^"\r\n]*)"(?:[\t ]+name="([^"\r\n]*)")?[\t ]*\/>[\t ]*$/;
-const FENCE = /^ {0,3}(`{3,}|~{3,})/;
+const FENCE = /^ {0,3}(`{3,}(?=[^`]*$)|~{3,})/;
 const CLOSING_FENCE = /^ {0,3}(`{3,}|~{3,})[\t ]*\r?$/;
 
 /** Attachment tags on their own line, outside code fences, as the desktop transcript reads them. */

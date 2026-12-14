@@ -22,6 +22,14 @@ describe("FTbot attachments", () => {
     expect(splitAttachments(text)).toEqual({ text, attachments: [] });
   });
 
+  it("reads a line of inline code as text, not as a fence", () => {
+    const text = '```npm i```\n<attached-image path="/a/1.jpg" name="1.jpg" />\n```done```';
+    expect(splitAttachments(text)).toEqual({
+      text: "```npm i```\n```done```",
+      attachments: [{ kind: "image", path: "/a/1.jpg", name: "1.jpg" }],
+    });
+  });
+
   it("keeps a fence open past a fence line with a language name", () => {
     const text = '```md\n```ts\n<attached-image path="/a/1.jpg" name="1.jpg" />\n```';
     expect(splitAttachments(text)).toEqual({ text, attachments: [] });
