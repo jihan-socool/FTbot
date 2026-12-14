@@ -94,6 +94,7 @@ export function composeMessage(text: string, attachments: readonly FtbotAttachme
 
 const ATTACHMENT_TAG = /^<attached-(image|file)[\t ]+path="([^"\r\n]*)"(?:[\t ]+name="([^"\r\n]*)")?[\t ]*\/>[\t ]*$/;
 const FENCE = /^ {0,3}(`{3,}|~{3,})/;
+const CLOSING_FENCE = /^ {0,3}(`{3,}|~{3,})[\t ]*\r?$/;
 
 /** Attachment tags on their own line, outside code fences, as the desktop transcript reads them. */
 export function splitAttachments(text: string): { text: string; attachments: FtbotAttachment[] } {
@@ -101,10 +102,14 @@ export function splitAttachments(text: string): { text: string; attachments: Ftb
   const kept: string[] = [];
   let fence: string | null = null;
   for (const line of text.split("\n")) {
-    const marker = FENCE.exec(line)?.[1];
     if (fence) {
-      if (marker && marker[0] === fence[0] && marker.length >= fence.length) fence = null;
-    } else if (marker) {
+      const closing = CLOSING_FENCE.exec(line)?.[1];
+      if (closing && closing[0] === fence[0] && closing.length >= fence.length) fence = null;
+      kept.push(line);
+      continue;
+    }
+    const marker = FENCE.exec(line)?.[1];
+    if (marker) {
       fence = marker;
     } else {
       const match = ATTACHMENT_TAG.exec(line.replace(/\r$/, ""));

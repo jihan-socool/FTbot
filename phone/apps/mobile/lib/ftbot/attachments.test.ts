@@ -22,6 +22,11 @@ describe("FTbot attachments", () => {
     expect(splitAttachments(text)).toEqual({ text, attachments: [] });
   });
 
+  it("keeps a fence open past a fence line with a language name", () => {
+    const text = '```md\n```ts\n<attached-image path="/a/1.jpg" name="1.jpg" />\n```';
+    expect(splitAttachments(text)).toEqual({ text, attachments: [] });
+  });
+
   it("shows a message's tags as image and file blocks that know where to fetch them", () => {
     const blocks = messageBlocks(
       { id: "m1", role: "user", kind: "text", at: 1, text: 'hi\n\n<attached-image path="/a/1.png" name="1.png" />' },
