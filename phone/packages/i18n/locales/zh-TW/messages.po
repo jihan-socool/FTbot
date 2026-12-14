@@ -17578,3 +17578,36 @@ msgstr "電腦已移除這台 iPhone，重新配對後才能連線。"
 
 msgid "Not connected to the computer."
 msgstr "沒有連線電腦。"
+
+msgid "FTbot on the computer did not respond. Try again."
+msgstr "電腦上的 FTbot 沒有回應，請再試一次。"
+
+msgid "This page could not be opened. Check the address and try again."
+msgstr "打不開這個網頁，請檢查網址後再試。"
+
+msgid "The browser could not do that. Try again."
+msgstr "瀏覽器沒能完成這個操作，請再試一次。"
+
+msgid "The browser is busy with another action. Try again shortly."
+msgstr "瀏覽器正忙著別的操作，請稍後再試。"
+
+msgid "The bot is still using this browser. Reconnect when it has finished."
+msgstr "bot 還在用這個瀏覽器，等它用完再重新連線。"
+
+msgid "The browser was slow to take that. Check the page before you repeat it."
+msgstr "瀏覽器反應慢，重複操作前請先看看網頁。"
+
+msgid "The browser stopped responding and is restarting. The view reconnects by itself."
+msgstr "瀏覽器沒有回應，正在重新啟動，畫面會自動重新連線。"
+
+msgid "The browser could not do that. Check that the browser is installed on the computer, then reconnect."
+msgstr "瀏覽器沒能完成這個操作。請確認電腦上裝好了瀏覽器，再重新連線。"
+
+msgid "The browser could not start on the computer. Reconnect to try again."
+msgstr "瀏覽器沒能在電腦上啟動，請重新連線再試。"
+
+msgid "The browser closed after it sat unused. Reconnect to open it again."
+msgstr "瀏覽器太久沒用，已經關閉。重新連線就能再打開。"
+
+msgid "The browser view closed. Reconnect to open it again."
+msgstr "瀏覽器畫面已關閉，重新連線就能再打開。"
