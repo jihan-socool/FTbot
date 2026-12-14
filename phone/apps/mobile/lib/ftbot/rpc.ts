@@ -564,7 +564,7 @@ export async function ftbotRpc(
       return markRead(client, input, signal);
     default: {
       const routines = procedure.startsWith("routines/")
-        ? await routinesRpc(client, procedure, input)
+        ? await routinesRpc(client, procedure, input, signal)
         : undefined;
       if (routines === undefined) throw new FtbotUnavailable(procedure);
       return routines;

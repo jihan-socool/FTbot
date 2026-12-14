@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { type FtbotEvent, liveCursor, noteBot, noteGroup, noteMessage, resetLive, subscribeChatEvents } from "./live";
 import { cardAnswerRequests, type FtbotMessage, MessageSeqs, messageBlocks } from "./messages";
-import { routineCrons } from "./routines";
+import { shownSchedule } from "./routines";
 
 const card = (patch: Partial<NonNullable<FtbotMessage["card"]>> = {}): FtbotMessage => ({
   id: "m1",
@@ -104,11 +104,11 @@ describe("messageBlocks", () => {
   });
 });
 
-describe("routineCrons", () => {
+describe("shownSchedule", () => {
   it("writes the computer's daily and interval schedules as cron lines", () => {
-    expect(routineCrons({ type: "daily", time: "08:30", weekdays: [1, 2, 3, 4, 5] }).crons).toEqual(["30 8 * * 1,2,3,4,5"]);
-    expect(routineCrons({ type: "daily", time: "08:30", weekdays: [] }).crons).toEqual(["30 8 * * *"]);
-    expect(routineCrons({ type: "interval", everyMinutes: 120 }).crons).toEqual(["0 */2 * * *"]);
+    expect(shownSchedule({ type: "daily", time: "08:30", weekdays: [1, 2, 3, 4, 5] }).crons).toEqual(["30 8 * * 1-5"]);
+    expect(shownSchedule({ type: "daily", time: "08:30", weekdays: [] }).crons).toEqual(["30 8 * * *"]);
+    expect(shownSchedule({ type: "interval", everyMinutes: 120 }).crons).toEqual(["0 */2 * * *"]);
   });
 });
 
