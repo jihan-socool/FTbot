@@ -67,14 +67,18 @@ export function useInboxHeader({
       title: "",
       unstable_headerRightItems: () => [
         ...appsMenu,
-        {
-          type: "button" as const,
-          label: t`Activity`,
-          accessibilityLabel: t`Activity`,
-          icon: { type: "sfSymbol" as const, name: activityMode ? "bell.fill" : "bell" },
-          selected: activityMode,
-          onPress: toggleActivityMode,
-        },
+        ...(paired
+          ? []
+          : [
+              {
+                type: "button" as const,
+                label: t`Activity`,
+                accessibilityLabel: t`Activity`,
+                icon: { type: "sfSymbol" as const, name: activityMode ? "bell.fill" : "bell" },
+                selected: activityMode,
+                onPress: toggleActivityMode,
+              },
+            ]),
         {
           type: "button" as const,
           label: t`Search`,

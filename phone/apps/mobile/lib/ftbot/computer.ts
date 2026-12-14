@@ -1,7 +1,8 @@
+import { t } from "@lingui/core/macro";
 import { clearSessionToken } from "../api/session";
 import { setPaired } from "./presence";
 import { FtbotClient, pairWithLink } from "./client";
-import type { ConnectionStatus } from "./core/connection";
+import { ConnectionStopped, type ConnectionStatus, type StopReason } from "./core/connection";
 import type * as NativeSocket from "../../modules/ftbot-socket";
 import { followComputer, resetLive } from "./live";
 import { clearPairing, loadPairing, type Pairing, savePairing } from "./pairing-store";
@@ -105,4 +106,24 @@ export const computerStatus = () => status;
 export function subscribeComputer(listener: () => void): () => void {
   listeners.add(listener);
   return () => listeners.delete(listener);
+}
+
+function stopText(reason: StopReason): string {
+  switch (reason) {
+    case "refused":
+      return t`The computer no longer accepts this iPhone. Pair again from Account.`;
+    case "untrusted":
+      return t`This is not the computer this iPhone paired with. Pair again from Account.`;
+    case "removed":
+      return t`The computer removed this iPhone. Pair again to reconnect.`;
+    case "stopped":
+      return t`Not connected to the computer.`;
+  }
+}
+
+export function explainStop(error: unknown): unknown {
+  if (!(error instanceof ConnectionStopped)) return error;
+  const explained = new ConnectionStopped(error.reason);
+  explained.message = stopText(error.reason);
+  return explained;
 }

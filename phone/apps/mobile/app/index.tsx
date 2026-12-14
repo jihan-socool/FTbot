@@ -61,6 +61,7 @@ import {
   subscribeSessionGeneration,
 } from "../lib/api/session";
 import { errorText } from "../lib/api/user-error";
+import { usePaired } from "../lib/ftbot/paired";
 import { mobileTokens, resolveMobileAppearance } from "../lib/appearance/appearance";
 import { signOut } from "../lib/auth/api-auth";
 import { explicitSignInRoute } from "../lib/auth/auth-routing";
@@ -169,6 +170,7 @@ function Home({ embedded, onSelectSpace, onShareSelect }: InboxPaneProps & { emb
   const tokens = mobileTokens();
   const appearance = resolveMobileAppearance();
   const styles = useThemedStyles(createInboxStyles);
+  const paired = usePaired();
   const { t } = useLingui();
   const locale = useUiLocale();
   const isFocused = useIsFocused();
@@ -792,7 +794,7 @@ function Home({ embedded, onSelectSpace, onShareSelect }: InboxPaneProps & { emb
   const inlineError = error ?? (showLoadFailure ? null : (loadFailure?.message ?? null));
 
   // Folds are saved per account, so wait for it before offering them.
-  const activityView = !onShareSelect && activityMode && Boolean(userId);
+  const activityView = !onShareSelect && !paired && activityMode && Boolean(userId);
   const showActivity = activityView && !showLoadFailure;
   const showPins = !onShareSelect && !activityView && !showLoadFailure && hasPinnedPages;
   const showChecklist =

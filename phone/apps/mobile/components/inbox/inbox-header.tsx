@@ -119,19 +119,21 @@ export function InboxHeader({
           </GlassSurface>
         ) : null}
         <GlassSurface style={styles.headerGroup} fallbackStyle={styles.headerFill}>
-          <HeaderButton
-            accessibilityLabel={t`Activity`}
-            active={activityMode}
-            accent
-            onPress={toggleActivityMode}
-          >
-            <NativeSymbol
-              ios={activityMode ? "bell.fill" : "bell"}
-              android={activityMode ? "notifications" : "notifications-outline"}
-              size={17}
-              color={activityMode ? tokens.primaryForeground : tokens.foreground}
-            />
-          </HeaderButton>
+          {paired ? null : (
+            <HeaderButton
+              accessibilityLabel={t`Activity`}
+              active={activityMode}
+              accent
+              onPress={toggleActivityMode}
+            >
+              <NativeSymbol
+                ios={activityMode ? "bell.fill" : "bell"}
+                android={activityMode ? "notifications" : "notifications-outline"}
+                size={17}
+                color={activityMode ? tokens.primaryForeground : tokens.foreground}
+              />
+            </HeaderButton>
+          )}
           <HeaderButton
             testID="home-search-button"
             accessibilityLabel={t`Search`}

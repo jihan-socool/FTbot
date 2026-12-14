@@ -17396,7 +17396,7 @@ msgid "This needs a newer FTbot on the computer. Update FTbot there, then try ag
 msgstr "需要电脑上装更新版本的 FTbot。请在电脑上更新后再试。"
 
 msgid "Browser control is off for this iPhone. On the computer, open Settings → Phone & devices and turn on \"Allow browser control\" for it."
-msgstr "这台 iPhone 没有浏览器控制权限。请在电脑上打开「设置 → 手机和设备」，为它打开「Allow browser control」。"
+msgstr "这台 iPhone 没有浏览器控制权限。请在电脑上打开「设置 → 手机和设备」，为它打开「允许控制浏览器」。"
 
 msgid "Computer access is off for this iPhone. On the computer, open Settings → Phone & devices and turn it on for it."
 msgstr "这台 iPhone 没有电脑访问权限。请在电脑上打开「设置 → 手机和设备」，为它打开。"
@@ -17533,9 +17533,6 @@ msgstr "浏览器画面已停止。"
 msgid "The instructions changed on the computer. Go back and open them again."
 msgstr "电脑上的指令已经改了。请返回后重新打开。"
 
-msgid "This iPhone is paired with {computer}. To pair with another computer, scan the QR code it shows."
-msgstr "这台 iPhone 已和「{computer}」配对。要和另一台电脑配对，请扫描它显示的二维码。"
-
 msgid "Forget this computer"
 msgstr "忘记这台电脑"
 
@@ -17556,3 +17553,27 @@ msgstr "请在电脑上的 FTbot 里打开。"
 
 msgid "FTbot can't take photos or files from this iPhone yet. Send them from the computer."
 msgstr "FTbot 暂时还不能从这台 iPhone 接收照片或文件，请在电脑上发送。"
+
+msgid "This iPhone is paired with {computer}."
+msgstr "这台 iPhone 已和「{computer}」配对。"
+
+msgid "Pair with another computer"
+msgstr "与另一台电脑配对"
+
+msgid "Allow speech recognition for FTbot in Settings."
+msgstr "请在「设置」里允许 FTbot 使用语音识别。"
+
+msgid "Open Settings"
+msgstr "打开设置"
+
+msgid "The computer no longer accepts this iPhone. Pair again from Account."
+msgstr "电脑不再接受这台 iPhone，请在「账户」里重新配对。"
+
+msgid "This is not the computer this iPhone paired with. Pair again from Account."
+msgstr "连上的不是这台 iPhone 配对过的电脑，请在「账户」里重新配对。"
+
+msgid "The computer removed this iPhone. Pair again to reconnect."
+msgstr "电脑已移除这台 iPhone，重新配对后才能连接。"
+
+msgid "Not connected to the computer."
+msgstr "没有连接电脑。"

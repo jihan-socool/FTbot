@@ -1,5 +1,6 @@
 import { useLingui } from "@lingui/react/macro";
 import { Stack, useLocalSearchParams } from "expo-router";
+import { useHeaderHeight } from "expo-router/react-navigation";
 import { type ComponentRef, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import {
   ActionSheetIOS,
@@ -230,10 +231,11 @@ export default function BrowserScreen() {
     </Pressable>
   );
   const shownName = bot?.name ?? name;
+  const headerHeight = useHeaderHeight();
   const closedLine = live.error?.message ?? t`The browser view closed.`;
 
   return (
-    <View style={{ flex: 1, backgroundColor: native.page }}>
+    <View style={{ flex: 1, paddingTop: headerHeight, backgroundColor: native.page }}>
       <Stack.Screen
         options={{
           title: shownName ? t`${shownName}'s browser` : t`Browser`,
@@ -314,7 +316,7 @@ export default function BrowserScreen() {
         )}
         {tool("arrow.clockwise", "refresh", t`Reload`, () => void act({ type: "reload" }).catch(failed))}
         {tool("square.on.square", "copy-outline", t`Tabs`, pickTab)}
-        {tool("keyboard", "keypad-outline", t`Type`, () => keyboard.current?.focus())}
+        {tool("keyboard", "keypad-outline", t`Show keyboard`, () => keyboard.current?.focus())}
       </View>
       <TextInput
         ref={keyboard}

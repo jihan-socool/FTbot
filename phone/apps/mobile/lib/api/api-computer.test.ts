@@ -10,6 +10,7 @@ vi.mock("./network-cache.js", () => ({ clearNetworkCache: vi.fn() }));
 vi.mock("../ftbot/computer", () => ({
   currentComputer: () => ({ pairing: { name: "Mac" } }),
   loadComputer: async () => null,
+  explainStop: (error: unknown) => error,
 }));
 const signals = vi.hoisted(() => [] as AbortSignal[]);
 vi.mock("../ftbot/rpc", () => ({

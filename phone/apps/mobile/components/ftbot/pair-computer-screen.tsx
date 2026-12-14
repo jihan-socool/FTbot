@@ -49,6 +49,7 @@ export function PairComputerScreen({ sheet = false }: { sheet?: boolean }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [pasted, setPasted] = useState("");
+  const [pairAnother, setPairAnother] = useState(false);
   const scanned = useRef(false);
   const mounted = useRef(true);
 
@@ -122,7 +123,7 @@ export function PairComputerScreen({ sheet = false }: { sheet?: boolean }) {
   }, [opened, pair, router, t]);
 
   if (paired === null) return null;
-  if (paired && !sheet && !opened) {
+  if (paired && !opened && !pairAnother) {
     const computer = currentComputer()?.pairing.name;
     if (!computer) return <Redirect href="/" />;
     const forget = () =>
@@ -138,14 +139,17 @@ export function PairComputerScreen({ sheet = false }: { sheet?: boolean }) {
         },
       ]);
     return (
-      <SafeAreaView style={{ flex: 1, backgroundColor: tokens.background }}>
+      <SafeAreaView edges={sheet ? ["bottom"] : undefined} style={{ flex: 1, backgroundColor: tokens.background }}>
         <ScrollView style={sideInsets} contentInsetAdjustmentBehavior="automatic" contentContainerStyle={styles.content}>
-          <Text accessibilityRole="header" style={[styles.title, { color: tokens.foreground }]}>
-            {t`Paired computer`}
-          </Text>
+          {!sheet ? (
+            <Text accessibilityRole="header" style={[styles.title, { color: tokens.foreground }]}>
+              {t`Paired computer`}
+            </Text>
+          ) : null}
           <Text style={[styles.body, { color: tokens.mutedForeground }]}>
-            {t`This iPhone is paired with ${computer}. To pair with another computer, scan the QR code it shows.`}
+            {t`This iPhone is paired with ${computer}.`}
           </Text>
+          <NativeActionButton label={t`Pair with another computer`} onPress={() => setPairAnother(true)} />
           <NativeActionButton label={t`Forget this computer`} prominence="destructive" onPress={forget} />
         </ScrollView>
       </SafeAreaView>
