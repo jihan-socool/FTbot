@@ -1,5 +1,6 @@
 import { useLingui } from "@lingui/react/macro";
 import { Stack, useRouter } from "expo-router";
+import { usePaired } from "../../lib/ftbot/paired";
 
 /** Room the bottom toolbar takes when it sits under the list rather than in the header rail. */
 export const INBOX_TOOLBAR_ROOM = 52;
@@ -8,16 +9,21 @@ export const INBOX_TOOLBAR_ROOM = 52;
 export function InboxToolbar() {
   const { t } = useLingui();
   const router = useRouter();
+  const paired = usePaired();
   return (
     <Stack.Toolbar placement="bottom">
       <Stack.Toolbar.Spacer />
-      <Stack.Toolbar.Button
-        icon="puzzlepiece.extension"
-        accessibilityLabel={t`Integrations`}
-        onPress={() => router.push("/integrations")}
-      />
-      {/* A fixed space gives each button its own glass. */}
-      <Stack.Toolbar.Spacer width={8} />
+      {paired ? null : (
+        <>
+          <Stack.Toolbar.Button
+            icon="puzzlepiece.extension"
+            accessibilityLabel={t`Integrations`}
+            onPress={() => router.push("/integrations")}
+          />
+          {/* A fixed space gives each button its own glass. */}
+          <Stack.Toolbar.Spacer width={8} />
+        </>
+      )}
       <Stack.Toolbar.Button
         icon="person.crop.circle"
         accessibilityLabel={t`Account`}

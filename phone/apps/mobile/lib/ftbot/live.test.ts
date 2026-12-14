@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it } from "vitest";
-import { type FtbotEvent, liveCursor, noteBot, noteMessage, resetLive, subscribeBotEvents } from "./live";
-import { cardAnswerRequests, type FtbotMessage, messageBlocks } from "./messages";
+import { type FtbotEvent, liveCursor, noteBot, noteGroup, noteMessage, resetLive, subscribeChatEvents } from "./live";
+import { cardAnswerRequests, type FtbotMessage, MessageSeqs, messageBlocks } from "./messages";
+import { shownSchedule } from "./routines";
 
 const card = (patch: Partial<NonNullable<FtbotMessage["card"]>> = {}): FtbotMessage => ({
   id: "m1",
@@ -17,9 +18,9 @@ describe("FTbot live events", () => {
     const start = liveCursor();
     const events: FtbotEvent[] = [];
     const abort = new AbortController();
-    void subscribeBotEvents("b1", start, (event) => events.push(event), abort.signal);
-    noteMessage("t1", "b1", card(), false);
-    noteMessage("t1", "b1", card({ answered: "Price" }), true);
+    void subscribeChatEvents({ kind: "bot", id: "b1" }, start, (event) => events.push(event), abort.signal);
+    noteMessage("t1", { kind: "bot", id: "b1" }, card(), false);
+    noteMessage("t1", { kind: "bot", id: "b1" }, card({ answered: "Price" }), true);
     abort.abort();
     expect(events.map((event) => [event.type, event.runId])).toEqual([
       ["run.waiting_input", "card-m1"],
@@ -37,9 +38,32 @@ describe("FTbot live events", () => {
     noteBot({ id: "b1", threadId: "t1", activity: "idle" });
     const events: FtbotEvent[] = [];
     const abort = new AbortController();
-    void subscribeBotEvents("b1", cursor, (event) => events.push(event), abort.signal);
+    void subscribeChatEvents({ kind: "bot", id: "b1" }, cursor, (event) => events.push(event), abort.signal);
     abort.abort();
     expect(events.map((event) => event.type)).toEqual(["run.completed"]);
+  });
+});
+
+describe("FTbot channels", () => {
+  it("replays a channel's events with the speaking bot, not a bot chat's", () => {
+    const cursor = liveCursor();
+    noteGroup({ id: "g1", threadId: "t9", working: true });
+    noteMessage("t9", { kind: "group", id: "g1" }, { id: "m9", role: "bot", kind: "text", text: "Hi", at: 2_000, from: { botId: "b2", name: "B", color: "blue" } }, false);
+    const events: FtbotEvent[] = [];
+    const abort = new AbortController();
+    void subscribeChatEvents({ kind: "group", id: "g1" }, cursor, (event) => events.push(event), abort.signal);
+    void subscribeChatEvents({ kind: "bot", id: "b2" }, cursor, () => events.push({} as FtbotEvent), abort.signal);
+    abort.abort();
+    expect(events.map((event) => [event.type, event.botId])).toEqual([
+      ["run.started", undefined],
+      ["thread.message.created", "b2"],
+    ]);
+  });
+
+  it("sends a channel's plain card to the computer", () => {
+    expect(messageBlocks(card(), { kind: "group", id: "g1" })).toEqual([
+      { kind: "text", text: "Waiting for your decision on the computer." },
+    ]);
   });
 });
 
@@ -77,5 +101,35 @@ describe("messageBlocks", () => {
   it("sends a multi-question form to the computer instead of answering only its first question", () => {
     const form = card({ requestId: "r1", questionRequest: { questions: [{ question: "Sort by?" }, { question: "How many?" }] } });
     expect(messageBlocks(form)).toEqual([{ kind: "text", text: "Has questions for you. Answer them on the computer." }]);
+  });
+});
+
+describe("shownSchedule", () => {
+  it("writes the computer's daily and interval schedules as cron lines", () => {
+    expect(shownSchedule({ type: "daily", time: "08:30", weekdays: [1, 2, 3, 4, 5] }).crons).toEqual(["30 8 * * 1-5"]);
+    expect(shownSchedule({ type: "daily", time: "08:30", weekdays: [] }).crons).toEqual(["30 8 * * *"]);
+    expect(shownSchedule({ type: "interval", everyMinutes: 120 }).crons).toEqual(["0 */2 * * *"]);
+  });
+});
+
+describe("MessageSeqs", () => {
+  it("pages newer from the end of the loaded window, not from the next loaded page", () => {
+    const seqs = new MessageSeqs();
+    const at = (id: string, time: number) => seqs.seqOf({ id, at: time } as FtbotMessage);
+    const windowEnd = at("old-2", 2_000);
+    at("old-1", 1_000);
+    at("latest-1", 9_000);
+    expect(seqs.idUpTo(windowEnd + 1)).toBe("old-2");
+    expect(seqs.idUpTo(500)).toBeUndefined();
+  });
+});
+
+describe("typed", () => {
+  it("sends long text in pieces without splitting a character", async () => {
+    const { typed } = await import("./browser-live");
+    const text = `${"a".repeat(4095)}😀${"b".repeat(10)}`;
+    const chunks = typed(text);
+    expect(chunks.map((chunk) => chunk.text).join("")).toBe(text);
+    expect(chunks[0]!.text).toHaveLength(4095);
   });
 });

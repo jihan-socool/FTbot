@@ -63,6 +63,7 @@ import { notifyConversationCleared } from "../lib/thread/conversation-cleared";
 import { deviceVoices, setVoiceForBot, voiceForBot, voiceLabel } from "../lib/voice/bot-voices";
 import { loadDeviceVoiceEnabled } from "../lib/voice/device-voice";
 import { stopVoicePlayback } from "../lib/voice/voice";
+import { currentComputer } from "../lib/ftbot/computer";
 
 type BotSettingsParams = { botId: string; model?: string; focus?: string };
 
@@ -515,6 +516,7 @@ function BotSettings() {
   );
 
   const canEdit = bot?.canEdit ?? true;
+  const paired = Boolean(currentComputer());
   return (
     <>
       <Stack.Screen options={glassHeaderOptions(t`Chat settings`)} />
@@ -532,7 +534,7 @@ function BotSettings() {
             <Pressable
               accessibilityRole="button"
               accessibilityLabel={t`Edit avatar`}
-              disabled={!canEdit}
+              disabled={!canEdit || paired}
               onPress={() => setAvatarOpen(true)}
               style={{ padding: 4 }}
             >
@@ -543,7 +545,7 @@ function BotSettings() {
                 size={64}
                 status={bot.status}
               />
-              {canEdit ? (
+              {canEdit && !paired ? (
                 <View
                   style={{
                     position: "absolute",
@@ -588,7 +590,7 @@ function BotSettings() {
             />
           </SettingsGroup>
         </View>
-        {botId ? (
+        {botId && !paired ? (
           <BotContextCards
             key={`${botId}-work`}
             botId={botId}
@@ -596,7 +598,7 @@ function BotSettings() {
             conversationMode={conversationMode.value}
           />
         ) : null}
-        {botId ? <MemorySuggestions key={`${botId}-suggestions`} botId={botId} /> : null}
+        {botId && !paired ? <MemorySuggestions key={`${botId}-suggestions`} botId={botId} /> : null}
         <Pressable
           accessibilityRole="button"
           accessibilityLabel={t`Advanced`}
@@ -624,7 +626,7 @@ function BotSettings() {
                 scrollRef.current?.scrollTo({ y: modelY.current, animated: true });
             }}
           >
-            {botId ? (
+            {botId && !paired ? (
               <BotContextCards
                 key={`${botId}-memory`}
                 botId={botId}
@@ -633,6 +635,8 @@ function BotSettings() {
                 canEditBotMemory={canEdit}
               />
             ) : null}
+            {paired ? null : (
+              <>
             <SettingsGroup label={t`Model`} footer={modelMetaError ?? undefined}>
               {lockedModelLabel ? (
                 // The Space runs every bot on this model.
@@ -685,6 +689,8 @@ function BotSettings() {
               {computerMaintenanceRows}
               {computerHomeVersionRows}
             </SettingsGroup>
+              </>
+            )}
             {/* Only someone who can switch it sees a shared bot's choice; a private bot always says so. */}
             {bot?.canChangeConversationMode || conversationMode.value === "private" ? (
               <SettingsGroup>
@@ -873,6 +879,7 @@ function BotSettings() {
                 fontSize={17}
               />
             </SettingsGroup>
+            {paired ? null : (
             <SettingsGroup>
               <SettingsRow
                 accessibilityRole="button"
@@ -903,6 +910,7 @@ function BotSettings() {
                 }
               />
             </SettingsGroup>
+            )}
           </View>
         ) : null}
         {shownError ? (

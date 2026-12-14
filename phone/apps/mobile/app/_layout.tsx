@@ -1,4 +1,5 @@
 import { I18nProvider } from "@lingui/react";
+import { usePairedRouteGuard } from "../lib/ftbot/use-paired-route-guard";
 import { useLingui } from "@lingui/react/macro";
 import type { LinkFavicons } from "@rakazo/chat-ui/native";
 import {
@@ -356,6 +357,7 @@ function LayoutContent() {
     return startIncomingCalls();
   }, [ready, callSession]);
   const pathname = usePathname();
+  usePairedRouteGuard(pathname);
   const screen = analyticsScreen(pathname);
   const monitoringScreen = pathname === "/share" ? "share" : screen;
   useEffect(() => setMobileMonitoringScreen(monitoringScreen), [monitoringScreen]);
@@ -719,6 +721,7 @@ function LayoutContent() {
                       <Stack.Screen name="board" options={glassHeaderOptions(t`Tasks`)} />
                       <Stack.Screen name="collections/index" options={glassHeaderOptions(t`CRM`)} />
                       <Stack.Screen name="computer" options={{ title: t`Computer` }} />
+                      <Stack.Screen name="browser" options={{ title: t`Browser` }} />
                       <Stack.Screen
                         name="image"
                         options={{

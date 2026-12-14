@@ -17454,3 +17454,105 @@ msgstr "有几个问题要问你，请在电脑上回答。"
 
 msgid "Waiting for your decision on the computer."
 msgstr "正在等你在电脑上做决定。"
+
+msgid "This channel is no longer on the computer."
+msgstr "电脑上已经没有这个频道了。"
+
+msgid "A routine on FTbot runs on one schedule."
+msgstr "FTbot 的定时任务只能设一个时间安排。"
+
+msgid "Choose when this routine runs."
+msgstr "请选择这个定时任务什么时候运行。"
+
+msgid "This routine is no longer on the computer."
+msgstr "电脑上已经没有这个定时任务了。"
+
+msgid "Could not do that"
+msgstr "没能完成这个操作"
+
+msgid "Open a page"
+msgstr "打开网页"
+
+msgid "Not a web address"
+msgstr "不是网址"
+
+msgid "Type an address like tiktok.com."
+msgstr "请输入网址，比如 tiktok.com。"
+
+msgid "Tabs"
+msgstr "标签页"
+
+msgid "New tab"
+msgstr "新标签页"
+
+msgid "{shownName}'s browser"
+msgstr "{shownName} 的浏览器"
+
+msgid "Browser"
+msgstr "浏览器"
+
+msgid "Hand back"
+msgstr "交还"
+
+msgid "Take over"
+msgstr "接管"
+
+msgid "No page open"
+msgstr "没有打开网页"
+
+msgid "The page the bot's browser shows"
+msgstr "bot 浏览器里显示的网页"
+
+msgid "The browser view closed."
+msgstr "浏览器画面已关闭。"
+
+msgid "The browser is starting…"
+msgstr "浏览器正在启动…"
+
+msgid "Tap to reconnect."
+msgstr "点按重新连接。"
+
+msgid "Forward"
+msgstr "前进"
+
+msgid "You have the browser. The bot waits until you hand it back."
+msgstr "浏览器在你手上，交还前 bot 会等着。"
+
+msgid "The bot is using the browser."
+msgstr "bot 正在用浏览器。"
+
+msgid "You have the browser on another device."
+msgstr "你在另一台设备上接管了浏览器。"
+
+msgid "Take over to tap and type in the page."
+msgstr "接管后才能在网页上点按和输入。"
+
+msgid "The browser view stopped."
+msgstr "浏览器画面已停止。"
+
+msgid "The instructions changed on the computer. Go back and open them again."
+msgstr "电脑上的指令已经改了。请返回后重新打开。"
+
+msgid "This iPhone is paired with {computer}. To pair with another computer, scan the QR code it shows."
+msgstr "这台 iPhone 已和「{computer}」配对。要和另一台电脑配对，请扫描它显示的二维码。"
+
+msgid "Forget this computer"
+msgstr "忘记这台电脑"
+
+msgid "Forget {computer}?"
+msgstr "忘记「{computer}」？"
+
+msgid "This iPhone stops reaching it until you scan its QR code again."
+msgstr "重新扫描它的二维码之前，这台 iPhone 不会再连接它。"
+
+msgid "Forget"
+msgstr "忘记"
+
+msgid "Not on this iPhone yet"
+msgstr "这台 iPhone 上暂时没有"
+
+msgid "Open this in FTbot on the computer."
+msgstr "请在电脑上的 FTbot 里打开。"
+
+msgid "FTbot can't take photos or files from this iPhone yet. Send them from the computer."
+msgstr "FTbot 暂时还不能从这台 iPhone 接收照片或文件，请在电脑上发送。"

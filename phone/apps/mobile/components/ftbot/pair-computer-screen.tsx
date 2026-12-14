@@ -16,6 +16,7 @@ import {
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { settledSessionToken, saveSessionToken } from "../../lib/api/session";
+import { signOut } from "../../lib/auth/api-auth";
 import { adoptPairing, currentComputer, pairComputer } from "../../lib/ftbot/computer";
 import { useSideInsets } from "../../lib/layout/side-insets";
 import { announceToScreenReader } from "../../lib/native/announce";
@@ -121,7 +122,35 @@ export function PairComputerScreen({ sheet = false }: { sheet?: boolean }) {
   }, [opened, pair, router, t]);
 
   if (paired === null) return null;
-  if (paired && !sheet && !opened) return <Redirect href="/" />;
+  if (paired && !sheet && !opened) {
+    const computer = currentComputer()?.pairing.name;
+    if (!computer) return <Redirect href="/" />;
+    const forget = () =>
+      Alert.alert(t`Forget ${computer}?`, t`This iPhone stops reaching it until you scan its QR code again.`, [
+        { text: t`Cancel`, style: "cancel" },
+        {
+          text: t`Forget`,
+          style: "destructive",
+          onPress: () =>
+            void signOut()
+              .then(() => router.replace("/"))
+              .catch((error: unknown) => Alert.alert(error instanceof Error ? error.message : String(error))),
+        },
+      ]);
+    return (
+      <SafeAreaView style={{ flex: 1, backgroundColor: tokens.background }}>
+        <ScrollView style={sideInsets} contentInsetAdjustmentBehavior="automatic" contentContainerStyle={styles.content}>
+          <Text accessibilityRole="header" style={[styles.title, { color: tokens.foreground }]}>
+            {t`Paired computer`}
+          </Text>
+          <Text style={[styles.body, { color: tokens.mutedForeground }]}>
+            {t`This iPhone is paired with ${computer}. To pair with another computer, scan the QR code it shows.`}
+          </Text>
+          <NativeActionButton label={t`Forget this computer`} prominence="destructive" onPress={forget} />
+        </ScrollView>
+      </SafeAreaView>
+    );
+  }
 
   const canPaste = isPairingLink(pasted) && !busy;
 

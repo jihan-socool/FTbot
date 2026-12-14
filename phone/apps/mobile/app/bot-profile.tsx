@@ -23,6 +23,7 @@ import { native, useMobileTokens, useThemedStyles } from "../lib/native/native";
 import { rpcQuery } from "../lib/query/query";
 import { useScreenQuery } from "../lib/query/screen-query";
 import { useBotRoutines } from "../lib/routines/routine-store";
+import { currentComputer } from "../lib/ftbot/computer";
 
 /** Keyed by the bot, so a switch saving for one bot never takes a tap meant for another. */
 export default function BotProfile() {
@@ -40,8 +41,9 @@ function BotProfileScreen() {
   const { botId = "", name: nameParam } = useLocalSearchParams<{ botId?: string; name?: string }>();
   // Read on focus too, so edits made in Chat settings or a routine show on return.
   const bot = useScreenQuery(rpcQuery("bots/get", { botId }), { enabled: Boolean(botId) }).data;
+  const paired = Boolean(currentComputer());
   const computerRead = useScreenQuery(rpcQuery("computer/status", { botId }), {
-    enabled: Boolean(botId),
+    enabled: Boolean(botId) && !paired,
   });
   // A stale Running or Asleep is worse than no state, so only this visit's answer shows.
   const computer =
@@ -100,7 +102,7 @@ function BotProfileScreen() {
           key="computer"
           accessibilityRole="button"
           chevron="right"
-          title={t`Computer`}
+          title={paired ? t`Browser` : t`Computer`}
           leading={
             <NativeSymbol
               ios="desktopcomputer"
@@ -115,7 +117,9 @@ function BotProfileScreen() {
                 ? t`Asleep`
                 : undefined
           }
-          onPress={() => router.push({ pathname: "/computer", params: { botId, name } })}
+          onPress={() =>
+            router.push({ pathname: paired ? "/browser" : "/computer", params: { botId, name } })
+          }
         />
         <SettingsRow
           key="routines"
@@ -133,6 +137,8 @@ function BotProfileScreen() {
           }
           onPress={() => router.push({ pathname: "/routines", params: { botId, name } })}
         />
+        {paired ? null : (
+          <>
         <SettingsRow
           key="pages"
           accessibilityRole="button"
@@ -157,6 +163,8 @@ function BotProfileScreen() {
           }
           onPress={() => router.push({ pathname: "/artifacts", params: { botId } })}
         />
+          </>
+        )}
         {bot?.meetingsEnabled ? (
           <SettingsRow
             key="meetings"
@@ -170,7 +178,7 @@ function BotProfileScreen() {
           />
         ) : null}
       </SettingsGroup>
-      <BotEmailGroup botId={botId} botName={name} />
+      {paired ? null : <BotEmailGroup botId={botId} botName={name} />}
       {bot ? (
         <SettingsGroup footer={t`Get notified when this Bot finishes or needs input`}>
           <SettingsSwitch

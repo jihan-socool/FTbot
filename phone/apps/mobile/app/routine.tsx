@@ -61,6 +61,7 @@ import {
   setRoutineActive,
   useBotRoutines,
 } from "../lib/routines/routine-store";
+import { currentComputer } from "../lib/ftbot/computer";
 
 export default function RoutineDetail() {
   const rootAvoidsKeyboard = useContext(CallKeyboardContext);
@@ -335,8 +336,9 @@ function RoutineView({
             onPress={onEdit}
           />
         </SettingsGroup>
-      ) : isOneShotRoutineCrons(routine.crons) ? null : (
-        // A one-time routine is set up from chat, so it has no copy here.
+      ) : isOneShotRoutineCrons(routine.crons) || currentComputer() ? null : (
+        // A one-time routine is set up from chat, so it has no copy here. A paired computer's routine is read-only
+        // only when its schedule says more than the editor can, so a copy would lose that.
         <SettingsGroup>
           <SettingsRow
             key="copy"
@@ -650,7 +652,7 @@ function RoutineEditor({
               ))}
             </SettingsGroup>
           ) : null}
-          {repeats ? (
+          {repeats && !currentComputer() ? (
             <RoutineEndDate
               endsOn={draft.endsOn}
               today={wallClock(new Date(), zone).slice(0, 10)}

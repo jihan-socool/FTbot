@@ -8,6 +8,7 @@ import { Platform, Pressable, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { mobileTokens, resolveMobileAppearance } from "../../lib/appearance/appearance";
 import type { CreateAction } from "../../lib/inbox/create-chooser";
+import { usePaired } from "../../lib/ftbot/paired";
 import { createMenuActions, isCreateAction } from "../../lib/inbox/create-chooser";
 import { setInboxHidden, useSplitView } from "../../lib/layout/split-view";
 import { useThemedStyles } from "../../lib/native/native";
@@ -43,6 +44,7 @@ export function InboxHeader({
   const appearance = resolveMobileAppearance();
   const styles = useThemedStyles(createInboxStyles);
   const { t } = useLingui();
+  const paired = usePaired();
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const { foldActive } = useSplitView();
@@ -138,24 +140,26 @@ export function InboxHeader({
             <NativeSymbol ios="magnifyingglass" android="search" size={17} />
           </HeaderButton>
         </GlassSurface>
-        <GlassSurface shape="circle" style={styles.headerCircle} fallbackStyle={styles.headerFill}>
-          <MenuView
-            actions={createMenuActions(Platform.OS)}
-            {...(Platform.OS === "android" ? { style: { marginBottom: -CREATE_MENU_GAP } } : {})}
-            colorScheme={appearance}
-            onPressAction={({ nativeEvent }) => {
-              if (isCreateAction(nativeEvent.event)) runCreateAction(nativeEvent.event);
-            }}
-          >
-            <View
-              accessibilityLabel={t`Create`}
-              accessibilityRole="button"
-              style={[styles.headerButton, Platform.OS === "android" && styles.createMenuAnchor]}
+        {paired ? null : (
+          <GlassSurface shape="circle" style={styles.headerCircle} fallbackStyle={styles.headerFill}>
+            <MenuView
+              actions={createMenuActions(Platform.OS)}
+              {...(Platform.OS === "android" ? { style: { marginBottom: -CREATE_MENU_GAP } } : {})}
+              colorScheme={appearance}
+              onPressAction={({ nativeEvent }) => {
+                if (isCreateAction(nativeEvent.event)) runCreateAction(nativeEvent.event);
+              }}
             >
-              <NativeSymbol ios="plus" android="add" size={18} />
-            </View>
-          </MenuView>
-        </GlassSurface>
+              <View
+                accessibilityLabel={t`Create`}
+                accessibilityRole="button"
+                style={[styles.headerButton, Platform.OS === "android" && styles.createMenuAnchor]}
+              >
+                <NativeSymbol ios="plus" android="add" size={18} />
+              </View>
+            </MenuView>
+          </GlassSurface>
+        )}
       </View>
     </View>
   );

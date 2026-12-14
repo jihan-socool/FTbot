@@ -58,6 +58,7 @@ import { QuoteLines, ReplyLine } from "./reply-line";
 import { TimeSeparator } from "./time-separator";
 import { UnreadDivider } from "./unread-divider";
 import { useReplySwipe } from "./use-reply-swipe";
+import { usePaired } from "../../lib/ftbot/paired";
 
 export type MessageRowActions = {
   helperToggle: (
@@ -197,6 +198,7 @@ export const MessageRow = memo(function MessageRow({
     (question: string) => actions.dismissChoice(message.id, question),
     [actions, message.id],
   );
+  const paired = usePaired();
   const onPreviewImage = useCallback<MessageRowActions["previewImage"]>(
     (target, gallery) => actions.previewImage(target, gallery, message.id),
     [actions, message.id],
@@ -229,7 +231,8 @@ export const MessageRow = memo(function MessageRow({
       !readOnly &&
       !message.id.startsWith("progress:") &&
       hasQuotableText(message.role, message.blocks);
-    const includeReact = !readOnly && canReactToThreadMessage(message);
+    // A paired computer keeps its own reactions and pins, which the phone does not show yet.
+    const includeReact = !readOnly && !paired && canReactToThreadMessage(message);
     // The call already reads replies aloud; a second voice would talk over it.
     const includeSpeak =
       message.role === "bot" && !onCall && Boolean(speechFromBlocks(message.blocks));
@@ -265,7 +268,7 @@ export const MessageRow = memo(function MessageRow({
       if (codeBlocks[0]) void Clipboard.setStringAsync(codeBlocks[0]).catch(() => undefined);
     };
     const pinAction =
-      pinned !== undefined && (pinned || canPinMessage(message))
+      !paired && pinned !== undefined && (pinned || canPinMessage(message))
         ? {
             name: pinned ? ("unpin" as const) : ("pin" as const),
             text: pinned ? t`Unpin message` : t`Pin message`,
@@ -472,6 +475,7 @@ export const MessageRow = memo(function MessageRow({
       },
     };
   }, [
+    paired,
     message,
     actions,
     markedUnread,

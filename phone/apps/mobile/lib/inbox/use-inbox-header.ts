@@ -1,4 +1,5 @@
 import { useLingui } from "@lingui/react/macro";
+import { usePaired } from "../ftbot/paired";
 import type { WorkspaceAppDescriptor, WorkspaceAppId } from "@rakazo/contracts";
 import type { Href } from "expo-router";
 import { useNavigation, useRouter } from "expo-router";
@@ -32,6 +33,7 @@ export function useInboxHeader({
   const navigation = useNavigation();
   const router = useRouter();
   const { t, i18n } = useLingui();
+  const paired = usePaired();
   const locale = useUiLocale();
   useLayoutEffect(() => {
     if (!nativeHeader) return;
@@ -81,22 +83,26 @@ export function useInboxHeader({
           icon: { type: "sfSymbol" as const, name: "magnifyingglass" },
           onPress: () => router.push("/search"),
         },
-        {
-          type: "menu" as const,
-          label: t`Create`,
-          accessibilityLabel: t`Create`,
-          icon: { type: "sfSymbol" as const, name: "plus" },
-          // Creating is a different kind of action from the ways of looking at chats beside it.
-          sharesBackground: false,
-          menu: {
-            items: createMenuItems.map(({ id, label, sfSymbol }) => ({
-              type: "action" as const,
-              label: i18n._(label),
-              icon: { type: "sfSymbol" as const, name: sfSymbol },
-              onPress: () => runCreateAction(id),
-            })),
-          },
-        },
+        ...(paired
+          ? []
+          : [
+              {
+                type: "menu" as const,
+                label: t`Create`,
+                accessibilityLabel: t`Create`,
+                icon: { type: "sfSymbol" as const, name: "plus" },
+                // Creating is a different kind of action from the ways of looking at chats beside it.
+                sharesBackground: false,
+                menu: {
+                  items: createMenuItems.map(({ id, label, sfSymbol }) => ({
+                    type: "action" as const,
+                    label: i18n._(label),
+                    icon: { type: "sfSymbol" as const, name: sfSymbol },
+                    onPress: () => runCreateAction(id),
+                  })),
+                },
+              },
+            ]),
       ],
     });
   }, [
@@ -107,6 +113,7 @@ export function useInboxHeader({
     activityMode,
     toggleActivityMode,
     runCreateAction,
+    paired,
     workspaceApps,
     router,
     t,
