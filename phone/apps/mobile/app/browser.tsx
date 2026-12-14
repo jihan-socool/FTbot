@@ -28,6 +28,7 @@ import {
   pagePoint,
   scroll,
   typed,
+  typedSince,
   webAddress,
 } from "../lib/ftbot/browser-live";
 import { computerStatus, currentComputer, subscribeComputer } from "../lib/ftbot/computer";
@@ -53,7 +54,8 @@ export default function BrowserScreen() {
   const [attempt, setAttempt] = useState(0);
   const [stage, setStage] = useState<LayoutRectangle | null>(null);
   const [under, setUnder] = useState<string | null>(null);
-  const [typing, setTyping] = useState("");
+  const sent = useRef("");
+  const typing = useRef(Promise.resolve());
   const keyboard = useRef<ComponentRef<typeof TextInput>>(null);
   const viewer = useRef<string | null>(null);
   viewer.current = live.viewerId;
@@ -201,11 +203,14 @@ export default function BrowserScreen() {
     );
   };
   const onType = (text: string) => {
-    if (!text) return;
-    setTyping("");
-    void (async () => {
-      for (const chunk of typed(text)) await act(chunk);
-    })().catch(failed);
+    const added = typedSince(sent.current, text);
+    sent.current = text;
+    if (!added) return;
+    typing.current = typing.current
+      .then(async () => {
+        for (const chunk of typed(added)) await act(chunk);
+      })
+      .catch(failed);
   };
 
   const tool = (
@@ -320,7 +325,6 @@ export default function BrowserScreen() {
       </View>
       <TextInput
         ref={keyboard}
-        value={typing}
         onChangeText={onType}
         onKeyPress={(event) => {
           if (event.nativeEvent.key === "Backspace") void act(key("Backspace")).catch(failed);

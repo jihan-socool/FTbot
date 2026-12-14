@@ -132,4 +132,10 @@ describe("typed", () => {
     expect(chunks.map((chunk) => chunk.text).join("")).toBe(text);
     expect(chunks[0]!.text).toHaveLength(4095);
   });
+
+  it("sends each keystroke once while the field still holds earlier text", async () => {
+    const { typedSince } = await import("./browser-live");
+    expect(["a", "ab", "abc"].map((now, at, all) => typedSince(all[at - 1] ?? "", now)).join("")).toBe("abc");
+    expect(typedSince("abc", "ab")).toBe("");
+  });
 });

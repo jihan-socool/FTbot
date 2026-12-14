@@ -1,5 +1,6 @@
 import { t } from "@lingui/core/macro";
 import type { FtbotClient } from "./client";
+import { computerText } from "./computer-text";
 import { fromBase64 } from "./core/bytes";
 import type { ServerEvent } from "./core/http";
 
@@ -94,7 +95,7 @@ export function liveEvent(state: LiveState, event: ServerEvent): LiveState {
     case "control":
       return { ...state, controller: controllerOf(data) };
     case "error":
-      return { ...state, error: { message: typeof data.message === "string" ? data.message : t`The browser view stopped.`, retryable: data.retryable === true } };
+      return { ...state, error: { message: typeof data.message === "string" ? computerText(data.message) : t`The browser view stopped.`, retryable: data.retryable === true } };
     default:
       return state;
   }
@@ -145,6 +146,10 @@ export function typed(text: string) {
     start = end;
   }
   return chunks;
+}
+
+export function typedSince(sent: string, now: string): string {
+  return now.startsWith(sent) ? now.slice(sent.length) : "";
 }
 
 export function webAddress(value: string): string | null {
