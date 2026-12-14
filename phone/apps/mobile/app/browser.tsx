@@ -202,16 +202,20 @@ export default function BrowserScreen() {
       },
     );
   };
+  const inOrder = (run: () => Promise<unknown>) => {
+    typing.current = typing.current
+      .then(run)
+      .then(() => undefined)
+      .catch(failed);
+  };
   const onType = (text: string) => {
     const { erase, add } = typingChange(sent.current, text);
     sent.current = text;
     if (!erase && !add) return;
-    typing.current = typing.current
-      .then(async () => {
-        for (let left = erase; left > 0; left -= 1) await act(key("Backspace"));
-        for (const chunk of typed(add)) await act(chunk);
-      })
-      .catch(failed);
+    inOrder(async () => {
+      for (let left = erase; left > 0; left -= 1) await act(key("Backspace"));
+      for (const chunk of typed(add)) await act(chunk);
+    });
   };
 
   const tool = (
@@ -328,9 +332,9 @@ export default function BrowserScreen() {
         ref={keyboard}
         onChangeText={onType}
         onKeyPress={(event) => {
-          if (event.nativeEvent.key === "Backspace" && !sent.current) void act(key("Backspace")).catch(failed);
+          if (event.nativeEvent.key === "Backspace" && !sent.current) inOrder(() => act(key("Backspace")));
         }}
-        onSubmitEditing={() => void act(key("Enter")).catch(failed)}
+        onSubmitEditing={() => inOrder(() => act(key("Enter")))}
         submitBehavior="submit"
         autoCapitalize="none"
         autoCorrect={false}
