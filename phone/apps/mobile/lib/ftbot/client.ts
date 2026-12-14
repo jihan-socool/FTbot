@@ -80,9 +80,9 @@ export class FtbotClient {
     return { bytes: response.body, mime: response.headers.get("content-type")?.split(";")[0]?.trim() || "application/octet-stream" };
   }
 
-  async upload<T>(path: string, body: Uint8Array, contentType: string): Promise<T> {
-    const session = await this.connection.session();
-    const response = await request(session, { method: "POST", path, token: this.pairing.token, body, contentType });
+  async upload<T>(path: string, body: Uint8Array, contentType: string, signal?: AbortSignal): Promise<T> {
+    const session = await untilAborted(this.connection.session(), signal);
+    const response = await request(session, { method: "POST", path, token: this.pairing.token, body, contentType }, signal);
     const text = response.text();
     if (response.status >= 400) throw new ApiError(response.status, errorText(response.status, text));
     return JSON.parse(text) as T;

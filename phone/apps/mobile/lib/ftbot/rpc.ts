@@ -377,6 +377,7 @@ const answering = new Map<string, Promise<{ ok: true }>>();
 async function upload(
   client: FtbotClient,
   input: Target & { name: string; mimeType: string; contentBase64: string },
+  signal?: AbortSignal,
 ): Promise<Artifact> {
   const kind = PICTURE_TYPES.has(input.mimeType) ? "image" : "file";
   const id = uploadId();
@@ -384,6 +385,7 @@ async function upload(
     kind === "image" ? `/api/attachments?uploadId=${id}` : `/api/files?uploadId=${id}&name=${enc(input.name)}`,
     fromBase64(input.contentBase64),
     input.mimeType,
+    signal,
   );
   if (!saved.path) throw new Error(t`The computer did not keep the file.`);
   return {
@@ -602,7 +604,7 @@ export async function ftbotRpc(
     case "threads/messages":
       return olderPage(client, input as Parameters<typeof olderPage>[1], signal);
     case "artifacts/create":
-      return upload(client, input as Parameters<typeof upload>[1]);
+      return upload(client, input as Parameters<typeof upload>[1], signal);
     case "threads/send":
       return send(client, input, signal);
     case "threads/answer":
