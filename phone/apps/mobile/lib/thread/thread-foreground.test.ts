@@ -132,6 +132,49 @@ describe("thread foreground subscription", () => {
     act(() => root.unmount());
   });
 
+  it("drops loaded history and reads the chat again when the computer switches branches", async () => {
+    let opened = 0;
+    vi.mocked(subscribeThread).mockImplementation(async (_target, _cursor, _onEvent, signal) => {
+      opened += 1;
+      if (opened === 1) throw new ChatReload();
+      await new Promise<void>((resolve) => signal?.addEventListener("abort", () => resolve()));
+    });
+    const refresh = vi.fn(async () => ({ threadId: "t", cursor: 3, messages: [] }) as never);
+    const expandedHistoryThread = ref<string | null>("t");
+    const options = {
+      botId: "bot-1",
+      chatThreadId: "t",
+      foreground: true,
+      readOnly: false,
+      sessionEpoch: 1,
+      userId: "user-1",
+      historyEpoch: ref(0),
+      expandedHistoryThread,
+      pinnedAroundRef: ref(null),
+      jumpScrollTarget: ref(null),
+      jumpAnchor: ref({ release: vi.fn() } as unknown as ThreadJumpAnchor),
+      snapRef: ref(null),
+      terminalRunIds: ref(new Set<string>()),
+      readVisibleTarget: ref(null),
+      showSavedThread: vi.fn(),
+      refresh,
+      commitSnap: vi.fn(),
+      setError: vi.fn(),
+      refreshMentionBots: vi.fn(async () => {}),
+      markReadIfVisible: vi.fn(),
+    };
+    const root = createRoot(document.createElement("div"));
+    function Probe() {
+      useThreadLiveSubscription(options);
+      return null;
+    }
+    await act(async () => root.render(createElement(Probe, null)));
+    await vi.waitFor(() => expect(subscribeThread).toHaveBeenCalledTimes(2), { timeout: 2_000 });
+    expect(expandedHistoryThread.current).toBeNull();
+    expect(refresh).toHaveBeenCalledTimes(2);
+    act(() => root.unmount());
+  });
+
   it("resumes from the saved snapshot cursor when the opening fetch fails (#8448)", async () => {
     vi.mocked(subscribeThread).mockImplementation(async (_target, _cursor, _onEvent, signal) => {
       await new Promise<void>((resolve) => signal?.addEventListener("abort", () => resolve()));
