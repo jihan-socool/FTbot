@@ -1,5 +1,6 @@
 import { t } from "@lingui/core/macro";
 import type {
+  Artifact,
   Group,
   ListedBot,
   Me,
@@ -10,7 +11,9 @@ import type {
   ThreadMessagePage,
   ThreadSnapshot,
 } from "@rakazo/contracts";
+import { attachmentId, composeMessage, PICTURE_TYPES, storedAttachment, uploadId } from "./attachments";
 import type { FtbotClient } from "./client";
+import { fromBase64 } from "./core/bytes";
 import { routinesRpc } from "./routines";
 import {
   cardFor,
@@ -370,13 +373,44 @@ type Sent = { taskId: string; runId: string; seq: number };
 const sending = new Map<string, Promise<Sent>>();
 const answering = new Map<string, Promise<{ ok: true }>>();
 
+/** A picture or file from the phone, kept on the computer the way its own composer uploads one; sent as a tag. */
+async function upload(
+  client: FtbotClient,
+  input: Target & { name: string; mimeType: string; contentBase64: string },
+): Promise<Artifact> {
+  const kind = PICTURE_TYPES.has(input.mimeType) ? "image" : "file";
+  const id = uploadId();
+  const saved = await client.upload<{ path?: string; mime?: string; bytes?: number }>(
+    kind === "image" ? `/api/attachments?uploadId=${id}` : `/api/files?uploadId=${id}&name=${enc(input.name)}`,
+    fromBase64(input.contentBase64),
+    input.mimeType,
+  );
+  if (!saved.path) throw new Error(t`The computer did not keep the file.`);
+  return {
+    id: attachmentId({ kind, path: saved.path, name: input.name }),
+    botId: input.botId ?? null,
+    groupId: input.groupId ?? null,
+    runId: null,
+    name: input.name,
+    description: null,
+    mimeType: saved.mime ?? input.mimeType,
+    size: saved.bytes ?? 0,
+    version: 1,
+    createdAt: new Date().toISOString(),
+  };
+}
+
 /** The computer accepts a `sendId` once, so the same send asked again (a retry, a reconnect) posts nothing new. */
 function send(
   client: FtbotClient,
   input: Target & { text?: string; artifactIds?: string[]; clientNonce?: string; expectedThreadId?: string },
   signal?: AbortSignal,
 ): Promise<Sent> {
-  if (input.artifactIds?.length) throw new FtbotUnavailable("threads/send");
+  const attachments = (input.artifactIds ?? []).map((id) => {
+    const attachment = storedAttachment(id);
+    if (!attachment) throw new FtbotUnavailable("threads/send");
+    return attachment;
+  });
   const id = sendId(input.clientNonce);
   return once(sending, id, async () => {
     const target = await targetChat(client, input, "threads/send", signal);
@@ -387,7 +421,7 @@ function send(
     const reply = await client.api<{ message?: FtbotMessage; threadId?: string }>(
       "POST",
       `${target.base}/messages`,
-      { text: input.text ?? "", threadId: expected, sendId: id },
+      { text: composeMessage(input.text ?? "", attachments), threadId: expected, sendId: id },
       signal,
     );
     const threadId = reply.threadId ?? expected;
@@ -567,6 +601,8 @@ export async function ftbotRpc(
       return { threadId: (await targetChat(client, input, procedure, signal)).threadId, cursor: liveCursor() };
     case "threads/messages":
       return olderPage(client, input as Parameters<typeof olderPage>[1], signal);
+    case "artifacts/create":
+      return upload(client, input as Parameters<typeof upload>[1]);
     case "threads/send":
       return send(client, input, signal);
     case "threads/answer":

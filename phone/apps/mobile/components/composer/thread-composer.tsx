@@ -56,7 +56,6 @@ import { ComposerMentionPicker } from "./composer-mention-picker";
 import { ModelChip, TrailingControls } from "./composer-model-chip";
 import { DictationBar } from "./dictation-bar";
 import { currentComputer } from "../../lib/ftbot/computer";
-import { usePaired } from "../../lib/ftbot/paired";
 
 type NativeEdit = {
   beforeText: string;
@@ -143,7 +142,6 @@ export function ThreadComposer({
   const textScale = Math.min(fontScale, MAX_FONT_SCALE);
   const colorScheme = useResolvedAppearance();
   const { t } = useLingui();
-  const paired = usePaired();
   const inputRef = useRef<TextInputInstance>(null);
   const [saved] = useState(() => readComposerDraft(draftScope));
   const [draft, setDraft] = useState(saved.text);
@@ -665,28 +663,26 @@ export function ThreadComposer({
         }}
         fallbackStyle={styles.composerFill}
       >
-        {paired ? null : (
-          <MenuView
-            actions={attachActions}
-            colorScheme={colorScheme}
-            onPressAction={(event) => attachFrom(event.nativeEvent.event)}
-            // The native menu host sizes to its child and drops the child's margin. The menu takes
-            // no hit slop, so its child is the full 44-point target, overlapping the space around it.
-            style={{
-              marginBottom: (stacked ? 8 : pillInset) - pillHitSlop,
-              marginHorizontal: -pillHitSlop,
-            }}
+        <MenuView
+          actions={attachActions}
+          colorScheme={colorScheme}
+          onPressAction={(event) => attachFrom(event.nativeEvent.event)}
+          // The native menu host sizes to its child and drops the child's margin. The menu takes
+          // no hit slop, so its child is the full 44-point target, overlapping the space around it.
+          style={{
+            marginBottom: (stacked ? 8 : pillInset) - pillHitSlop,
+            marginHorizontal: -pillHitSlop,
+          }}
+        >
+          <View
+            accessible
+            accessibilityRole="button"
+            accessibilityLabel={t`Attach file`}
+            style={{ width: 44, height: 44, alignItems: "center", justifyContent: "center" }}
           >
-            <View
-              accessible
-              accessibilityRole="button"
-              accessibilityLabel={t`Attach file`}
-              style={{ width: 44, height: 44, alignItems: "center", justifyContent: "center" }}
-            >
-              <NativeSymbol ios="plus" android="add" size={20} color={tokens.foreground} />
-            </View>
-          </MenuView>
-        )}
+            <NativeSymbol ios="plus" android="add" size={20} color={tokens.foreground} />
+          </View>
+        </MenuView>
         <View
           style={{
             flex: 1,

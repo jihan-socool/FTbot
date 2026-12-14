@@ -16,6 +16,7 @@ const listeners = new Set<() => void>();
 /** Loaded on first use: the native modules do not exist outside the app. */
 const nativeSocket = (): typeof NativeSocket => require("../../modules/ftbot-socket");
 const appState = (): typeof import("react-native").AppState => require("react-native").AppState;
+const forgetAttachmentFiles = () => (require("./attachment-files") as typeof import("./attachment-files")).forgetAttachmentFiles();
 
 function publish() {
   setPaired(client !== null);
@@ -84,6 +85,7 @@ export function loadComputer(): Promise<FtbotClient | null> {
 }
 
 export async function adoptPairing(pairing: Pairing): Promise<void> {
+  forgetAttachmentFiles();
   await savePairing(pairing);
   connect(pairing);
 }
@@ -93,6 +95,7 @@ export async function forgetComputer(): Promise<void> {
   client = null;
   status = null;
   await clearPairing();
+  forgetAttachmentFiles();
   publish();
 }
 
