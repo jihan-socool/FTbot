@@ -696,15 +696,7 @@ function boundedComputerCall(
   const timer =
     timeoutMs === undefined
       ? undefined
-      : setTimeout(
-          () =>
-            controller.abort(
-              Object.defineProperty(new Error("Request timed out"), "name", {
-                value: "TimeoutError",
-              }),
-            ),
-          timeoutMs,
-        );
+      : setTimeout(() => controller.abort(new Error(t`Could not reach the server`)), timeoutMs);
   return new Promise<unknown>((resolve, reject) => {
     const stop = () => reject(controller.signal.reason);
     if (controller.signal.aborted) stop();
