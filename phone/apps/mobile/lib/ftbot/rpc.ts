@@ -493,6 +493,8 @@ const PROFILE_FIELDS: Record<string, string> = {
   instructions: "soul",
   notifyOnFinish: "notifications",
 };
+/** How a bot is shown, which PATCH /api/bots/:id takes from a paired device. */
+const DISPLAY_FIELDS: Record<string, string> = { pinned: "pinned" };
 const BOT_GUARDS = new Set(["botId", "expectedInstructions"]);
 
 async function updateBot(
@@ -501,11 +503,12 @@ async function updateBot(
   signal?: AbortSignal,
 ): Promise<ListedBot> {
   const patch: Record<string, unknown> = {};
+  const display: Record<string, unknown> = {};
   for (const [key, value] of Object.entries(input)) {
     if (BOT_GUARDS.has(key) || value === undefined) continue;
-    const field = PROFILE_FIELDS[key];
+    const field = PROFILE_FIELDS[key] ?? DISPLAY_FIELDS[key];
     if (!field) throw new FtbotUnavailable("bots/update");
-    patch[field] = value;
+    (PROFILE_FIELDS[key] ? patch : display)[field] = value;
   }
   if (typeof input.expectedInstructions === "string") {
     const current = await fleetBot(client, input.botId, false, signal);
@@ -514,7 +517,40 @@ async function updateBot(
   }
   if (Object.keys(patch).length)
     await client.api("PATCH", `/api/bots/${enc(String(input.botId))}/profile`, patch, signal);
+  if (Object.keys(display).length)
+    await client.api("PATCH", `/api/bots/${enc(String(input.botId))}`, display, signal);
   return listedBot(await fleetBot(client, input.botId, true, signal));
+}
+
+const reacting = new Map<string, Promise<{ ok: true }>>();
+
+/** The computer flips a reaction on each call, so the same tap retried (same nonce) gets the first answer. */
+function react(
+  client: FtbotClient,
+  input: Target & { messageId: string; reaction: string; clientNonce: string },
+  signal?: AbortSignal,
+) {
+  const known = reacting.get(input.clientNonce);
+  if (known) return known;
+  const next = (async () => {
+    const { threadId } = await targetChat(client, input, "threads/react", signal);
+    await client.api(
+      "POST",
+      `/api/threads/${enc(threadId)}/messages/${enc(input.messageId)}/reactions`,
+      { emoji: input.reaction },
+      signal,
+    );
+    return { ok: true as const };
+  })();
+  reacting.set(input.clientNonce, next);
+  next.catch(() => reacting.delete(input.clientNonce));
+  return next;
+}
+
+async function markUnread(client: FtbotClient, input: Target, signal?: AbortSignal) {
+  if (!input.botId) throw new FtbotUnavailable("threads/markUnread");
+  await client.api("PATCH", `/api/bots/${enc(input.botId)}`, { unread: true }, signal);
+  return { ok: true as const };
 }
 
 const NO_VOICE = { configured: false, ready: false, transcribe: false, provider: null, voiceId: "" };
@@ -562,6 +598,10 @@ export async function ftbotRpc(
       return answer(client, input as Target & { messageId: string; answer: string; dismiss?: true }, signal);
     case "threads/markRead":
       return markRead(client, input, signal);
+    case "threads/markUnread":
+      return markUnread(client, input, signal);
+    case "threads/react":
+      return react(client, input as Target & { messageId: string; reaction: string; clientNonce: string }, signal);
     default: {
       const routines = procedure.startsWith("routines/")
         ? await routinesRpc(client, procedure, input, signal)

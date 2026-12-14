@@ -159,3 +159,37 @@ describe("bot settings from a paired phone", () => {
     expect(calls.some((call) => call.method === "PATCH")).toBe(false);
   });
 });
+
+describe("chat actions from a paired phone", () => {
+  function chatComputer() {
+    const calls: Call[] = [];
+    const bot = { id: "b1", threadId: "t1", name: "Ada", description: "", color: "green", unread: false, notifications: true };
+    const client = {
+      pairing: { name: "Mac" },
+      async api(method: string, path: string, json?: unknown) {
+        calls.push({ method, path, ...(json === undefined ? {} : { json }) });
+        if (path.startsWith("/api/bots?")) return { bots: [bot] };
+        return { bot };
+      },
+    } as unknown as FtbotClient;
+    return { client, writes: () => calls.filter((call) => call.method !== "GET") };
+  }
+
+  it("reacts once for a retried tap", async () => {
+    const { client, writes } = chatComputer();
+    const input = { botId: "b1", messageId: "m1", reaction: "👍", clientNonce: "tap-9" };
+    await ftbotRpc(client, "threads/react", input);
+    await ftbotRpc(client, "threads/react", input);
+    expect(writes()).toEqual([{ method: "POST", path: "/api/threads/t1/messages/m1/reactions", json: { emoji: "👍" } }]);
+  });
+
+  it("pins a bot and marks its chat unread through the fields a paired device may set", async () => {
+    const { client, writes } = chatComputer();
+    await ftbotRpc(client, "bots/update", { botId: "b1", pinned: true });
+    await ftbotRpc(client, "threads/markUnread", { botId: "b1" });
+    expect(writes()).toEqual([
+      { method: "PATCH", path: "/api/bots/b1", json: { pinned: true } },
+      { method: "PATCH", path: "/api/bots/b1", json: { unread: true } },
+    ]);
+  });
+});
