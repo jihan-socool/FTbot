@@ -1,4 +1,5 @@
 import { clearSessionToken } from "../api/session";
+import { setPaired } from "./presence";
 import { FtbotClient, pairWithLink } from "./client";
 import type { ConnectionStatus } from "./core/connection";
 import type * as NativeSocket from "../../modules/ftbot-socket";
@@ -17,6 +18,7 @@ const nativeSocket = (): typeof NativeSocket => require("../../modules/ftbot-soc
 const appState = (): typeof import("react-native").AppState => require("react-native").AppState;
 
 function publish() {
+  setPaired(client !== null);
   for (const listener of listeners) listener();
 }
 
