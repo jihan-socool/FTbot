@@ -295,19 +295,21 @@ function questionAnswer(questions: ReadonlyArray<{ question: string }>, answer: 
 
 /** A form card's answer as the computer's own question card sends it: each question beside what was picked. */
 export function formAnswer(card: FtbotCard, values: Readonly<Record<string, unknown>>): string {
-  const pairs = (formQuestions(card) ?? []).flatMap((question, index): Array<[string, string]> => {
+  const pairs = (formQuestions(card) ?? []).map((question, index): [string, string] => {
     const options = question.options ?? [];
+    const own = values[`${index}.other`];
+    const typed = typeof own === "string" ? own.trim() : "";
     const chosen = values[`${index}`];
     const picked = question.multiSelect
-      ? options.filter((_, pick) => values[`${index}.${pick}`] === true).map((option) => option.label)
-      : typeof chosen === "string" && options.some((option) => option.label === chosen)
-        ? [chosen]
-        : [];
-    const own = values[`${index}.other`];
-    if (typeof own === "string" && own.trim()) picked.push(own.trim());
-    return picked.length ? [[question.question, picked.join(", ")]] : [];
+      ? [...options.filter((_, pick) => values[`${index}.${pick}`] === true).map((option) => option.label), ...(typed ? [typed] : [])]
+      : typed
+        ? [typed]
+        : typeof chosen === "string" && options.some((option) => option.label === chosen)
+          ? [chosen]
+          : [];
+    return [question.question, picked.join(", ")];
   });
-  if (!pairs.length) throw new Error(t`Answer at least one question.`);
+  if (!pairs.length || pairs.some(([, answer]) => !answer)) throw new Error(t`Answer every question.`);
   return answerText(pairs);
 }
 

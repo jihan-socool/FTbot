@@ -127,6 +127,10 @@ describe("messageBlocks", () => {
       message: "The user answered your questions.\n\nQ: Sort by?\nA: Price\n\nQ: Which shops?\nA: TikTok, Shopify",
     });
     expect(() => formAnswer(form.card!, {})).toThrow();
+    expect(() => formAnswer(form.card!, { "0": "Price" })).toThrow();
+    expect(formAnswer(form.card!, { "0": "Price", "0.other": "Newest", "1.0": true })).toBe(
+      "The user answered your questions.\n\nQ: Sort by?\nA: Newest\n\nQ: Which shops?\nA: TikTok",
+    );
   });
 
   it("shows a settled form's picks beside each question", () => {

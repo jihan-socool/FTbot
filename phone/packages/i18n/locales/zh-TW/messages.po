@@ -17561,8 +17561,8 @@ msgstr "FTbot 暫時還不能從這台 iPhone 接收照片或檔案，請在電�
 msgid "Pick one"
 msgstr "選一項"
 
-msgid "Answer at least one question."
-msgstr "請至少回答一個問題。"
+msgid "Answer every question."
+msgstr "請回答每一個問題。"
 
 #: apps/mobile/lib/ftbot/messages.ts
 msgid "Several questions"
