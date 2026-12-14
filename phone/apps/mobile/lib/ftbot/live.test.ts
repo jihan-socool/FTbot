@@ -139,5 +139,6 @@ describe("typed", () => {
     expect(typingChange("abc", "ab")).toEqual({ erase: 1, add: "" });
     expect(typingChange("好ni", "好你")).toEqual({ erase: 2, add: "你" });
     expect(typingChange("a😀", "a")).toEqual({ erase: 1, add: "" });
+    expect(typingChange("a👍🏽", "a")).toEqual({ erase: 1, add: "" });
   });
 });

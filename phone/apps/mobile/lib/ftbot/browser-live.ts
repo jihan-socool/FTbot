@@ -148,9 +148,14 @@ export function typed(text: string) {
   return chunks;
 }
 
+const characters = (text: string) =>
+  typeof Intl.Segmenter === "function"
+    ? Array.from(new Intl.Segmenter().segment(text), (part) => part.segment)
+    : Array.from(text);
+
 export function typingChange(sent: string, now: string): { erase: number; add: string } {
-  const before = Array.from(sent);
-  const after = Array.from(now);
+  const before = characters(sent);
+  const after = characters(now);
   let same = 0;
   while (same < before.length && same < after.length && before[same] === after[same]) same += 1;
   return { erase: before.length - same, add: after.slice(same).join("") };
