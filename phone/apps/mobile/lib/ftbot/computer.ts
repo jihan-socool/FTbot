@@ -2,6 +2,7 @@ import { clearSessionToken } from "../api/session";
 import { FtbotClient, pairWithLink } from "./client";
 import type { ConnectionStatus } from "./core/connection";
 import type * as NativeSocket from "../../modules/ftbot-socket";
+import { followComputer, resetLive } from "./live";
 import { clearPairing, loadPairing, type Pairing, savePairing } from "./pairing-store";
 
 let client: FtbotClient | null = null;
@@ -36,9 +37,19 @@ function watchDevice(current: FtbotClient) {
   };
 }
 
-function connect(pairing: Pairing): FtbotClient {
+let stopFollowing: (() => void) | undefined;
+
+function stopClient() {
+  stopFollowing?.();
+  stopFollowing = undefined;
   stopWatching?.();
+  stopWatching = undefined;
   client?.stop();
+  resetLive();
+}
+
+function connect(pairing: Pairing): FtbotClient {
+  stopClient();
   const next = new FtbotClient(pairing, nativeSocket().nativeSocketFactory, (changed) => {
     if (client !== next) return;
     status = changed;
@@ -51,6 +62,7 @@ function connect(pairing: Pairing): FtbotClient {
   status = null;
   stopWatching = watchDevice(next);
   next.start();
+  stopFollowing = followComputer(next);
   publish();
   return next;
 }
@@ -75,9 +87,7 @@ export async function adoptPairing(pairing: Pairing): Promise<void> {
 }
 
 export async function forgetComputer(): Promise<void> {
-  stopWatching?.();
-  stopWatching = undefined;
-  client?.stop();
+  stopClient();
   client = null;
   status = null;
   await clearPairing();

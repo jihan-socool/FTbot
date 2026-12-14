@@ -64,9 +64,10 @@ export class FtbotClient {
     this.connection.stop();
   }
 
-  async api<T>(method: HttpRequest["method"], path: string, json?: unknown): Promise<T> {
-    const session = await this.connection.session();
-    const response = await request(session, { method, path, token: this.pairing.token, ...(json === undefined ? {} : { json }) });
+  /** Once `signal` aborts, the request is not sent, or its stream is reset if it was. */
+  async api<T>(method: HttpRequest["method"], path: string, json?: unknown, signal?: AbortSignal): Promise<T> {
+    const session = await untilAborted(this.connection.session(), signal);
+    const response = await request(session, { method, path, token: this.pairing.token, ...(json === undefined ? {} : { json }) }, signal);
     const text = response.text();
     if (response.status >= 400) throw new ApiError(response.status, errorText(response.status, text));
     return (text ? JSON.parse(text) : undefined) as T;
@@ -155,5 +156,15 @@ function withTimeout<T>(promise: Promise<T>, ms: number): Promise<T> {
   return new Promise((resolve, reject) => {
     const timer = setTimeout(() => reject(new Error("timed out")), ms);
     promise.then((value) => { clearTimeout(timer); resolve(value); }, (error: unknown) => { clearTimeout(timer); reject(error); });
+  });
+}
+
+function untilAborted<T>(promise: Promise<T>, signal: AbortSignal | undefined): Promise<T> {
+  if (!signal) return promise;
+  if (signal.aborted) return Promise.reject(signal.reason ?? new Error("Request canceled"));
+  return new Promise((resolve, reject) => {
+    const abort = () => reject(signal.reason ?? new Error("Request canceled"));
+    signal.addEventListener("abort", abort, { once: true });
+    promise.then(resolve, reject).finally(() => signal.removeEventListener("abort", abort));
   });
 }

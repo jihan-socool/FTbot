@@ -20,6 +20,7 @@ import { subscribeThread } from "../api/api-live";
 import type { MobileSnapshot } from "../api/mobile-types";
 import { currentSessionGeneration } from "../api/session";
 import { errorText } from "../api/user-error";
+import { ChatReload } from "../ftbot/live";
 import { getHapticsEnabled, hapticSuccess } from "../native/haptics";
 import { noteRunCompleted } from "../platform/store-review";
 import type { ThreadJumpAnchor } from "./thread-jump";
@@ -350,6 +351,13 @@ export function useThreadLiveSubscription({
         if (errorStatus(failure) === undefined) {
           await abortableDelay(reconnectDelayMs(failure), abort.signal);
           if (abort.signal.aborted || sessionGeneration !== currentSessionGeneration()) break;
+        }
+        if (failure instanceof ChatReload) {
+          expandedHistoryThread.current = null;
+          pinnedAroundRef.current = null;
+          jumpScrollTarget.current = null;
+          jumpAnchor.current.release();
+          historyEpoch.current += 1;
         }
         let refreshFailure: unknown;
         if (!jumpScrollTarget.current && !expandedHistoryThread.current) {
