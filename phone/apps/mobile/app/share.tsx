@@ -16,6 +16,7 @@ import {
   subscribeIncomingShare,
 } from "../lib/composer/incoming-share";
 import { sharePreview } from "../lib/composer/share-preview";
+import { usePaired } from "../lib/ftbot/paired";
 import { useSideInsets } from "../lib/layout/side-insets";
 import { useMobileTokens } from "../lib/native/native";
 import { recordMobileShareAction, reportMobileError } from "../lib/platform/monitoring";
@@ -39,6 +40,7 @@ export default function ShareRoute() {
   const tokens = useMobileTokens();
   const insets = useSafeAreaInsets();
   const { t } = useLingui();
+  const paired = usePaired();
   const allowRemoval = usePreventRemove(!attempt, ({ data, repeat }) => {
     const payload = data.action.payload;
     // Authentication temporarily replaces the picker; sign-in returns here with the share.
@@ -95,8 +97,11 @@ export default function ShareRoute() {
     if (!share && focused) closeOnce();
   }, [share, focused]);
 
+  const preview = share ? sharePreview(share) : null;
+  // FTbot takes no photos or files from this iPhone yet, so only a text share reaches a chat.
+  const filesRefused = paired && Boolean(preview && (preview.images.length > 0 || preview.fileCount));
   const open = (bot: Pick<MobileBot, "id" | "name">) => {
-    if (leaving.current) return;
+    if (leaving.current || filesRefused) return;
     const releaseChoice = chooseIncomingShareThread(bot.id);
     if (!releaseChoice) return;
     leave({
@@ -115,7 +120,6 @@ export default function ShareRoute() {
       },
     });
   };
-  const preview = share ? sharePreview(share) : null;
 
   return (
     <View
@@ -156,6 +160,11 @@ export default function ShareRoute() {
       </View>
       {preview ? (
         <View style={[{ marginHorizontal: 20, paddingBottom: 12, gap: 8 }, sideInsets]}>
+          {filesRefused ? (
+            <Text style={{ fontSize: 15, color: tokens.destructive }}>
+              {t`FTbot can't take photos or files from this iPhone yet. Send them from the computer.`}
+            </Text>
+          ) : null}
           {preview.text ? (
             <Text numberOfLines={2} style={{ fontSize: 15, color: tokens.mutedForeground }}>
               {preview.text}

@@ -17554,3 +17554,6 @@ msgstr "這台 iPhone 上暫時沒有"
 
 msgid "Open this in FTbot on the computer."
 msgstr "請在電腦上的 FTbot 裡打開。"
+
+msgid "FTbot can't take photos or files from this iPhone yet. Send them from the computer."
+msgstr "FTbot 暫時還不能從這台 iPhone 接收照片或檔案，請在電腦上傳送。"
