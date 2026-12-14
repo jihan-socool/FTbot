@@ -10,8 +10,16 @@ let written = 0;
 /** A picture or file of a message, fetched once from the paired computer into the app's cache folder. */
 export function pairedAttachmentFile(artifactId: string, mimeType: string): Promise<File> {
   const cached = files.get(artifactId);
-  if (cached) return cached;
-  const batch = files;
+  if (cached) return cached.then((file) => (file.exists ? file : refetch(artifactId, mimeType, cached)));
+  return fetchInto(files, artifactId, mimeType);
+}
+
+function refetch(artifactId: string, mimeType: string, stale: Promise<File>): Promise<File> {
+  if (files.get(artifactId) === stale) files.delete(artifactId);
+  return pairedAttachmentFile(artifactId, mimeType);
+}
+
+function fetchInto(batch: Map<string, Promise<File>>, artifactId: string, mimeType: string): Promise<File> {
   const load = (async () => {
     const attachment = storedAttachment(artifactId);
     const client = currentComputer();
