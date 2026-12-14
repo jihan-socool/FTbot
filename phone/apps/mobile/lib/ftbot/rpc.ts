@@ -485,7 +485,9 @@ async function fleetBot(client: FtbotClient, botId: unknown, messages: boolean, 
   return found;
 }
 
-const BOT_FIELDS: Record<string, string> = {
+/** Rakazo's bot fields that a paired device may change, as the computer's profile route names them. Every other
+ * setting stays on the computer. */
+const PROFILE_FIELDS: Record<string, string> = {
   name: "name",
   description: "description",
   instructions: "soul",
@@ -501,21 +503,17 @@ async function updateBot(
   const patch: Record<string, unknown> = {};
   for (const [key, value] of Object.entries(input)) {
     if (BOT_GUARDS.has(key) || value === undefined) continue;
-    const field = BOT_FIELDS[key];
+    const field = PROFILE_FIELDS[key];
     if (!field) throw new FtbotUnavailable("bots/update");
     patch[field] = value;
   }
   if (typeof input.expectedInstructions === "string") {
-    const current = await client.api<{ bot?: { soul?: string } }>(
-      "GET",
-      `/api/bots/${enc(String(input.botId))}`,
-      undefined,
-      signal,
-    );
-    if ((current.bot?.soul ?? "") !== input.expectedInstructions)
+    const current = await fleetBot(client, input.botId, false, signal);
+    if ((current.soul ?? "") !== input.expectedInstructions)
       throw new Error(t`The instructions changed on the computer. Go back and open them again.`);
   }
-  await client.api("PATCH", `/api/bots/${enc(String(input.botId))}`, patch, signal);
+  if (Object.keys(patch).length)
+    await client.api("PATCH", `/api/bots/${enc(String(input.botId))}/profile`, patch, signal);
   return listedBot(await fleetBot(client, input.botId, true, signal));
 }
 
