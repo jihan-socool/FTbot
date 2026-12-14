@@ -5,6 +5,7 @@ import { fromBase64, toBase64 } from "../ftbot/core/bytes";
 const KEY_NAME = "ftbot.saved-chats-key";
 const PREFIX = "sealed-v1:";
 const NONCE_BYTES = 24;
+const TAG_BYTES = 16;
 const KEYCHAIN = { keychainAccessible: SecureStore.AFTER_FIRST_UNLOCK_THIS_DEVICE_ONLY };
 let key: Uint8Array | undefined;
 
@@ -31,6 +32,10 @@ export function sealSavedText(text: string): string {
   out.set(nonce);
   out.set(sealed, NONCE_BYTES);
   return PREFIX + toBase64(out);
+}
+
+export function sealedLength(plainBytes: number): number {
+  return PREFIX.length + 4 * Math.ceil((NONCE_BYTES + plainBytes + TAG_BYTES) / 3);
 }
 
 /** Null for text sealed under another key, or not sealed. */

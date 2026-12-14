@@ -4,6 +4,7 @@ import { beforeEach, expect, it, vi } from "vitest";
 import type { MobileMe, MobileSnapshot, MobileSpaceNavigation } from "../api/mobile-types";
 import { resetI18nForTests } from "../i18n/i18n";
 import type { SavedChatsScope } from "./saved-chats";
+import { sealedLength } from "./saved-chats-seal";
 import {
   clearSavedChats,
   currentSavedChatsScope,
@@ -288,8 +289,15 @@ it("rejects oversized files on both write and read", () => {
   expect(state.files.size).toBe(0);
   writeSavedThread(scope, "bot:bot-a", thread(1));
   const path = [...state.files.keys()][0]!;
-  state.files.set(path, "x".repeat(SAVED_CHAT_MAX_BYTES + 1));
+  state.files.set(path, "x".repeat(sealedLength(SAVED_CHAT_MAX_BYTES) + 1));
   expect(readSavedThread(scope, "bot:bot-a")).toBeNull();
+});
+
+it("measures the size limit before encryption", () => {
+  const large = thread(1);
+  large.messages[0]!.blocks = [{ kind: "text", text: "x".repeat(900_000) }];
+  writeSavedThread(scope, "bot:bot-a", large);
+  expect(readSavedThread(scope, "bot:bot-a")).not.toBeNull();
 });
 
 it("caps total bytes across Spaces before admitting another transcript", () => {
