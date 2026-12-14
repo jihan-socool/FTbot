@@ -17,7 +17,7 @@ import {
 import { SafeAreaView } from "react-native-safe-area-context";
 import { settledSessionToken, saveSessionToken } from "../../lib/api/session";
 import { signOut } from "../../lib/auth/api-auth";
-import { adoptPairing, currentComputer, pairComputer } from "../../lib/ftbot/computer";
+import { adoptPairing, currentComputer, pairComputer, takeRemovedNotice } from "../../lib/ftbot/computer";
 import { useSideInsets } from "../../lib/layout/side-insets";
 import { announceToScreenReader } from "../../lib/native/announce";
 import { useMobileTokens } from "../../lib/native/native";
@@ -47,7 +47,7 @@ export function PairComputerScreen({ sheet = false }: { sheet?: boolean }) {
   const [permission, requestPermission] = useCameraPermissions();
   const [paired, setPaired] = useState<boolean | null>(null);
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(takeRemovedNotice);
   const [pasted, setPasted] = useState("");
   const [pairAnother, setPairAnother] = useState(false);
   const scanned = useRef(false);

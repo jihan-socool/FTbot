@@ -11,6 +11,7 @@ let client: FtbotClient | null = null;
 let status: ConnectionStatus | null = null;
 let loaded: Promise<FtbotClient | null> | undefined;
 let checked = false;
+let removedNotice: string | null = null;
 let stopWatching: (() => void) | undefined;
 const listeners = new Set<() => void>();
 
@@ -58,6 +59,7 @@ function connect(pairing: Pairing): FtbotClient {
     status = changed;
     publish();
     if (changed.kind === "stopped" && changed.reason === "removed") {
+      removedNotice = stopText("removed");
       void forgetComputer().then(() => clearSessionToken());
     }
   });
@@ -101,6 +103,12 @@ export const pairComputer = (link: string, deviceName: string) =>
   pairWithLink(link, deviceName, nativeSocket().nativeSocketFactory);
 
 export const currentComputer = () => client;
+
+export function takeRemovedNotice(): string | null {
+  const notice = removedNotice;
+  removedNotice = null;
+  return notice;
+}
 export const computerStatus = () => status;
 
 export function subscribeComputer(listener: () => void): () => void {
