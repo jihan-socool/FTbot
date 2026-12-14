@@ -28,7 +28,7 @@ import {
   pagePoint,
   scroll,
   typed,
-  typedSince,
+  typingChange,
   webAddress,
 } from "../lib/ftbot/browser-live";
 import { computerStatus, currentComputer, subscribeComputer } from "../lib/ftbot/computer";
@@ -203,12 +203,13 @@ export default function BrowserScreen() {
     );
   };
   const onType = (text: string) => {
-    const added = typedSince(sent.current, text);
+    const { erase, add } = typingChange(sent.current, text);
     sent.current = text;
-    if (!added) return;
+    if (!erase && !add) return;
     typing.current = typing.current
       .then(async () => {
-        for (const chunk of typed(added)) await act(chunk);
+        for (let left = erase; left > 0; left -= 1) await act(key("Backspace"));
+        for (const chunk of typed(add)) await act(chunk);
       })
       .catch(failed);
   };
@@ -327,7 +328,7 @@ export default function BrowserScreen() {
         ref={keyboard}
         onChangeText={onType}
         onKeyPress={(event) => {
-          if (event.nativeEvent.key === "Backspace") void act(key("Backspace")).catch(failed);
+          if (event.nativeEvent.key === "Backspace" && !sent.current) void act(key("Backspace")).catch(failed);
         }}
         onSubmitEditing={() => void act(key("Enter")).catch(failed)}
         submitBehavior="submit"

@@ -148,8 +148,12 @@ export function typed(text: string) {
   return chunks;
 }
 
-export function typedSince(sent: string, now: string): string {
-  return now.startsWith(sent) ? now.slice(sent.length) : "";
+export function typingChange(sent: string, now: string): { erase: number; add: string } {
+  const before = Array.from(sent);
+  const after = Array.from(now);
+  let same = 0;
+  while (same < before.length && same < after.length && before[same] === after[same]) same += 1;
+  return { erase: before.length - same, add: after.slice(same).join("") };
 }
 
 export function webAddress(value: string): string | null {
