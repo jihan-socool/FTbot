@@ -8,6 +8,7 @@ import { createRoot } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { rpc } from "../api/api";
 import { subscribeThread } from "../api/api-live";
+import { ChatReload } from "../ftbot/live";
 import type { MobileSnapshot } from "../api/mobile-types";
 import { hapticSuccess } from "../native/haptics";
 import { noteRunCompleted } from "../platform/store-review";
@@ -85,6 +86,48 @@ describe("thread foreground subscription", () => {
     await act(async () => root.render(createElement(Probe, { chatThreadId: "shared-chat" })));
     expect(refresh).toHaveBeenCalledTimes(1);
     await act(async () => root.render(createElement(Probe, { chatThreadId: "private-chat" })));
+    expect(refresh).toHaveBeenCalledTimes(2);
+    act(() => root.unmount());
+  });
+
+  it("reads the chat again at once when the paired computer asks for it", async () => {
+    vi.spyOn(Math, "random").mockReturnValue(1);
+    let opened = 0;
+    vi.mocked(subscribeThread).mockImplementation(async (_target, _cursor, _onEvent, signal) => {
+      opened += 1;
+      if (opened === 1) throw new ChatReload();
+      await new Promise<void>((resolve) => signal?.addEventListener("abort", () => resolve()));
+    });
+    const refresh = vi.fn(async () => ({ threadId: "t", cursor: 3, messages: [] }) as never);
+    const options = {
+      botId: "bot-1",
+      chatThreadId: "t",
+      foreground: true,
+      readOnly: false,
+      sessionEpoch: 1,
+      userId: "user-1",
+      historyEpoch: ref(0),
+      expandedHistoryThread: ref(null),
+      pinnedAroundRef: ref(null),
+      jumpScrollTarget: ref(null),
+      jumpAnchor: ref({ release: vi.fn() } as unknown as ThreadJumpAnchor),
+      snapRef: ref(null),
+      terminalRunIds: ref(new Set<string>()),
+      readVisibleTarget: ref(null),
+      showSavedThread: vi.fn(),
+      refresh,
+      commitSnap: vi.fn(),
+      setError: vi.fn(),
+      refreshMentionBots: vi.fn(async () => {}),
+      markReadIfVisible: vi.fn(),
+    };
+    const root = createRoot(document.createElement("div"));
+    function Probe() {
+      useThreadLiveSubscription(options);
+      return null;
+    }
+    await act(async () => root.render(createElement(Probe, null)));
+    await vi.waitFor(() => expect(subscribeThread).toHaveBeenCalledTimes(2), { timeout: 2_000 });
     expect(refresh).toHaveBeenCalledTimes(2);
     act(() => root.unmount());
   });

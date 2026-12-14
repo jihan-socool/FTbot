@@ -180,9 +180,13 @@ async function* bodyChunks(reader: StreamReader, status: number, headers: Map<st
 }
 
 /** One request on a new stream. The stream ends with the response. */
-export async function request(session: PhoneSession, req: HttpRequest): Promise<HttpResponse> {
+/** `signal` resets the stream: the phone stops waiting, and the computer sees the request end. */
+export async function request(session: PhoneSession, req: HttpRequest, signal?: AbortSignal): Promise<HttpResponse> {
+  if (signal?.aborted) throw signal.reason ?? new StreamReset();
   const body = req.json !== undefined ? utf8(JSON.stringify(req.json)) : req.body ?? null;
   const stream = session.openStream();
+  const abort = () => stream.reset();
+  signal?.addEventListener("abort", abort, { once: true });
   try {
     await stream.write(body ? concat(requestHead(req, body, {}), body) : requestHead(req, null, {}));
     const reader = new StreamReader(stream);
@@ -200,7 +204,9 @@ export async function request(session: PhoneSession, req: HttpRequest): Promise<
     };
   } catch (error) {
     stream.reset();
-    throw error;
+    throw signal?.aborted ? signal.reason ?? error : error;
+  } finally {
+    signal?.removeEventListener("abort", abort);
   }
 }
 

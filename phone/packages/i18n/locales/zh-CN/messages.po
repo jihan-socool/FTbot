@@ -17451,3 +17451,6 @@ msgstr "这个请求已经不需要回答了。"
 
 msgid "Has questions for you. Answer them on the computer."
 msgstr "有几个问题要问你，请在电脑上回答。"
+
+msgid "Waiting for your decision on the computer."
+msgstr "正在等你在电脑上做决定。"

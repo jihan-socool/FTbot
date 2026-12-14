@@ -15,8 +15,22 @@ export type FtbotCard = {
   stopped?: boolean;
   requestId?: string;
   tool?: string;
+  autoApplied?: boolean;
   questionRequest?: { questions: Array<{ question: string; multiSelect?: boolean }> };
-};
+} & Partial<Record<(typeof COMPUTER_ONLY)[number], unknown>>;
+
+/** Cards whose answer carries more than a choice (a reviewed skill, a routine, a server change): only the computer's
+ * own screen decides them. */
+const COMPUTER_ONLY = [
+  "skillRequest",
+  "routineRequest",
+  "mcpRequest",
+  "teamSetupRequest",
+  "webhookRequest",
+  "appTriggerRequest",
+  "profileRequest",
+  "modelRequest",
+] as const;
 
 /** The fields of the computer's `WireMessage` (packages/phone-protocol) this app reads. */
 export type FtbotMessage = {
@@ -25,6 +39,8 @@ export type FtbotMessage = {
   kind: string;
   text?: string;
   at: number;
+  /** The message this one follows; null for the first. Absent on rows stored before branches. */
+  parentId?: string | null;
   card?: FtbotCard;
   helperIntro?: unknown;
   secret?: { label: string; provided?: boolean; savedAt?: number; dismissed?: boolean; superseded?: boolean; stopped?: boolean };
@@ -38,12 +54,18 @@ export const cardRunId = (messageId: string) => `card-${messageId}`;
 export const turnRunId = (threadId: string) => `turn-${threadId}`;
 
 export function cardOpen(card: FtbotCard | undefined): card is FtbotCard {
-  return Boolean(card && !card.answered && !card.dismissed && !card.expired && !card.stopped);
+  return Boolean(
+    card && !card.answered && !card.dismissed && !card.expired && !card.stopped && !card.autoApplied,
+  );
 }
 
-export function cardAnswerable(card: FtbotCard | undefined): card is FtbotCard {
-  const questions = card?.questionRequest?.questions;
-  return cardOpen(card) && (!questions || (questions.length === 1 && !questions[0]!.multiSelect));
+const computerOnly = (card: FtbotCard) => COMPUTER_ONLY.some((field) => card[field] !== undefined && card[field] !== null);
+
+export function cardAnswerable(card: FtbotCard | undefined): boolean {
+  if (!cardOpen(card) || computerOnly(card)) return false;
+  const questions = card.questionRequest?.questions;
+  if (!questions) return card.options.length > 0;
+  return questions.length === 1 && !questions[0]!.multiSelect;
 }
 
 const REFUSALS = new Set(["Deny", "Cancel"]);
@@ -100,7 +122,14 @@ function shownAnswer(answer: string): string {
 export function messageBlocks(message: FtbotMessage): MessageBlock[] {
   const card = message.card;
   if (card && cardOpen(card) && !cardAnswerable(card))
-    return [{ kind: "text", text: t`Has questions for you. Answer them on the computer.` }];
+    return [
+      {
+        kind: "text",
+        text: card.questionRequest
+          ? t`Has questions for you. Answer them on the computer.`
+          : t`Waiting for your decision on the computer.`,
+      },
+    ];
   if (card) {
     const settled = !cardOpen(card);
     const question = card.questionRequest?.questions[0]?.question;

@@ -683,21 +683,30 @@ export type RpcArgs<P extends RpcPath> =
 export function rpc<P extends RpcPath>(proc: P, ...[body, options]: RpcArgs<P>) {
   return request(proc, body, options) as Promise<RpcOutput<P>>;
 }
-function boundedComputerCall(call: Promise<unknown>, options: RpcOptions): Promise<unknown> {
+/** Runs `call` until the caller's signal or the timeout aborts it; the abort also stops the computer request. */
+function boundedComputerCall(
+  call: (signal: AbortSignal) => Promise<unknown>,
+  options: RpcOptions,
+): Promise<unknown> {
   const timeoutMs = options.timeoutMs === null ? undefined : (options.timeoutMs ?? RPC_TIMEOUT_MS);
-  const signal = options.signal;
-  return new Promise((resolve, reject) => {
-    const cancel = () => reject(signal?.reason ?? new Error("Request canceled"));
-    if (signal?.aborted) cancel();
-    signal?.addEventListener("abort", cancel, { once: true });
-    const timer =
-      timeoutMs === undefined
-        ? undefined
-        : setTimeout(() => reject(new Error("Request timed out")), timeoutMs);
-    call.then(resolve, reject).finally(() => {
-      clearTimeout(timer);
-      signal?.removeEventListener("abort", cancel);
-    });
+  const controller = new AbortController();
+  const cancel = () => controller.abort(options.signal?.reason ?? new Error("Request canceled"));
+  if (options.signal?.aborted) cancel();
+  else options.signal?.addEventListener("abort", cancel, { once: true });
+  const timer =
+    timeoutMs === undefined
+      ? undefined
+      : setTimeout(() => controller.abort(new Error("Request timed out")), timeoutMs);
+  return new Promise<unknown>((resolve, reject) => {
+    const stop = () => reject(controller.signal.reason);
+    if (controller.signal.aborted) stop();
+    controller.signal.addEventListener("abort", stop, { once: true });
+    call(controller.signal)
+      .then(resolve, reject)
+      .finally(() => controller.signal.removeEventListener("abort", stop));
+  }).finally(() => {
+    clearTimeout(timer);
+    options.signal?.removeEventListener("abort", cancel);
   });
 }
 
@@ -707,7 +716,8 @@ async function request(
   options: RpcOptions = {},
 ): Promise<unknown> {
   const computer = currentComputer() ?? (await loadComputer());
-  if (computer) return boundedComputerCall(ftbotRpc(computer, proc, body), options);
+  if (computer)
+    return boundedComputerCall((signal) => ftbotRpc(computer, proc, body, signal), options);
   syncMobileAvatarSession(currentApiBase(), currentSessionGeneration());
   const avatarSnapshotOrder = proc === "threads/get" ? newMobileAvatarSnapshotRequest() : 0;
   const requestSpaceGeneration = spaceSelectionGeneration;
