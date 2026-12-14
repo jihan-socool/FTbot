@@ -1,0 +1,11 @@
+{
+  "ios": {
+    "NSCameraUsageDescription": "FTbot menggunakan kamera agar Anda dapat melampirkan foto ke pesan untuk bot.",
+    "NSPhotoLibraryUsageDescription": "FTbot menggunakan perpustakaan foto Anda agar Anda dapat melampirkan gambar ke pesan untuk bot.",
+    "NSPhotoLibraryAddUsageDescription": "FTbot menyimpan foto dan video yang Anda unduh dari Artefak ke perpustakaan foto Anda.",
+    "NSLocalNetworkUsageDescription": "FTbot terhubung ke server FTbot yang di-host sendiri di jaringan lokal Anda.",
+    "NSMicrophoneUsageDescription": "FTbot menggunakan mikrofon untuk panggilan suara dengan bot Anda.",
+    "NSSpeechRecognitionUsageDescription": "FTbot mengubah ucapan Anda menjadi pesan selama panggilan suara.",
+    "NSFaceIDUsageDescription": "Izinkan FTbot mengakses data biometrik Face ID Anda."
+  }
+}

@@ -143,6 +143,13 @@ describe("CI path scope", () => {
     expect(selectCiScope(["cloudflare/control-plane/src/index.ts"])).toEqual({ areas: ["control-plane"], checks: ["control-plane"] });
   });
 
+  it.each([["phone/apps/mobile/app/thread.tsx"], ["phone/pnpm-lock.yaml"], ["phone/packages/core/src/index.ts"]])(
+    "runs only the iPhone app job for %s",
+    (file) => {
+      expect(selectCiScope([file])).toEqual({ areas: ["phone"], checks: ["phone"] });
+    },
+  );
+
   it.each([["relay/src/server.ts"], ["relay/pnpm-lock.yaml"], ["relay/Dockerfile"], ["relay/deploy/Caddyfile"], ["relay/README.md"]])(
     "runs only the relay job for the relay's %j", (file) => {
       expect(selectCiScope([file])).toEqual({ areas: ["relay"], checks: ["relay"] });

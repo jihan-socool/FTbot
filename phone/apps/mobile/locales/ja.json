@@ -1,0 +1,11 @@
+{
+  "ios": {
+    "NSCameraUsageDescription": "FTbot はボットへのメッセージに写真を添付するためにカメラを使用します。",
+    "NSPhotoLibraryUsageDescription": "FTbot はボットへのメッセージに画像を添付するために写真ライブラリを使用します。",
+    "NSPhotoLibraryAddUsageDescription": "FTbot は成果物からダウンロードした写真やビデオを写真ライブラリに保存します。",
+    "NSLocalNetworkUsageDescription": "FTbot はローカルネットワーク上のセルフホストの FTbot サーバーに接続します。",
+    "NSMicrophoneUsageDescription": "FTbot はボットとの音声通話にマイクを使用します。",
+    "NSSpeechRecognitionUsageDescription": "FTbot は音声通話中にあなたの話した内容をメッセージに変換します。",
+    "NSFaceIDUsageDescription": "FTbot に Face ID の使用を許可します。"
+  }
+}
