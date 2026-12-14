@@ -522,31 +522,6 @@ async function updateBot(
   return listedBot(await fleetBot(client, input.botId, true, signal));
 }
 
-const reacting = new Map<string, Promise<{ ok: true }>>();
-
-/** The computer flips a reaction on each call, so the same tap retried (same nonce) gets the first answer. */
-function react(
-  client: FtbotClient,
-  input: Target & { messageId: string; reaction: string; clientNonce: string },
-  signal?: AbortSignal,
-) {
-  const known = reacting.get(input.clientNonce);
-  if (known) return known;
-  const next = (async () => {
-    const { threadId } = await targetChat(client, input, "threads/react", signal);
-    await client.api(
-      "POST",
-      `/api/threads/${enc(threadId)}/messages/${enc(input.messageId)}/reactions`,
-      { emoji: input.reaction },
-      signal,
-    );
-    return { ok: true as const };
-  })();
-  reacting.set(input.clientNonce, next);
-  next.catch(() => reacting.delete(input.clientNonce));
-  return next;
-}
-
 async function markUnread(client: FtbotClient, input: Target, signal?: AbortSignal) {
   if (!input.botId) throw new FtbotUnavailable("threads/markUnread");
   await client.api("PATCH", `/api/bots/${enc(input.botId)}`, { unread: true }, signal);
@@ -600,8 +575,6 @@ export async function ftbotRpc(
       return markRead(client, input, signal);
     case "threads/markUnread":
       return markUnread(client, input, signal);
-    case "threads/react":
-      return react(client, input as Target & { messageId: string; reaction: string; clientNonce: string }, signal);
     default: {
       const routines = procedure.startsWith("routines/")
         ? await routinesRpc(client, procedure, input, signal)

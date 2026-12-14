@@ -2,7 +2,7 @@ import { useSyncExternalStore } from "react";
 import { isPaired, subscribePaired } from "./presence";
 
 /** Whether this iPhone talks to a paired FTbot computer instead of a Rakazo server. */
-export const usePaired = () => useSyncExternalStore(subscribePaired, isPaired);
+export const usePaired = () => useSyncExternalStore(subscribePaired, isPaired, isPaired);
 
 /** The screens that work against a paired FTbot computer. Every other screen asks a Rakazo server for what it shows. */
 export const PAIRED_ROUTES: ReadonlySet<string> = new Set([
@@ -16,6 +16,7 @@ export const PAIRED_ROUTES: ReadonlySet<string> = new Set([
   "/bot-profile",
   "/bot-settings",
   "/browser",
+  "/share",
   "/pair",
   "/language",
   "/app-icon",

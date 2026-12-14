@@ -17532,3 +17532,24 @@ msgstr "浏览器画面已停止。"
 
 msgid "The instructions changed on the computer. Go back and open them again."
 msgstr "电脑上的指令已经改了。请返回后重新打开。"
+
+msgid "This iPhone is paired with {computer}. To pair with another computer, scan the QR code it shows."
+msgstr "这台 iPhone 已和「{computer}」配对。要和另一台电脑配对，请扫描它显示的二维码。"
+
+msgid "Forget this computer"
+msgstr "忘记这台电脑"
+
+msgid "Forget {computer}?"
+msgstr "忘记「{computer}」？"
+
+msgid "This iPhone stops reaching it until you scan its QR code again."
+msgstr "重新扫描它的二维码之前，这台 iPhone 不会再连接它。"
+
+msgid "Forget"
+msgstr "忘记"
+
+msgid "Not on this iPhone yet"
+msgstr "这台 iPhone 上暂时没有"
+
+msgid "Open this in FTbot on the computer."
+msgstr "请在电脑上的 FTbot 里打开。"

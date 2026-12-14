@@ -175,14 +175,6 @@ describe("chat actions from a paired phone", () => {
     return { client, writes: () => calls.filter((call) => call.method !== "GET") };
   }
 
-  it("reacts once for a retried tap", async () => {
-    const { client, writes } = chatComputer();
-    const input = { botId: "b1", messageId: "m1", reaction: "👍", clientNonce: "tap-9" };
-    await ftbotRpc(client, "threads/react", input);
-    await ftbotRpc(client, "threads/react", input);
-    expect(writes()).toEqual([{ method: "POST", path: "/api/threads/t1/messages/m1/reactions", json: { emoji: "👍" } }]);
-  });
-
   it("pins a bot and marks its chat unread through the fields a paired device may set", async () => {
     const { client, writes } = chatComputer();
     await ftbotRpc(client, "bots/update", { botId: "b1", pinned: true });
