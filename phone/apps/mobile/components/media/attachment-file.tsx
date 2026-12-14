@@ -8,6 +8,7 @@ import { Alert, Pressable, Text } from "react-native";
 import { errorText } from "../../lib/api/user-error";
 import type { MobileArtifactTarget } from "../../lib/artifacts/artifact-open";
 import { openMobileArtifact } from "../../lib/artifacts/artifact-open";
+import { isFtbotAttachment } from "../../lib/ftbot/attachments";
 
 const VideoAttachment = lazy(() => import("./video-attachment"));
 
@@ -30,10 +31,10 @@ export function AttachmentFile({
 }) {
   const { i18n, t } = useLingui();
   const { artifactId, mimeType, name = t`File` } = attachment;
-  const size = formatFileSize(attachment.size, i18n.locale);
+  const size = attachment.size ? formatFileSize(attachment.size, i18n.locale) : null;
   const open = () => {
     if (!artifactId) return;
-    if (artifactPreviewKind(mimeType ?? "") !== "none") {
+    if (!isFtbotAttachment(artifactId) && artifactPreviewKind(mimeType ?? "") !== "none") {
       onPreviewFile(artifactId);
       return;
     }

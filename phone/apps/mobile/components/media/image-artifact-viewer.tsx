@@ -20,6 +20,7 @@ import { downloadArtifactToDevice } from "../../lib/artifacts/artifact-download"
 import type { ImageArtifactPreviewTarget } from "../../lib/artifacts/artifact-gallery";
 import type { MobileArtifactTarget } from "../../lib/artifacts/artifact-open";
 import { imageArtifactUri, shareLocalFile } from "../../lib/artifacts/artifact-open";
+import { usePaired } from "../../lib/ftbot/paired";
 import { imageDismissBackdropOpacity, shouldDismissImage } from "../../lib/messages/image-dismiss";
 import type { ImageSize } from "../../lib/messages/inline-image";
 import { fitImageSize } from "../../lib/messages/inline-image";
@@ -237,6 +238,7 @@ export function ImageArtifactViewer({
   onClose: () => void;
 }) {
   const { t } = useLingui();
+  const paired = usePaired();
   const tokens = mobileTokens();
   const insets = useSafeAreaInsets();
   const dismissY = useSharedValue(0);
@@ -336,7 +338,8 @@ export function ImageArtifactViewer({
         ) : null}
         <View style={[styles.headerActions, marking && styles.hidden]}>
           {/* A markup is a reply to the picture's message, so only a chat's pictures offer it. */}
-          {messageId &&
+          {!paired &&
+          messageId &&
           !messageId.startsWith("progress:") &&
           isMarkableImageMimeType(current.mimeType) ? (
             <GlassIconButton
