@@ -162,7 +162,9 @@ export function ToolQuestionCard({
       {question.source ? (
         <Text style={[typeScale.caption, { color: tokens.mutedForeground }]}>{question.source}</Text>
       ) : null}
-      <Text style={[typeScale.body, { color: tokens.foreground }]}>{question.message}</Text>
+      {question.message ? (
+        <Text style={[typeScale.body, { color: tokens.foreground }]}>{question.message}</Text>
+      ) : null}
       {open ? (
         <>
           {question.fields.map((field) => (
@@ -180,22 +182,29 @@ export function ToolQuestionCard({
               />
             </View>
           ))}
-          <ThreadCardActions>
+          {paired ? (
             <NativeActionButton
-              label={paired ? t`Send answer` : t`Accept`}
-              busy={answer.pending && answer.input?.action === "accept"}
+              label={t`Send answer`}
+              busy={answer.pending}
               disabled={answer.pending}
               onPress={() => answer.run({ action: "accept", values })}
             />
-            {paired ? null : (
+          ) : (
+            <ThreadCardActions>
+              <NativeActionButton
+                label={t`Accept`}
+                busy={answer.pending && answer.input?.action === "accept"}
+                disabled={answer.pending}
+                onPress={() => answer.run({ action: "accept", values })}
+              />
               <NativeActionButton
                 label={t`Decline`}
                 prominence="secondary"
                 disabled={answer.pending}
                 onPress={() => answer.run({ action: "decline" })}
               />
-            )}
-          </ThreadCardActions>
+            </ThreadCardActions>
+          )}
           {answer.error ? (
             <Text
               accessibilityRole="alert"

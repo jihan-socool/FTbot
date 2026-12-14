@@ -128,6 +128,13 @@ describe("messageBlocks", () => {
     });
     expect(() => formAnswer(form.card!, {})).toThrow();
   });
+
+  it("shows a settled form's picks beside each question", () => {
+    const answered = { ...form.card!, answered: "The user answered your questions.\n\nQ: Sort by?\nA: Price\n\nQ: Which shops?\nA: TikTok" };
+    expect(messageBlocks({ ...form, card: answered })).toMatchObject([
+      { kind: "ask", status: "answered", answer: "Sort by?：Price\nWhich shops?：TikTok" },
+    ]);
+  });
 });
 
 describe("shownSchedule", () => {

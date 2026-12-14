@@ -17563,3 +17563,7 @@ msgstr "選一項"
 
 msgid "Answer at least one question."
 msgstr "請至少回答一個問題。"
+
+#: apps/mobile/lib/ftbot/messages.ts
+msgid "Several questions"
+msgstr "幾個問題"
