@@ -27,3 +27,8 @@ name, a type, an extracted function, one shared helper. A rule ("never X",
 rule that guards correctness; fix the code.
 
 More specific `AGENTS.md` files override this note within their directories.
+
+## The iPhone app
+
+The iPhone app is `phone/` (see `phone/README.md`); make mobile changes there. `apps/mobile/` is the earlier app and is
+frozen: CI refuses PRs that change it unless they are labelled `legacy-mobile-fix`.
