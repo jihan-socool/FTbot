@@ -135,3 +135,7 @@ Open Bot Avatar 0.3.0, with the changes its vendored README lists,
 https://github.com/DominikScholz/open-bot-avatar, Copyright (c) 2026 Dominik
 Scholz, used under the MIT License
 (packages/phone-protocol/src/open-bot-avatar/LICENSE).
+
+The iPhone app in phone/ adapts the Rakazo mobile app, https://github.com/elie222/rakazo, under the Apache
+License, Version 2.0. phone/NOTICE names the commit it adapts and carries Rakazo's own notices; phone/LICENSE is the
+license text.

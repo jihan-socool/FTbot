@@ -27,7 +27,7 @@ then carries nothing until you leave.
   as on the server. Caddy uses 80 and 443 to get and renew the HTTPS certificate, and 443 carries the relay.
 - **On the Mac:** this repository checked out, Node.js 22.18 or newer (`node -v`), and an FTbot desktop app built
   from this repository on or after December 2026 (older builds have no relay of your own; see step 4).
-- **On the iPhone:** the FTbot app built from `apps/mobile` (see step 5).
+- **On the iPhone:** the FTbot app built from `phone/apps/mobile` (see step 5).
 
 Replace `relay.example.com` below with your own hostname throughout.
 
@@ -116,11 +116,12 @@ Logs: `journalctl -t omb-relay -f` for the relay and `journalctl -t omb-relay-ca
 
 ## 5. Pair the iPhone
 
-Build and install the iPhone app from `apps/mobile` as its README says (Xcode, then **Run** on your iPhone). Open it
-and scan the QR code from step 4. Phones paired before you set up the relay need to be paired again once.
+Build and install the iPhone app from `phone/apps/mobile` as [its README](../phone/README.md) says (Xcode, then
+**Run** on your iPhone). Open it and scan the QR code from step 4. Phones paired before you set up the relay need to be
+paired again once.
 
-To check, turn off Wi-Fi on the iPhone and open the app: **Settings → Connection** should say
-`Relay · relay.example.com`, and the bots should load.
+To check, turn off Wi-Fi on the iPhone and open the app: the bots should load, and the account screen should show the
+paired Mac.
 
 ## Keep it running
 
