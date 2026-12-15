@@ -5,8 +5,7 @@ import { signInProviderGroups } from "@rakazo/contracts";
 import type { ReactNode } from "react";
 import { Pressable, Text, useWindowDimensions, View } from "react-native";
 import Svg, { Path } from "react-native-svg";
-import { useMobileTokens, useResolvedAppearance } from "../../lib/native/native";
-import { NativeProviderButton } from "../native/native-provider-button";
+import { useMobileTokens } from "../../lib/native/native";
 
 export function SocialSignInButtons({
   providers,
@@ -23,12 +22,10 @@ export function SocialSignInButtons({
 }) {
   const { t } = useLingui();
   const tokens = useMobileTokens();
-  const scheme = useResolvedAppearance();
   const { width } = useWindowDimensions();
   if (providers.length === 0 && !onEmail && !onPasskey) return null;
   const { primary, secondary } = signInProviderGroups(providers);
   const row = primary.length > 1 && width >= 720;
-  const dark = scheme === "dark";
   const outline = providerStyle("outline", tokens);
   return (
     <View style={{ marginTop: 24 }}>
@@ -36,40 +33,32 @@ export function SocialSignInButtons({
         {primary.length > 0 ? (
           <View style={{ flexDirection: row ? "row" : "column", gap: 12 }}>
             {primary.map((provider) => (
-              <NativeProviderButton
+              <Choice
                 key={provider.id}
-                provider={provider}
+                label={t`Continue with ${ph({ name: provider.name })}`}
                 disabled={disabled}
-                dark={dark}
                 onPress={() => onPress(provider.id)}
                 fill={!row}
-              >
-                <Choice
-                  label={t`Continue with ${ph({ name: provider.name })}`}
-                  disabled={disabled}
-                  onPress={() => onPress(provider.id)}
-                  fill={!row}
-                  style={providerStyle(provider.presentation?.variant, tokens)}
-                  mark={
-                    provider.presentation?.mark ? (
-                      <Svg width={20} height={20} viewBox={provider.presentation.mark.viewBox}>
-                        {provider.presentation.mark.paths.map((path) => (
-                          <Path
-                            key={path.d}
-                            d={path.d}
-                            fill={
-                              path.fill ??
-                              (provider.presentation?.variant === "outline"
-                                ? tokens.foreground
-                                : tokens.primaryForeground)
-                            }
-                          />
-                        ))}
-                      </Svg>
-                    ) : null
-                  }
-                />
-              </NativeProviderButton>
+                style={providerStyle(provider.presentation?.variant, tokens)}
+                mark={
+                  provider.presentation?.mark ? (
+                    <Svg width={20} height={20} viewBox={provider.presentation.mark.viewBox}>
+                      {provider.presentation.mark.paths.map((path) => (
+                        <Path
+                          key={path.d}
+                          d={path.d}
+                          fill={
+                            path.fill ??
+                            (provider.presentation?.variant === "outline"
+                              ? tokens.foreground
+                              : tokens.primaryForeground)
+                          }
+                        />
+                      ))}
+                    </Svg>
+                  ) : null
+                }
+              />
             ))}
           </View>
         ) : null}

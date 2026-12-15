@@ -3,7 +3,7 @@
     "name": "FTbot",
     "slug": "ftbot",
     "scheme": "ftbot",
-    "version": "1.0.27",
+    "version": "0.2.0",
     "orientation": "default",
     "userInterfaceStyle": "automatic",
     "icon": "./assets/icon.png",
@@ -107,9 +107,7 @@
       "./plugins/with-android-no-gwp-asan",
       "./plugins/with-agent-notifications",
       "./plugins/with-app-intents",
-      "./plugins/with-alternate-app-icons",
-      "./plugins/with-apple-watch",
-      "expo-apple-authentication"
+      "./plugins/with-alternate-app-icons"
     ],
     "locales": {
       "ar": "./locales/ar.json",
@@ -181,55 +179,7 @@
     },
     "extra": {
       "router": {},
-      "supportsRTL": true,
-      "eas": {
-        "build": {
-          "experimental": {
-            "ios": {
-              "appExtensions": [
-                {
-                  "targetName": "RakazoWatch",
-                  "bundleIdentifier": "com.ftbot.mobile.watchkitapp",
-                  "entitlements": {
-                    "com.apple.security.application-groups": [
-                      "group.com.ftbot.mobile"
-                    ]
-                  }
-                },
-                {
-                  "targetName": "RakazoWatchComplications",
-                  "bundleIdentifier": "com.ftbot.mobile.watchkitapp.complications",
-                  "entitlements": {
-                    "com.apple.security.application-groups": [
-                      "group.com.ftbot.mobile"
-                    ]
-                  }
-                },
-                {
-                  "targetName": "RakazoWidgets",
-                  "bundleIdentifier": "com.ftbot.mobile.widgets"
-                },
-                {
-                  "targetName": "expo-sharing-extension",
-                  "bundleIdentifier": "com.ftbot.mobile.expo-sharing-extension",
-                  "entitlements": {
-                    "com.apple.security.application-groups": [
-                      "group.com.ftbot.mobile"
-                    ]
-                  }
-                },
-                {
-                  "targetName": "AgentNotifications",
-                  "bundleIdentifier": "com.ftbot.mobile.notifications",
-                  "entitlements": {
-                    "com.apple.developer.usernotifications.communication": true
-                  }
-                }
-              ]
-            }
-          }
-        }
-      }
+      "supportsRTL": true
     },
     "runtimeVersion": {
       "policy": "appVersion"
