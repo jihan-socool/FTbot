@@ -1,4 +1,8 @@
-# FTbot for iPhone
+# FTbot for iPhone (legacy, frozen)
+
+> **Frozen.** FTbot's iPhone app is now [`phone/apps/mobile`](../../phone/README.md); make new changes there. This app
+> stays only for phones still on its TestFlight builds. CI refuses pull requests that change this directory unless they
+> carry the `legacy-mobile-fix` label, which is for a fix those phones need.
 
 An iPhone app that pairs with FTbot on your Mac by QR code and then shows your bots, lets you chat with them and
 answer their approvals and questions. It reaches the Mac from any network through a relay of your own

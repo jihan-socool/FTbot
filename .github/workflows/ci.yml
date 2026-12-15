@@ -110,6 +110,11 @@ jobs:
         run: node scripts/check-model-manifest.mjs --against "$MANIFEST_BASE"
       - run: pnpm check:contrast
       - run: pnpm lint
+      - name: Keep the legacy iPhone app frozen
+        if: github.event_name == 'pull_request'
+        env:
+          PR_LABELS: ${{ join(github.event.pull_request.labels.*.name, ',') }}
+        run: node scripts/check-legacy-mobile-frozen.mjs --against "${{ github.event.pull_request.base.sha }}"
       - name: Validate the announcements file
         # Installs download it from main within the hour (docs/announcements.md), so a bad edit must not land.
         env:
