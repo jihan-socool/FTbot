@@ -191,6 +191,8 @@ describe("typed", () => {
       expect(typingChange("a1️⃣", "a")).toEqual({ erase: 1, add: "" });
       expect(typingChange("ണ്\u200d,", "ണ്\u200d")).toEqual({ erase: 1, add: "" });
       expect(typingChange("a👩‍❤️‍👨", "a")).toEqual({ erase: 1, add: "" });
+      expect(typingChange("a🙂‍↔️", "a")).toEqual({ erase: 1, add: "" });
+      expect(typingChange("ണ്\u200d+", "ണ്\u200d")).toEqual({ erase: 1, add: "" });
       expect(typingChange("好ni", "好你")).toEqual({ erase: 2, add: "你" });
     } finally {
       Object.defineProperty(Intl, "Segmenter", { configurable: true, value: segmenter });
