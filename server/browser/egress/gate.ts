@@ -72,10 +72,15 @@ export function gateChromeFlags(port: number, platform: NodeJS.Platform = proces
 const LOOPBACK_NAMES: ResolvedAddress[] = [{ address: "127.0.0.1", family: 4 }, { address: "::1", family: 6 }];
 
 /** Chrome sends names, address literals included, for the proxy to resolve. */
+/** An ASCII DNS name, as a parsed URL hands it over, with an optional root dot. */
+const HOST_NAME = /^(?=.{1,253}\.?$)(?:[a-z0-9_](?:[a-z0-9_-]{0,61}[a-z0-9_])?\.)*[a-z0-9_](?:[a-z0-9_-]{0,61}[a-z0-9_])?\.?$/i;
+
 export async function resolveTarget(host: string): Promise<ResolvedAddress[]> {
   const literal = isIP(host);
   if (literal) return [{ address: host, family: literal }];
   if (namesThisMachine(host)) return LOOPBACK_NAMES;
+  // A resolver behind a fake-IP proxy answers any string, so a name that cannot exist never reaches it.
+  if (!HOST_NAME.test(host)) return [];
   return lookup(host, { all: true, verbatim: true }).catch(() => []);
 }
 

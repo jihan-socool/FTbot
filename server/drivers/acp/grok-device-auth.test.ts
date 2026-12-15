@@ -151,7 +151,8 @@ describe.skipIf(process.platform === "win32")("Grok Build sign-in with a device 
 
   it("does not show a page on another host, and gives up waiting for one", async () => {
     const controller = new DeviceAuthController(GROK_DEVICE_SIGN_IN, {
-      cli: FAKE_GROK, startupTimeoutMs: 1_000, terminateTimeoutMs: 50,
+      // Starting the TypeScript fake CLI takes over a second on a loaded runner; it must have run to leave a pid.
+      cli: FAKE_GROK, startupTimeoutMs: 5_000, terminateTimeoutMs: 50,
       environment: () => ({ ...process.env, HOME: home, OMB_DEVICE_AUTH_FIXTURE: "1", FAKE_GROK_MODE: "evil" }),
     });
     try {
