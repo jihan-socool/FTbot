@@ -169,4 +169,13 @@ describe("typed", () => {
     expect(chunks.map((chunk) => chunk.text).join("")).toBe(text);
     expect(chunks[0]!.text).toHaveLength(4095);
   });
+
+  it("sends each keystroke once and replaces pinyin with the chosen characters", async () => {
+    const { typingChange } = await import("./browser-live");
+    expect(["a", "ab", "abc"].map((now, at, all) => typingChange(all[at - 1] ?? "", now).add).join("")).toBe("abc");
+    expect(typingChange("abc", "ab")).toEqual({ erase: 1, add: "" });
+    expect(typingChange("好ni", "好你")).toEqual({ erase: 2, add: "你" });
+    expect(typingChange("a😀", "a")).toEqual({ erase: 1, add: "" });
+    expect(typingChange("a👍🏽", "a")).toEqual({ erase: 1, add: "" });
+  });
 });

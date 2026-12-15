@@ -39,7 +39,7 @@ import {
   snapshotSessionToken,
 } from "./session";
 import { errorText } from "./user-error";
-import { currentComputer, loadComputer } from "../ftbot/computer";
+import { currentComputer, explainStop, loadComputer } from "../ftbot/computer";
 import { ftbotRpc } from "../ftbot/rpc";
 
 export const SPACE_KEY = "rakazo.space_id";
@@ -696,7 +696,7 @@ function boundedComputerCall(
   const timer =
     timeoutMs === undefined
       ? undefined
-      : setTimeout(() => controller.abort(new Error("Request timed out")), timeoutMs);
+      : setTimeout(() => controller.abort(new Error(t`Could not reach the server`)), timeoutMs);
   return new Promise<unknown>((resolve, reject) => {
     const stop = () => reject(controller.signal.reason);
     if (controller.signal.aborted) stop();
@@ -717,7 +717,11 @@ async function request(
 ): Promise<unknown> {
   const computer = currentComputer() ?? (await loadComputer());
   if (computer)
-    return boundedComputerCall((signal) => ftbotRpc(computer, proc, body, signal), options);
+    return boundedComputerCall((signal) => ftbotRpc(computer, proc, body, signal), options).catch(
+      (error: unknown) => {
+        throw explainStop(error);
+      },
+    );
   syncMobileAvatarSession(currentApiBase(), currentSessionGeneration());
   const avatarSnapshotOrder = proc === "threads/get" ? newMobileAvatarSnapshotRequest() : 0;
   const requestSpaceGeneration = spaceSelectionGeneration;

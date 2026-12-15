@@ -10,6 +10,7 @@ vi.mock("./network-cache.js", () => ({ clearNetworkCache: vi.fn() }));
 vi.mock("../ftbot/computer", () => ({
   currentComputer: () => ({ pairing: { name: "Mac" } }),
   loadComputer: async () => null,
+  explainStop: (error: unknown) => error,
 }));
 const signals = vi.hoisted(() => [] as AbortSignal[]);
 vi.mock("../ftbot/rpc", () => ({
@@ -27,7 +28,7 @@ afterEach(() => {
 
 describe("requests to the paired computer", () => {
   it("stop when they time out", async () => {
-    await expect(rpc("threads/markRead", { botId: "b1" }, { timeoutMs: 5 })).rejects.toThrow("timed out");
+    await expect(rpc("threads/markRead", { botId: "b1" }, { timeoutMs: 5 })).rejects.toThrow("Could not reach the server");
     expect(signals[0]?.aborted).toBe(true);
   });
 
