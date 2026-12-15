@@ -33,8 +33,10 @@ import {
   cardOpen,
   chatCardAnswerable,
   cardRunId,
+  cardRunStatus,
   type FtbotChat,
   type FtbotMessage,
+  formAnswer,
   messageBlocks,
   OWNER_ID,
   speakerOf,
@@ -310,7 +312,7 @@ async function snapshot(client: FtbotClient, input: Target, signal?: AbortSignal
     ...shown
       .filter((message) => chatCardAnswerable(chat, message.card))
       .map((message) =>
-        syntheticRun(cardRunId(message.id), speakerOf(chat, message) ?? chat.id, threadId, "waiting_input", message.at),
+        syntheticRun(cardRunId(message.id), speakerOf(chat, message) ?? chat.id, threadId, cardRunStatus(message.card!), message.at),
       ),
   ];
   return {
@@ -464,6 +466,17 @@ function answer(
   });
 }
 
+function answerForm(
+  client: FtbotClient,
+  input: Target & { messageId: string; action: "accept" | "decline"; values?: Record<string, unknown> },
+  signal?: AbortSignal,
+) {
+  if (input.action !== "accept") throw new FtbotUnavailable("threads/answerToolQuestion");
+  const open = cardFor(input.messageId);
+  if (!open) throw new Error(t`This request is no longer waiting for an answer.`);
+  return answer(client, { ...input, answer: formAnswer(open.card, input.values ?? {}) }, signal);
+}
+
 async function markRead(client: FtbotClient, input: Target, signal?: AbortSignal) {
   const target = await targetChat(client, input, "threads/markRead", signal);
   await client.api("POST", `${target.base}/read`, { threadId: target.threadId }, signal);
@@ -609,6 +622,8 @@ export async function ftbotRpc(
       return send(client, input, signal);
     case "threads/answer":
       return answer(client, input as Target & { messageId: string; answer: string; dismiss?: true }, signal);
+    case "threads/answerToolQuestion":
+      return answerForm(client, input as Parameters<typeof answerForm>[1], signal);
     case "threads/markRead":
       return markRead(client, input, signal);
     case "threads/markUnread":

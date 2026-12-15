@@ -5313,7 +5313,7 @@ msgstr "无法连接到该服务器"
 #: apps/web/src/pages/settings/AccountSettingsOverlay.tsx
 #: packages/i18n/src/user-error.ts
 msgid "Could not reach the server"
-msgstr "无法连接服务器"
+msgstr "连不上电脑"
 
 #: apps/mobile/app/(settings)/model-connection.tsx
 #: apps/web/src/pages/model-settings/use-model-connection-form.ts
@@ -17396,7 +17396,7 @@ msgid "This needs a newer FTbot on the computer. Update FTbot there, then try ag
 msgstr "需要电脑上装更新版本的 FTbot。请在电脑上更新后再试。"
 
 msgid "Browser control is off for this iPhone. On the computer, open Settings → Phone & devices and turn on \"Allow browser control\" for it."
-msgstr "这台 iPhone 没有浏览器控制权限。请在电脑上打开「设置 → 手机和设备」，为它打开「Allow browser control」。"
+msgstr "这台 iPhone 没有浏览器控制权限。请在电脑上打开「设置 → 手机和设备」，为它打开「允许控制浏览器」。"
 
 msgid "Computer access is off for this iPhone. On the computer, open Settings → Phone & devices and turn it on for it."
 msgstr "这台 iPhone 没有电脑访问权限。请在电脑上打开「设置 → 手机和设备」，为它打开。"
@@ -17533,9 +17533,6 @@ msgstr "浏览器画面已停止。"
 msgid "The instructions changed on the computer. Go back and open them again."
 msgstr "电脑上的指令已经改了。请返回后重新打开。"
 
-msgid "This iPhone is paired with {computer}. To pair with another computer, scan the QR code it shows."
-msgstr "这台 iPhone 已和「{computer}」配对。要和另一台电脑配对，请扫描它显示的二维码。"
-
 msgid "Forget this computer"
 msgstr "忘记这台电脑"
 
@@ -17556,3 +17553,73 @@ msgstr "请在电脑上的 FTbot 里打开。"
 
 msgid "The computer did not keep the file."
 msgstr "电脑没有保存这个文件。"
+
+msgid "FTbot can't take photos or files from this iPhone yet. Send them from the computer."
+msgstr "FTbot 暂时还不能从这台 iPhone 接收照片或文件，请在电脑上发送。"
+
+msgid "Pick one"
+msgstr "选一项"
+
+msgid "Answer every question."
+msgstr "请回答每一个问题。"
+
+#: apps/mobile/lib/ftbot/messages.ts
+msgid "Several questions"
+msgstr "几个问题"
+
+msgid "This iPhone is paired with {computer}."
+msgstr "这台 iPhone 已和「{computer}」配对。"
+
+msgid "Pair with another computer"
+msgstr "与另一台电脑配对"
+
+msgid "Allow speech recognition for FTbot in Settings."
+msgstr "请在「设置」里允许 FTbot 使用语音识别。"
+
+msgid "Open Settings"
+msgstr "打开设置"
+
+msgid "The computer no longer accepts this iPhone. Pair again from Account."
+msgstr "电脑不再接受这台 iPhone，请在「账户」里重新配对。"
+
+msgid "This is not the computer this iPhone paired with. Pair again from Account."
+msgstr "连上的不是这台 iPhone 配对过的电脑，请在「账户」里重新配对。"
+
+msgid "The computer removed this iPhone. Pair again to reconnect."
+msgstr "电脑已移除这台 iPhone，重新配对后才能连接。"
+
+msgid "Not connected to the computer."
+msgstr "没有连接电脑。"
+
+msgid "FTbot on the computer did not respond. Try again."
+msgstr "电脑上的 FTbot 没有响应，请再试一次。"
+
+msgid "This page could not be opened. Check the address and try again."
+msgstr "打不开这个网页，请检查网址后再试。"
+
+msgid "The browser could not do that. Try again."
+msgstr "浏览器没能完成这个操作，请再试一次。"
+
+msgid "The browser is busy with another action. Try again shortly."
+msgstr "浏览器正忙着别的操作，请稍后再试。"
+
+msgid "The bot is still using this browser. Reconnect when it has finished."
+msgstr "bot 还在用这个浏览器，等它用完再重新连接。"
+
+msgid "The browser was slow to take that. Check the page before you repeat it."
+msgstr "浏览器反应慢，重复操作前请先看看网页。"
+
+msgid "The browser stopped responding and is restarting. The view reconnects by itself."
+msgstr "浏览器没有响应，正在重启，画面会自动重新连接。"
+
+msgid "The browser could not do that. Check that the browser is installed on the computer, then reconnect."
+msgstr "浏览器没能完成这个操作。请确认电脑上装好了浏览器，再重新连接。"
+
+msgid "The browser could not start on the computer. Reconnect to try again."
+msgstr "浏览器没能在电脑上启动，请重新连接再试。"
+
+msgid "The browser closed after it sat unused. Reconnect to open it again."
+msgstr "浏览器太久没用，已经关闭。重新连接就能再打开。"
+
+msgid "The browser view closed. Reconnect to open it again."
+msgstr "浏览器画面已关闭，重新连接就能再打开。"

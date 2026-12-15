@@ -1,6 +1,6 @@
 import { t } from "@lingui/core/macro";
 import { attachmentBlocks, type FtbotAttachment, splitAttachments } from "./attachments";
-import type { MessageBlock, Run, ThreadMessage } from "@rakazo/contracts";
+import type { MessageBlock, Run, ThreadMessage, ToolQuestionField } from "@rakazo/contracts";
 
 export const OWNER_ID = "ftbot-owner";
 
@@ -17,8 +17,16 @@ export type FtbotCard = {
   requestId?: string;
   tool?: string;
   autoApplied?: boolean;
-  questionRequest?: { questions: Array<{ question: string; multiSelect?: boolean }> };
+  questionRequest?: { questions: FormQuestion[] };
 } & Partial<Record<(typeof COMPUTER_ONLY)[number], unknown>>;
+
+type FormQuestion = {
+  question: string;
+  header?: string;
+  multiSelect?: boolean;
+  options?: Array<{ label: string }>;
+  custom?: false;
+};
 
 /** Cards whose answer carries more than a choice (a reviewed skill, a routine, a server change): only the computer's
  * own screen decides them. */
@@ -67,8 +75,13 @@ const computerOnly = (card: FtbotCard) => COMPUTER_ONLY.some((field) => card[fie
 export function cardAnswerable(card: FtbotCard | undefined): boolean {
   if (!cardOpen(card) || computerOnly(card)) return false;
   const questions = card.questionRequest?.questions;
-  if (!questions) return card.options.length > 0;
-  return questions.length === 1 && !questions[0]!.multiSelect;
+  return questions ? questions.length > 0 : card.options.length > 0;
+}
+
+/** Several questions, or one taking several picks: answered in a form rather than with one tap. */
+export function formQuestions(card: FtbotCard): readonly FormQuestion[] | undefined {
+  const questions = card.questionRequest?.questions;
+  return questions && (questions.length > 1 || questions[0]?.multiSelect) ? questions : undefined;
 }
 
 /** A bot's own chat or a channel of several bots. */
@@ -122,20 +135,30 @@ function handoffText(message: FtbotMessage): string | null {
   return null;
 }
 
-/** What a person picked, without the question-and-answer wrapping the bot receives. */
-function shownAnswer(answer: string): string {
-  if (!answer.startsWith(`${ANSWER_PREAMBLE}\n\n`)) return answer;
-  const body = answer.slice(ANSWER_PREAMBLE.length + 2);
+function answerPairs(body: string): Array<[string, string]> | undefined {
   if (body.startsWith(JSON_ANSWERS_HEADER)) {
     try {
-      const pairs = JSON.parse(body.slice(JSON_ANSWERS_HEADER.length)) as [string, string][];
-      return pairs.map(([, picked]) => picked).join("\n");
+      return JSON.parse(body.slice(JSON_ANSWERS_HEADER.length)) as Array<[string, string]>;
     } catch {
-      return body;
+      return undefined;
     }
   }
-  const picked = [...body.matchAll(/^A: (.*)$/gm)].map((match) => match[1]);
-  return picked.length ? picked.join("\n") : body;
+  const pairs = [...body.matchAll(/^Q: (.*)\nA: (.*)$/gm)].map((match): [string, string] => [match[1]!, match[2]!]);
+  return pairs.length ? pairs : undefined;
+}
+
+/** What a person picked, without the question-and-answer wrapping the bot receives; beside each question when there were several. */
+function shownAnswer(answer: string, several = false): string {
+  if (!answer.startsWith(`${ANSWER_PREAMBLE}\n\n`)) return answer;
+  const body = answer.slice(ANSWER_PREAMBLE.length + 2);
+  const pairs = answerPairs(body);
+  if (!pairs) return body;
+  return pairs.map(([question, picked]) => (several ? `${question}：${picked}` : picked)).join("\n");
+}
+
+function settledTitle(questions: readonly FormQuestion[]): string {
+  const headers = questions.flatMap((question) => (question.header ? [question.header] : []));
+  return headers.length === questions.length ? headers.join(" · ") : t`Several questions`;
 }
 
 export function messageBlocks(
@@ -153,17 +176,21 @@ export function messageBlocks(
           : t`Waiting for your decision on the computer.`,
       },
     ];
+  const form = card && cardOpen(card) ? formQuestions(card) : undefined;
+  if (form) return [questionForm(form)];
   if (card) {
     const settled = !cardOpen(card);
-    const question = card.questionRequest?.questions[0]?.question;
+    const questions = card.questionRequest?.questions ?? [];
+    const several = questions.length > 1;
+    const question = questions[0]?.question;
     const answer = card.answeredText ?? card.answered;
     return [
       {
         kind: "ask",
-        text: question ?? card.title,
-        ...(card.subtitle && card.subtitle !== question ? { detail: card.subtitle } : {}),
+        text: several ? settledTitle(questions) : (question ?? card.title),
+        ...(!several && card.subtitle && card.subtitle !== question ? { detail: card.subtitle } : {}),
         status: settled ? "answered" : "pending",
-        ...(answer ? { answer: shownAnswer(answer) } : {}),
+        ...(answer ? { answer: shownAnswer(answer, several) } : {}),
         ...(card.expired ? { expired: true as const } : {}),
         ...(card.options.length ? { actions: card.options.map((label) => ({ id: label, label })) } : {}),
       },
@@ -206,6 +233,10 @@ export function threadMessage(
   };
 }
 
+/** A form is a `tool_question`, which the app answers only while its run is running. */
+export const cardRunStatus = (card: FtbotCard): "running" | "waiting_input" =>
+  formQuestions(card) ? "running" : "waiting_input";
+
 export function syntheticRun(
   id: string,
   botId: string,
@@ -235,12 +266,65 @@ export function syntheticRun(
 export type CardRequest = { method: "POST" | "PATCH"; path: string; json: unknown };
 
 
+const FORM_TEXT_MAX = 2000;
+
+function questionForm(questions: readonly FormQuestion[]): MessageBlock {
+  const fields = questions.flatMap((question, index): ToolQuestionField[] => {
+    const options = question.options ?? [];
+    const picks: ToolQuestionField[] = question.multiSelect
+      ? options.map((option, pick) => ({ name: `${index}.${pick}`, label: option.label, required: false, type: "boolean" }))
+      : options.length
+        ? [
+            {
+              name: `${index}`,
+              label: t`Pick one`,
+              required: false,
+              type: "choice",
+              options: options.map((option) => ({ value: option.label, label: option.label })),
+            },
+          ]
+        : [];
+    const own: ToolQuestionField[] =
+      question.custom === false && options.length
+        ? []
+        : [{ name: `${index}.other`, label: options.length ? t`Something else` : t`Your answer`, required: false, type: "text", maxLength: FORM_TEXT_MAX }];
+    const [first, ...rest] = [...picks, ...own];
+    const heading = question.header ? `${question.header}: ${question.question}` : question.question;
+    return first ? [{ ...first, heading }, ...rest] : [];
+  });
+  return { kind: "tool_question", question: { source: "", message: "", fields }, status: "pending", expiresAt: "", publicKey: "" };
+}
+
+function answerText(pairs: ReadonlyArray<readonly [string, string]>): string {
+  if (pairs.some((pair) => pair.some((value) => /[\r\n]/.test(value))))
+    return `${ANSWER_PREAMBLE}\n\n${JSON_ANSWERS_HEADER}${JSON.stringify(pairs)}`;
+  return `${ANSWER_PREAMBLE}\n\n${pairs.map(([question, answer]) => `Q: ${question}\nA: ${answer}`).join("\n\n")}`;
+}
+
 function questionAnswer(questions: ReadonlyArray<{ question: string }>, answer: string): string {
   const question = questions[0]?.question;
   if (!question || !answer.trim()) return answer;
-  if (/[\r\n]/.test(question) || /[\r\n]/.test(answer))
-    return `${ANSWER_PREAMBLE}\n\n${JSON_ANSWERS_HEADER}${JSON.stringify([[question, answer.trim()]])}`;
-  return `${ANSWER_PREAMBLE}\n\nQ: ${question}\nA: ${answer.trim()}`;
+  return answerText([[question, answer.trim()]]);
+}
+
+/** A form card's answer as the computer's own question card sends it: each question beside what was picked. */
+export function formAnswer(card: FtbotCard, values: Readonly<Record<string, unknown>>): string {
+  const pairs = (formQuestions(card) ?? []).map((question, index): [string, string] => {
+    const options = question.options ?? [];
+    const own = values[`${index}.other`];
+    const typed = typeof own === "string" ? own.trim() : "";
+    const chosen = values[`${index}`];
+    const picked = question.multiSelect
+      ? [...options.filter((_, pick) => values[`${index}.${pick}`] === true).map((option) => option.label), ...(typed ? [typed] : [])]
+      : typed
+        ? [typed]
+        : typeof chosen === "string" && options.some((option) => option.label === chosen)
+          ? [chosen]
+          : [];
+    return [question.question, picked.join(", ")];
+  });
+  if (!pairs.length || pairs.some(([, answer]) => !answer)) throw new Error(t`Answer every question.`);
+  return answerText(pairs);
 }
 
 export const answerSendId = (messageId: string): string =>
@@ -261,7 +345,7 @@ export function cardAnswerRequests(
   if (dismiss) return [{ method: "PATCH", path: cardPath, json: { dismissed: true, threadId } }];
   if (card.requestId) {
     const questions = card.questionRequest?.questions;
-    const message = questions ? questionAnswer(questions, answer) : answer;
+    const message = questions && !formQuestions(card) ? questionAnswer(questions, answer) : answer;
     const response = card.tool
       ? { behavior: REFUSALS.has(answer) ? "deny" : "allow" }
       : { behavior: "answer", message };

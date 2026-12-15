@@ -22,6 +22,8 @@ const FieldBase = {
   label: Label,
   description: Description.optional(),
   required: z.boolean(),
+  /** A question shown above this field, answered by it and the fields after it. */
+  heading: z.string().max(8_000).optional(),
 };
 
 export const ToolQuestionFieldSchema = z.discriminatedUnion("type", [

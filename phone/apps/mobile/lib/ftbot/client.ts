@@ -9,6 +9,7 @@ import { openEvents, request, type EventStream, type HttpRequest } from "./core/
 import { parsePairingLink, phoneRoutes } from "./core/pairing";
 import type { Pairing } from "./pairing-store";
 import { t } from "@lingui/core/macro";
+import { computerText } from "./computer-text";
 
 /** Names this app to the computer, at most 40 characters (noise.ts MAX_APP_CHARS). */
 export const APP_ID = "ios/ftbot-0.1.0";
@@ -34,7 +35,7 @@ export function errorText(status: number, body: string): string {
   if (status === 404 && text?.startsWith("no route:")) return needsNewerComputer();
   if (status === 403 && text?.startsWith("browser control is off")) return browserControlOff();
   if (status === 403 && text?.startsWith("computer access is off")) return computerAccessOff();
-  return text || body.trim().slice(0, 200) || t`The computer answered ${status}.`;
+  return computerText(text || body.trim().slice(0, 200)) || t`The computer answered ${status}.`;
 }
 
 export class FtbotClient {
