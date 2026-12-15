@@ -1,5 +1,6 @@
 import { useLingui } from "@lingui/react/macro";
 import { Stack, useLocalSearchParams } from "expo-router";
+import { useHeaderHeight } from "expo-router/react-navigation";
 import { type ComponentRef, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import {
   ActionSheetIOS,
@@ -27,6 +28,7 @@ import {
   pagePoint,
   scroll,
   typed,
+  typingChange,
   webAddress,
 } from "../lib/ftbot/browser-live";
 import { computerStatus, currentComputer, subscribeComputer } from "../lib/ftbot/computer";
@@ -52,7 +54,8 @@ export default function BrowserScreen() {
   const [attempt, setAttempt] = useState(0);
   const [stage, setStage] = useState<LayoutRectangle | null>(null);
   const [under, setUnder] = useState<string | null>(null);
-  const [typing, setTyping] = useState("");
+  const sent = useRef("");
+  const typing = useRef(Promise.resolve());
   const keyboard = useRef<ComponentRef<typeof TextInput>>(null);
   const viewer = useRef<string | null>(null);
   viewer.current = live.viewerId;
@@ -199,12 +202,20 @@ export default function BrowserScreen() {
       },
     );
   };
+  const inOrder = (run: () => Promise<unknown>) => {
+    typing.current = typing.current
+      .then(run)
+      .then(() => undefined)
+      .catch(failed);
+  };
   const onType = (text: string) => {
-    if (!text) return;
-    setTyping("");
-    void (async () => {
-      for (const chunk of typed(text)) await act(chunk);
-    })().catch(failed);
+    const { erase, add } = typingChange(sent.current, text);
+    sent.current = text;
+    if (!erase && !add) return;
+    inOrder(async () => {
+      for (let left = erase; left > 0; left -= 1) await act(key("Backspace"));
+      for (const chunk of typed(add)) await act(chunk);
+    });
   };
 
   const tool = (
@@ -230,10 +241,11 @@ export default function BrowserScreen() {
     </Pressable>
   );
   const shownName = bot?.name ?? name;
+  const headerHeight = useHeaderHeight();
   const closedLine = live.error?.message ?? t`The browser view closed.`;
 
   return (
-    <View style={{ flex: 1, backgroundColor: native.page }}>
+    <View style={{ flex: 1, paddingTop: headerHeight, backgroundColor: native.page }}>
       <Stack.Screen
         options={{
           title: shownName ? t`${shownName}'s browser` : t`Browser`,
@@ -314,16 +326,15 @@ export default function BrowserScreen() {
         )}
         {tool("arrow.clockwise", "refresh", t`Reload`, () => void act({ type: "reload" }).catch(failed))}
         {tool("square.on.square", "copy-outline", t`Tabs`, pickTab)}
-        {tool("keyboard", "keypad-outline", t`Type`, () => keyboard.current?.focus())}
+        {tool("keyboard", "keypad-outline", t`Show keyboard`, () => keyboard.current?.focus())}
       </View>
       <TextInput
         ref={keyboard}
-        value={typing}
         onChangeText={onType}
         onKeyPress={(event) => {
-          if (event.nativeEvent.key === "Backspace") void act(key("Backspace")).catch(failed);
+          if (event.nativeEvent.key === "Backspace" && !sent.current) inOrder(() => act(key("Backspace")));
         }}
-        onSubmitEditing={() => void act(key("Enter")).catch(failed)}
+        onSubmitEditing={() => inOrder(() => act(key("Enter")))}
         submitBehavior="submit"
         autoCapitalize="none"
         autoCorrect={false}

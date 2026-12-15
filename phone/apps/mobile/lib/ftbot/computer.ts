@@ -1,7 +1,8 @@
+import { t } from "@lingui/core/macro";
 import { clearSessionToken } from "../api/session";
 import { setPaired } from "./presence";
 import { FtbotClient, pairWithLink } from "./client";
-import type { ConnectionStatus } from "./core/connection";
+import { ConnectionStopped, type ConnectionStatus, type StopReason } from "./core/connection";
 import type * as NativeSocket from "../../modules/ftbot-socket";
 import { followComputer, resetLive } from "./live";
 import { clearPairing, loadPairing, type Pairing, savePairing } from "./pairing-store";
@@ -10,6 +11,7 @@ let client: FtbotClient | null = null;
 let status: ConnectionStatus | null = null;
 let loaded: Promise<FtbotClient | null> | undefined;
 let checked = false;
+let removedNotice: string | null = null;
 let stopWatching: (() => void) | undefined;
 const listeners = new Set<() => void>();
 
@@ -57,6 +59,7 @@ function connect(pairing: Pairing): FtbotClient {
     status = changed;
     publish();
     if (changed.kind === "stopped" && changed.reason === "removed") {
+      removedNotice = stopText("removed");
       void forgetComputer().then(() => clearSessionToken());
     }
   });
@@ -100,9 +103,35 @@ export const pairComputer = (link: string, deviceName: string) =>
   pairWithLink(link, deviceName, nativeSocket().nativeSocketFactory);
 
 export const currentComputer = () => client;
+
+export function takeRemovedNotice(): string | null {
+  const notice = removedNotice;
+  removedNotice = null;
+  return notice;
+}
 export const computerStatus = () => status;
 
 export function subscribeComputer(listener: () => void): () => void {
   listeners.add(listener);
   return () => listeners.delete(listener);
+}
+
+function stopText(reason: StopReason): string {
+  switch (reason) {
+    case "refused":
+      return t`The computer no longer accepts this iPhone. Pair again from Account.`;
+    case "untrusted":
+      return t`This is not the computer this iPhone paired with. Pair again from Account.`;
+    case "removed":
+      return t`The computer removed this iPhone. Pair again to reconnect.`;
+    case "stopped":
+      return t`Not connected to the computer.`;
+  }
+}
+
+export function explainStop(error: unknown): unknown {
+  if (!(error instanceof ConnectionStopped)) return error;
+  const explained = new ConnectionStopped(error.reason);
+  explained.message = stopText(error.reason);
+  return explained;
 }

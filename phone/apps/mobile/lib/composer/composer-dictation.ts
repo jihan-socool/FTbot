@@ -7,11 +7,12 @@ import {
 } from "@rakazo/core";
 import { useNavigation, useRouter } from "expo-router";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Alert, AppState } from "react-native";
+import { Alert, AppState, Linking } from "react-native";
 import { captureApiRequestContext, rpc } from "../api/api";
 import { currentSessionGeneration } from "../api/session";
 import { errorText } from "../api/user-error";
 import { resolveVoiceCallPlan } from "../calls/voice-call-entry";
+import { isPaired } from "../ftbot/presence";
 import { deviceLanguage, getActiveUiLocale } from "../i18n/i18n";
 import { loadDeviceVoiceEnabled } from "../voice/device-voice";
 import * as dictation from "../voice/dictation";
@@ -164,6 +165,14 @@ export function useComposerDictation({
       "dictation",
     );
     if (session.current !== mine) return;
+    if (isPaired() && (plan.kind === "settings" || plan.kind === "dictation")) {
+      end(mine);
+      Alert.alert(t`Could not dictate`, t`Allow speech recognition for FTbot in Settings.`, [
+        { text: t`Not now`, style: "cancel" },
+        { text: t`Open Settings`, onPress: () => void Linking.openSettings() },
+      ]);
+      return;
+    }
     if (plan.kind === "settings") {
       end(mine);
       router.push("/voice");

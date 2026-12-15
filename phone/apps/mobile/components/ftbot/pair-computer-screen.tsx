@@ -17,7 +17,7 @@ import {
 import { SafeAreaView } from "react-native-safe-area-context";
 import { settledSessionToken, saveSessionToken } from "../../lib/api/session";
 import { signOut } from "../../lib/auth/api-auth";
-import { adoptPairing, currentComputer, pairComputer } from "../../lib/ftbot/computer";
+import { adoptPairing, currentComputer, pairComputer, takeRemovedNotice } from "../../lib/ftbot/computer";
 import { useSideInsets } from "../../lib/layout/side-insets";
 import { announceToScreenReader } from "../../lib/native/announce";
 import { useMobileTokens } from "../../lib/native/native";
@@ -47,8 +47,9 @@ export function PairComputerScreen({ sheet = false }: { sheet?: boolean }) {
   const [permission, requestPermission] = useCameraPermissions();
   const [paired, setPaired] = useState<boolean | null>(null);
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(takeRemovedNotice);
   const [pasted, setPasted] = useState("");
+  const [pairAnother, setPairAnother] = useState(false);
   const scanned = useRef(false);
   const mounted = useRef(true);
 
@@ -122,7 +123,7 @@ export function PairComputerScreen({ sheet = false }: { sheet?: boolean }) {
   }, [opened, pair, router, t]);
 
   if (paired === null) return null;
-  if (paired && !sheet && !opened) {
+  if (paired && !opened && !pairAnother) {
     const computer = currentComputer()?.pairing.name;
     if (!computer) return <Redirect href="/" />;
     const forget = () =>
@@ -138,14 +139,17 @@ export function PairComputerScreen({ sheet = false }: { sheet?: boolean }) {
         },
       ]);
     return (
-      <SafeAreaView style={{ flex: 1, backgroundColor: tokens.background }}>
+      <SafeAreaView edges={sheet ? ["bottom"] : undefined} style={{ flex: 1, backgroundColor: tokens.background }}>
         <ScrollView style={sideInsets} contentInsetAdjustmentBehavior="automatic" contentContainerStyle={styles.content}>
-          <Text accessibilityRole="header" style={[styles.title, { color: tokens.foreground }]}>
-            {t`Paired computer`}
-          </Text>
+          {!sheet ? (
+            <Text accessibilityRole="header" style={[styles.title, { color: tokens.foreground }]}>
+              {t`Paired computer`}
+            </Text>
+          ) : null}
           <Text style={[styles.body, { color: tokens.mutedForeground }]}>
-            {t`This iPhone is paired with ${computer}. To pair with another computer, scan the QR code it shows.`}
+            {t`This iPhone is paired with ${computer}.`}
           </Text>
+          <NativeActionButton label={t`Pair with another computer`} onPress={() => setPairAnother(true)} />
           <NativeActionButton label={t`Forget this computer`} prominence="destructive" onPress={forget} />
         </ScrollView>
       </SafeAreaView>
