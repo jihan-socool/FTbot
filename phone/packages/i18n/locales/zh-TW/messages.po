@@ -5314,7 +5314,7 @@ msgstr "無法連線到該伺服器"
 #: apps/web/src/pages/settings/AccountSettingsOverlay.tsx
 #: packages/i18n/src/user-error.ts
 msgid "Could not reach the server"
-msgstr "無法連線伺服器"
+msgstr "連不上電腦"
 
 #: apps/mobile/app/(settings)/model-connection.tsx
 #: apps/web/src/pages/model-settings/use-model-connection-form.ts

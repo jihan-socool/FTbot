@@ -21,6 +21,7 @@ import type { VerifiedScope } from "../api/verified-scope";
 import { isVerifiedScopeCurrent, verifiedScope, verifiedSpaceId } from "../api/verified-scope";
 import { artifactCacheSession } from "../artifacts/artifact-cache-session";
 import { cacheFolder } from "../platform/cache-folder";
+import { forgetSavedKey, openSavedText, sealSavedText, sealedLength } from "./saved-chats-seal";
 import { onConversationCleared } from "../thread/conversation-cleared";
 
 export type SavedChatsScope = VerifiedScope & { namespace: string };
@@ -36,8 +37,8 @@ export type SavedInbox = {
 export const SAVED_CHAT_MESSAGES = 100;
 export const SAVED_CHATS = 40;
 export const SAVED_INBOXES = 10;
-const LEGACY_ROOT = "saved-chats-v1";
-const ROOT = "saved-chats-v2";
+const LEGACY_ROOTS = ["saved-chats-v1", "saved-chats-v2"];
+const ROOT = "saved-chats-v3";
 export const SAVED_CHAT_MAX_BYTES = 1024 * 1024;
 export const SAVED_CHATS_MAX_BYTES = 20 * 1024 * 1024;
 const SAVED_INBOX_ROWS = 200;
@@ -73,8 +74,8 @@ function scopeKey(scope: SavedChatsScope, name: string): string {
 }
 
 function readJson(file: File, key: string): Record<string, unknown> | null {
-  if (!file.exists || file.size > SAVED_CHAT_MAX_BYTES) return null;
-  const data = JSON.parse(file.textSync());
+  if (!file.exists || file.size > sealedLength(SAVED_CHAT_MAX_BYTES)) return null;
+  const data = JSON.parse(openSavedText(file.textSync()) ?? "null");
   return data && typeof data === "object" && data.key === key ? data : null;
 }
 
@@ -310,9 +311,10 @@ function writeSavedFile(
   data: Record<string, unknown>,
 ): void {
   if (!isVerifiedScopeCurrent(scope)) return;
-  const text = JSON.stringify(data);
-  const bytes = new TextEncoder().encode(text).length;
-  if (bytes > SAVED_CHAT_MAX_BYTES) return;
+  const plain = JSON.stringify(data);
+  if (new TextEncoder().encode(plain).length > SAVED_CHAT_MAX_BYTES) return;
+  const text = sealSavedText(plain);
+  const bytes = text.length;
   const isInbox = (name: string) => name === "inbox.json";
   // An inbox makes room among inboxes and a chat among chats; only chats give way to bytes.
   folder.write(spaceFile(scope, target), text, {
@@ -363,6 +365,7 @@ function forgetSavedThread(target: { botId?: string; groupId?: string }) {
 
 export function clearSavedChats(): void {
   clearLegacySavedChats();
+  forgetSavedKey();
   try {
     folder.clear();
   } catch {}
@@ -370,7 +373,9 @@ export function clearSavedChats(): void {
 
 function clearLegacySavedChats(): void {
   try {
-    const root = new Directory(Paths.cache, LEGACY_ROOT);
-    if (root.exists) root.delete();
+    for (const name of LEGACY_ROOTS) {
+      const root = new Directory(Paths.cache, name);
+      if (root.exists) root.delete();
+    }
   } catch {}
 }
