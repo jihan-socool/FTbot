@@ -3,7 +3,7 @@ import { pairedRedirect } from "./paired";
 
 describe("a paired phone's screens", () => {
   it("keeps the chats, routines, bot settings and the computer's browser", () => {
-    for (const screen of ["/", "/thread", "/group-thread", "/search", "/routine", "/bot-settings", "/browser"])
+    for (const screen of ["/", "/thread", "/group-thread", "/search", "/routine", "/bot-settings", "/browser", "/image"])
       expect(pairedRedirect(screen)).toBeNull();
   });
 

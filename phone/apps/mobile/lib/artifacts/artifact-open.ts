@@ -12,6 +12,8 @@ import { downloadArtifactBytes } from "./artifact-bytes";
 import { artifactCacheSession } from "./artifact-cache-session";
 import { artifactCacheFileName, artifactShareFileName } from "./artifact-file";
 import { ARTIFACT_DOWNLOAD_TIMEOUT_MS } from "./artifacts";
+import { pairedAttachmentFile } from "../ftbot/attachment-files";
+import { isFtbotAttachment } from "../ftbot/attachments";
 
 export type MobileArtifactTarget = { botId: string } | { groupId: string };
 
@@ -108,6 +110,7 @@ async function cacheMobileArtifact(
   mimeType: string,
   cachedScope?: ArtifactScope,
 ): Promise<File> {
+  if (isFtbotAttachment(artifactId)) return pairedAttachmentFile(artifactId, mimeType);
   const scope = cachedScope ?? (await artifactScope());
   assertCurrent(scope);
   const key = requestKey(target, artifactId, mimeType);
@@ -223,6 +226,7 @@ export async function imageArtifactUri(
   artifactId: string,
   mimeType: string,
 ): Promise<string> {
+  if (isFtbotAttachment(artifactId)) return (await pairedAttachmentFile(artifactId, mimeType)).uri;
   const scope = await artifactScope();
   assertCurrent(scope);
   const key = JSON.stringify([
@@ -256,6 +260,10 @@ export async function imageArtifactPreview(
   artifactId: string,
   mimeType: string,
 ): Promise<{ uri: string; size: ImageSize }> {
+  if (isFtbotAttachment(artifactId)) {
+    const uri = await imageArtifactUri(target, artifactId, mimeType);
+    return { uri, size: await imageArtifactSizes.get(uri) };
+  }
   const scope = await artifactScope();
   const uri = await imageArtifactUri(target, artifactId, mimeType);
   assertCurrent(scope);

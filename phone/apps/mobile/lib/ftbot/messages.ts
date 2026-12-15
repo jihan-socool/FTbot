@@ -1,4 +1,5 @@
 import { t } from "@lingui/core/macro";
+import { attachmentBlocks, type FtbotAttachment, splitAttachments } from "./attachments";
 import type { MessageBlock, Run, ThreadMessage, ToolQuestionField } from "@rakazo/contracts";
 
 export const OWNER_ID = "ftbot-owner";
@@ -54,6 +55,7 @@ export type FtbotMessage = {
   secret?: { label: string; provided?: boolean; savedAt?: number; dismissed?: boolean; superseded?: boolean; stopped?: boolean };
   from?: { botId: string; name: string; color: string };
   signIn?: { site?: string; done?: boolean; cancelled?: boolean; expired?: boolean; stopped?: boolean; savedLogin?: unknown };
+  attachments?: Array<{ kind: string; path: string; name?: string; mime?: string }>;
 };
 
 const ANSWER_PREAMBLE = "The user answered your questions.";
@@ -159,7 +161,11 @@ function settledTitle(questions: readonly FormQuestion[]): string {
   return headers.length === questions.length ? headers.join(" · ") : t`Several questions`;
 }
 
-export function messageBlocks(message: FtbotMessage, chat: FtbotChat = { kind: "bot", id: "" }): MessageBlock[] {
+export function messageBlocks(
+  message: FtbotMessage,
+  chat: FtbotChat = { kind: "bot", id: "" },
+  threadId?: string,
+): MessageBlock[] {
   const card = message.card;
   if (card && cardOpen(card) && !chatCardAnswerable(chat, card))
     return [
@@ -193,8 +199,16 @@ export function messageBlocks(message: FtbotMessage, chat: FtbotChat = { kind: "
   const handoff = handoffText(message);
   if (handoff) return [{ kind: "text", text: handoff }];
   if (message.kind === "digest" || message.kind === "compaction" || message.kind === "activity") return [];
-  const text = message.text?.trim();
-  return text ? [{ kind: "text", text }] : [];
+  const { text, attachments } = splitAttachments(message.text ?? "");
+  const shared = (message.attachments ?? []).flatMap((item): FtbotAttachment[] =>
+    (item.kind === "image" || item.kind === "file") && item.path
+      ? [{ kind: item.kind, path: item.path, name: item.name || item.path.split(/[\\/]/).at(-1) || item.path, ...(item.mime ? { mime: item.mime } : {}) }]
+      : [],
+  );
+  return [
+    ...(text ? [{ kind: "text" as const, text }] : []),
+    ...attachmentBlocks([...attachments, ...shared], threadId, message.id),
+  ];
 }
 
 export function threadMessage(
@@ -204,7 +218,7 @@ export function threadMessage(
   seqs: MessageSeqs,
 ): ThreadMessage | null {
   if (message.helperIntro) return null;
-  const blocks = messageBlocks(message, chat);
+  const blocks = messageBlocks(message, chat, threadId);
   const botId = speakerOf(chat, message);
   if (!blocks.length) return null;
   return {

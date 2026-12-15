@@ -16,6 +16,7 @@ export const PAIRED_ROUTES: ReadonlySet<string> = new Set([
   "/bot-profile",
   "/bot-settings",
   "/browser",
+  "/image",
   "/share",
   "/pair",
   "/language",
