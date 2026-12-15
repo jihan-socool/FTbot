@@ -1,4 +1,3 @@
-#!/usr/bin/env node
 // Refuses pull-request changes to the legacy iPhone app in apps/mobile/. The iPhone app is phone/apps/mobile/;
 // apps/mobile/ stays only as a fallback for phones already on its TestFlight builds, and a PR labelled
 // `legacy-mobile-fix` may still change it (a fix those phones need).
