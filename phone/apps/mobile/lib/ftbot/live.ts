@@ -1,6 +1,7 @@
 import type { FtbotClient } from "./client";
 import {
   cardRunId,
+  cardRunStatus,
   chatCardAnswerable,
   type FtbotCard,
   type FtbotChat,
@@ -195,7 +196,11 @@ function show(threadId: string, chat: FtbotChat, message: FtbotMessage, patch: b
   const open = openCards.has(message.id);
   const from = { chat: chatKey(chat), ...(mapped.botId ? { botId: mapped.botId } : {}) };
   if (open && !wasOpen)
-    emit({ type: "run.waiting_input", threadId, ...from, runId: cardRunId(message.id), payload: { userId: OWNER_ID } });
+    emit(
+      cardRunStatus(message.card!) === "running"
+        ? { type: "run.started", threadId, ...from, runId: cardRunId(message.id), payload: { trigger: "user", userId: OWNER_ID } }
+        : { type: "run.waiting_input", threadId, ...from, runId: cardRunId(message.id), payload: { userId: OWNER_ID } },
+    );
   emit({
     type: patch ? "thread.message.updated" : "thread.message.created",
     threadId,

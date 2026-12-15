@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { type FtbotEvent, liveCursor, noteBot, noteGroup, noteMessage, resetLive, subscribeChatEvents } from "./live";
-import { cardAnswerRequests, type FtbotMessage, MessageSeqs, messageBlocks } from "./messages";
+import { cardAnswerRequests, type FtbotMessage, formAnswer, MessageSeqs, messageBlocks } from "./messages";
 import { shownSchedule } from "./routines";
 
 const card = (patch: Partial<NonNullable<FtbotMessage["card"]>> = {}): FtbotMessage => ({
@@ -98,9 +98,46 @@ describe("cardAnswerRequests", () => {
 });
 
 describe("messageBlocks", () => {
-  it("sends a multi-question form to the computer instead of answering only its first question", () => {
-    const form = card({ requestId: "r1", questionRequest: { questions: [{ question: "Sort by?" }, { question: "How many?" }] } });
-    expect(messageBlocks(form)).toEqual([{ kind: "text", text: "Has questions for you. Answer them on the computer." }]);
+  const form = card({
+    requestId: "r1",
+    questionRequest: {
+      questions: [
+        { question: "Sort by?", options: [{ label: "Price" }, { label: "Name" }] },
+        { question: "Which shops?", multiSelect: true, options: [{ label: "TikTok" }, { label: "Shopify" }], custom: false },
+      ],
+    },
+  });
+
+  it("asks every question of a form, each under its own heading", () => {
+    const [block] = messageBlocks(form);
+    expect(block?.kind === "tool_question" && block.question.fields.map((field) => [field.name, field.type, field.heading])).toEqual([
+      ["0", "choice", "Sort by?"],
+      ["0.other", "text", undefined],
+      ["1.0", "boolean", "Which shops?"],
+      ["1.1", "boolean", undefined],
+    ]);
+  });
+
+  it("answers a form on the respond route with every question beside its picks", () => {
+    const text = formAnswer(form.card!, { "0": "Price", "0.other": "", "1.0": true, "1.1": true });
+    const [step] = cardAnswerRequests("b1", "t1", "m1", form.card!, text, false);
+    expect(step?.json).toEqual({
+      requestId: "r1",
+      behavior: "answer",
+      message: "The user answered your questions.\n\nQ: Sort by?\nA: Price\n\nQ: Which shops?\nA: TikTok, Shopify",
+    });
+    expect(() => formAnswer(form.card!, {})).toThrow();
+    expect(() => formAnswer(form.card!, { "0": "Price" })).toThrow();
+    expect(formAnswer(form.card!, { "0": "Price", "0.other": "Newest", "1.0": true })).toBe(
+      "The user answered your questions.\n\nQ: Sort by?\nA: Newest\n\nQ: Which shops?\nA: TikTok",
+    );
+  });
+
+  it("shows a settled form's picks beside each question", () => {
+    const answered = { ...form.card!, answered: "The user answered your questions.\n\nQ: Sort by?\nA: Price\n\nQ: Which shops?\nA: TikTok" };
+    expect(messageBlocks({ ...form, card: answered })).toMatchObject([
+      { kind: "ask", status: "answered", answer: "Sort by?：Price\nWhich shops?：TikTok" },
+    ]);
   });
 });
 
