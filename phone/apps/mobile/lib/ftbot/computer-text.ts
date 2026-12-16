@@ -6,6 +6,9 @@ export function computerText(text: string): string {
       return t`FTbot on the computer did not respond. Try again.`;
     case "This page could not be opened. Check the address and try again.":
       return t`This page could not be opened. Check the address and try again.`;
+    case "Browser control changed. Try again.":
+    case "Browser control changed. Refresh the snapshot before trying again.":
+      return t`This iPhone no longer has the browser, so that did not reach the page.`;
     case "The browser could not do that. Try again.":
       return t`The browser could not do that. Try again.`;
     case "The browser is busy with another action and did not answer in time. Try again shortly.":

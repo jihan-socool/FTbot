@@ -12,6 +12,7 @@ import {
   onScrollPhaseChange,
   refreshable,
   scrollContentBackground,
+  scrollIndicators,
 } from "@expo/ui/swift-ui/modifiers";
 import type { ReactNode } from "react";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
@@ -197,6 +198,7 @@ export function NativeInboxList<Item>({
       background={native.page}
       modifiers={[
         scrollContentBackground("hidden"),
+        scrollIndicators("hidden"),
         refreshable(onRefresh),
         onScrollPhaseChange((phase) => {
           if (phase === "interacting") openSwipe.current?.close();

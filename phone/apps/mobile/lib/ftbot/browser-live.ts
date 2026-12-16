@@ -1,5 +1,5 @@
 import { t } from "@lingui/core/macro";
-import type { FtbotClient } from "./client";
+import { ApiError, type FtbotClient } from "./client";
 import { computerText } from "./computer-text";
 import { fromBase64 } from "./core/bytes";
 import type { ServerEvent } from "./core/http";
@@ -114,9 +114,41 @@ export function pagePoint(at: { x: number; y: number }, shown: Shown, frame: Pic
   };
 }
 
-export function click(at: { x: number; y: number }) {
-  const press = (eventType: "mousePressed" | "mouseReleased") => ({ type: "input_mouse", eventType, x: at.x, y: at.y, button: "left", clickCount: 1 });
-  return { type: "input_batch", events: [{ type: "input_mouse", eventType: "mouseMoved", x: at.x, y: at.y }, press("mousePressed"), press("mouseReleased")] };
+export function hover(at: { x: number; y: number }) {
+  return { type: "input_mouse", eventType: "mouseMoved", x: at.x, y: at.y };
+}
+
+export function click(at: { x: number; y: number }, clicks = 1) {
+  const press = (eventType: "mousePressed" | "mouseReleased") => ({ type: "input_mouse", eventType, x: at.x, y: at.y, button: "left", clickCount: clicks });
+  return { type: "input_batch", events: [hover(at), press("mousePressed"), press("mouseReleased")] };
+}
+
+/** A pointer on the page, 0 to 1 across each side. */
+export interface Pointer {
+  x: number;
+  y: number;
+}
+
+/** Trackpad acceleration: a slow finger moves the pointer as far as it moved, a fast one up to three times as far. */
+export function pointerGain(speed: number): number {
+  return speed <= 0.35 ? 1 : Math.min(3, 1 + (speed - 0.35) * 2.5);
+}
+
+/** `dx`/`dy` are the finger's travel and `speed` its speed per second, both as fractions of the shown page. */
+export function movePointer(pointer: Pointer, dx: number, dy: number, speed: number): Pointer {
+  const gain = pointerGain(speed);
+  const clamp = (value: number) => Math.min(Math.max(value, 0), 1);
+  return { x: clamp(pointer.x + dx * gain), y: clamp(pointer.y + dy * gain) };
+}
+
+export function pointerAt(pointer: Pointer, frame: Pick<LiveFrame, "width" | "height">): { x: number; y: number } {
+  const pixel = (share: number, size: number) => Math.min(Math.round(share * size), size - 1);
+  return { x: pixel(pointer.x, frame.width), y: pixel(pointer.y, frame.height) };
+}
+
+/** The computer turned the input away because this iPhone no longer holds the browser; the control line already says who does. */
+export function isControlRefusal(cause: unknown): boolean {
+  return cause instanceof ApiError && cause.status === 409 && cause.message === computerText("Browser control changed. Try again.");
 }
 
 export function scroll(at: { x: number; y: number }, deltaX: number, deltaY: number) {
@@ -124,9 +156,20 @@ export function scroll(at: { x: number; y: number }, deltaX: number, deltaY: num
   return { type: "input_mouse", eventType: "mouseWheel", x: at.x, y: at.y, deltaX: bound(deltaX), deltaY: bound(deltaY) };
 }
 
-const KEYS = { Enter: { code: 13, text: "\r" }, Backspace: { code: 8 } } as const;
+const KEYS = {
+  Enter: { code: 13, text: "\r" },
+  Backspace: { code: 8 },
+  Tab: { code: 9 },
+  Escape: { code: 27 },
+  ArrowLeft: { code: 37 },
+  ArrowUp: { code: 38 },
+  ArrowRight: { code: 39 },
+  ArrowDown: { code: 40 },
+} as const;
 
-export function key(name: keyof typeof KEYS) {
+export type KeyName = keyof typeof KEYS;
+
+export function key(name: KeyName) {
   const spec = KEYS[name];
   const press = (eventType: "keyDown" | "keyUp") => ({
     type: "input_keyboard", eventType, key: name, code: name, windowsVirtualKeyCode: spec.code,

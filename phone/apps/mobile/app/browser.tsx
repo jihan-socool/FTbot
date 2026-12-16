@@ -1,4 +1,5 @@
 import { useLingui } from "@lingui/react/macro";
+import * as Clipboard from "expo-clipboard";
 import { Stack, useLocalSearchParams } from "expo-router";
 import { useHeaderHeight } from "expo-router/react-navigation";
 import { type ComponentRef, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
@@ -6,6 +7,7 @@ import {
   ActionSheetIOS,
   ActivityIndicator,
   Alert,
+  Animated,
   Image,
   type LayoutRectangle,
   PanResponder,
@@ -15,17 +17,23 @@ import {
   TextInput,
   View,
 } from "react-native";
+import { KeyboardAvoidingView, useKeyboardState } from "react-native-keyboard-controller";
 import { NativeSymbol } from "../components/native/native-symbol";
 import {
   browserAction,
   browserLive,
   click,
   controlLine,
+  hover,
+  isControlRefusal,
   key,
+  type KeyName,
   LIVE_START,
   type LiveState,
   liveEvent,
-  pagePoint,
+  movePointer,
+  type Pointer,
+  pointerAt,
   scroll,
   typed,
   typingChange,
@@ -38,6 +46,9 @@ import { useScreenQuery } from "../lib/query/screen-query";
 
 const MOVED = 8;
 const WHEEL_SCALE = 2;
+const DOUBLE_TAP_MS = 450;
+const DOUBLE_TAP_SLOP = 0.02;
+const CENTER: Pointer = { x: 0.5, y: 0.5 };
 
 export default function BrowserScreen() {
   const { t } = useLingui();
@@ -54,6 +65,7 @@ export default function BrowserScreen() {
   const [attempt, setAttempt] = useState(0);
   const [stage, setStage] = useState<LayoutRectangle | null>(null);
   const [under, setUnder] = useState<string | null>(null);
+  const keyboardShown = useKeyboardState((state) => state.isVisible);
   const sent = useRef("");
   const typing = useRef(Promise.resolve());
   const keyboard = useRef<ComponentRef<typeof TextInput>>(null);
@@ -69,8 +81,10 @@ export default function BrowserScreen() {
     if (!client || !threadId || !id) return Promise.resolve();
     return browserAction(client, botId, threadId, id, body);
   };
-  const failed = (cause: unknown) =>
+  const failed = (cause: unknown) => {
+    if (isControlRefusal(cause)) return;
     Alert.alert(t`Could not do that`, cause instanceof Error ? cause.message : String(cause));
+  };
 
   useEffect(() => {
     const client = currentComputer();
@@ -122,7 +136,31 @@ export default function BrowserScreen() {
     return { width: frame.width * scale, height: frame.height * scale };
   }, [stage, frame?.width, frame?.height]);
 
-  const gesture = useRef({ x: 0, y: 0, moved: false, lastX: 0, lastY: 0 });
+  const pointer = useRef<Pointer>(CENTER);
+  const drawn = useRef(new Animated.ValueXY({ x: 0, y: 0 })).current;
+  const draw = () => {
+    const size = latest.current.shown;
+    if (size) drawn.setValue({ x: pointer.current.x * size.width, y: pointer.current.y * size.height });
+  };
+  useEffect(draw, [shown?.width, shown?.height]);
+
+  // One hover in flight at a time; a newer pointer position replaces any still waiting.
+  const hovering = useRef<{ waiting: Pointer | null; busy: boolean }>({ waiting: null, busy: false });
+  const sendHover = async () => {
+    const queue = hovering.current;
+    if (queue.busy) return;
+    queue.busy = true;
+    while (queue.waiting) {
+      const page = latest.current.frame;
+      const next = queue.waiting;
+      queue.waiting = null;
+      if (page) await latest.current.act(hover(pointerAt(next, page))).catch(() => undefined);
+    }
+    queue.busy = false;
+  };
+
+  const gesture = useRef({ moved: false, fingers: 1, lastX: 0, lastY: 0 });
+  const lastTap = useRef({ at: 0, pointer: CENTER, clicks: 0 });
   const latest = useRef({ mine, shown, frame, act });
   latest.current = { mine, shown, frame, act };
   const touches = useMemo(
@@ -130,29 +168,47 @@ export default function BrowserScreen() {
       PanResponder.create({
         onStartShouldSetPanResponder: () => latest.current.mine,
         onMoveShouldSetPanResponder: () => latest.current.mine,
-        onPanResponderGrant: (event) => {
-          const { locationX, locationY } = event.nativeEvent;
-          gesture.current = { x: locationX, y: locationY, moved: false, lastX: 0, lastY: 0 };
+        onPanResponderGrant: (_, start) => {
+          gesture.current = { moved: false, fingers: start.numberActiveTouches, lastX: 0, lastY: 0 };
+        },
+        onPanResponderStart: (_, start) => {
+          gesture.current.fingers = Math.max(gesture.current.fingers, start.numberActiveTouches);
         },
         onPanResponderMove: (_, move) => {
           const { shown: size, frame: page } = latest.current;
           if (!size || !page) return;
           const now = gesture.current;
+          now.fingers = Math.max(now.fingers, move.numberActiveTouches);
           if (!now.moved && Math.hypot(move.dx, move.dy) < MOVED) return;
           now.moved = true;
-          const scale = (page.width / size.width) * WHEEL_SCALE;
-          const deltaX = -(move.dx - now.lastX) * scale;
-          const deltaY = -(move.dy - now.lastY) * scale;
+          const stepX = move.dx - now.lastX;
+          const stepY = move.dy - now.lastY;
           now.lastX = move.dx;
           now.lastY = move.dy;
-          void latest.current
-            .act(scroll(pagePoint({ x: now.x, y: now.y }, size, page), deltaX, deltaY))
-            .catch(() => undefined);
+          if (now.fingers > 1) {
+            const scale = (page.width / size.width) * WHEEL_SCALE;
+            void latest.current
+              .act(scroll(pointerAt(pointer.current, page), -stepX * scale, -stepY * scale))
+              .catch(() => undefined);
+            return;
+          }
+          const speed = (Math.hypot(move.vx, move.vy) * 1000) / size.width;
+          pointer.current = movePointer(pointer.current, stepX / size.width, stepY / size.height, speed);
+          draw();
+          hovering.current.waiting = pointer.current;
+          void sendHover();
         },
         onPanResponderRelease: () => {
-          const { shown: size, frame: page } = latest.current;
-          if (!size || !page || gesture.current.moved) return;
-          void latest.current.act(click(pagePoint(gesture.current, size, page))).catch(failed);
+          const { frame: page } = latest.current;
+          if (!page || gesture.current.moved || gesture.current.fingers > 1) return;
+          const now = Date.now();
+          const before = lastTap.current;
+          const near =
+            Math.abs(before.pointer.x - pointer.current.x) <= DOUBLE_TAP_SLOP &&
+            Math.abs(before.pointer.y - pointer.current.y) <= DOUBLE_TAP_SLOP;
+          const clicks = now - before.at < DOUBLE_TAP_MS && near ? (before.clicks % 3) + 1 : 1;
+          lastTap.current = { at: now, pointer: pointer.current, clicks };
+          void latest.current.act(click(pointerAt(pointer.current, page), clicks)).catch(failed);
         },
       }),
     [],
@@ -162,8 +218,9 @@ export default function BrowserScreen() {
     if (!mine) keyboard.current?.blur();
   }, [mine]);
 
-  const showKeyboard = () => {
+  const toggleKeyboard = () => {
     const input = keyboard.current;
+    if (keyboardShown) return input?.blur();
     if (input?.isFocused()) input.blur();
     input?.focus();
   };
@@ -226,6 +283,14 @@ export default function BrowserScreen() {
       for (const chunk of typed(add)) await act(chunk);
     });
   };
+  const paste = async () => {
+    const text = await Clipboard.getStringAsync().catch(() => "");
+    if (!text) return Alert.alert(t`Nothing to paste`, t`Copy some text on this iPhone first.`);
+    inOrder(async () => {
+      for (const chunk of typed(text)) await act(chunk);
+    });
+  };
+  const press = (name: KeyName) => inOrder(() => act(key(name)));
 
   const tool = (
     ios: string,
@@ -239,7 +304,7 @@ export default function BrowserScreen() {
       disabled={!mine}
       onPress={run}
       hitSlop={8}
-      style={styles.tool}
+      style={[styles.tool, { backgroundColor: native.fill }]}
     >
       <NativeSymbol
         ios={ios}
@@ -249,12 +314,24 @@ export default function BrowserScreen() {
       />
     </Pressable>
   );
+  const keys: Array<{ name: KeyName; label: string; accessibilityLabel: string }> = [
+    { name: "Escape", label: "Esc", accessibilityLabel: t`Escape` },
+    { name: "Tab", label: "Tab", accessibilityLabel: t`Tab` },
+    { name: "ArrowLeft", label: "←", accessibilityLabel: t`Left` },
+    { name: "ArrowUp", label: "↑", accessibilityLabel: t`Up` },
+    { name: "ArrowDown", label: "↓", accessibilityLabel: t`Down` },
+    { name: "ArrowRight", label: "→", accessibilityLabel: t`Right` },
+  ];
+  const tabCount = live.tabs.length;
   const shownName = bot?.name ?? name;
   const headerHeight = useHeaderHeight();
   const closedLine = live.error?.message ?? t`The browser view closed.`;
 
   return (
-    <View style={{ flex: 1, paddingTop: headerHeight, backgroundColor: native.page }}>
+    <KeyboardAvoidingView
+      behavior="padding"
+      style={{ flex: 1, paddingTop: headerHeight, backgroundColor: native.page }}
+    >
       <Stack.Screen
         options={{
           title: shownName ? t`${shownName}'s browser` : t`Browser`,
@@ -268,18 +345,35 @@ export default function BrowserScreen() {
             ) : null,
         }}
       />
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel={t`Address`}
-        disabled={!mine}
-        onPress={goTo}
-        style={[styles.address, { backgroundColor: native.fill }]}
-      >
-        <NativeSymbol ios="globe" android="globe-outline" size={14} color={native.secondaryLabel} />
-        <Text numberOfLines={1} style={[styles.footnote, { color: native.label, flex: 1 }]}>
-          {live.url || t`No page open`}
-        </Text>
-      </Pressable>
+      <View style={styles.addressRow}>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={t`Address`}
+          disabled={!mine}
+          onPress={goTo}
+          style={[styles.address, { backgroundColor: native.fill }]}
+        >
+          <NativeSymbol ios="globe" android="globe-outline" size={14} color={native.secondaryLabel} />
+          <Text numberOfLines={1} style={[styles.footnote, { color: native.label, flex: 1 }]}>
+            {live.url || t`No page open`}
+          </Text>
+        </Pressable>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={t`Reload`}
+          disabled={!mine}
+          onPress={() => void act({ type: "reload" }).catch(failed)}
+          hitSlop={8}
+          style={styles.reload}
+        >
+          <NativeSymbol
+            ios="arrow.clockwise"
+            android="refresh"
+            size={17}
+            color={mine ? native.label : native.tertiaryLabel}
+          />
+        </Pressable>
+      </View>
       <View style={styles.stage} onLayout={(event) => setStage(event.nativeEvent.layout)}>
         {frame && shown ? (
           <View style={{ width: shown.width, height: shown.height }} {...touches.panHandlers}>
@@ -290,6 +384,14 @@ export default function BrowserScreen() {
               onLoad={() => setUnder(frame.uri)}
               accessibilityLabel={t`The page the bot's browser shows`}
             />
+            {mine ? (
+              <Animated.View
+                pointerEvents="none"
+                style={[styles.pointer, { transform: drawn.getTranslateTransform() }]}
+              >
+                <NativeSymbol ios="cursorarrow" android="navigate" size={24} color="#ffffff" />
+              </Animated.View>
+            ) : null}
           </View>
         ) : live.error || ended ? (
           <View style={styles.center}>
@@ -325,17 +427,44 @@ export default function BrowserScreen() {
         </Pressable>
       ) : (
         <Text style={[styles.footnote, styles.note, { color: native.secondaryLabel }]}>
-          {controlLine(live.controller)}
+          {mine
+            ? t`Drag to move the pointer, tap to click, and swipe with two fingers to scroll.`
+            : controlLine(live.controller)}
         </Text>
       )}
-      <View style={[styles.toolbar, { borderTopColor: native.separator }]}>
+      {mine && keyboardShown ? (
+        <View style={styles.keys}>
+          {keys.map((item) => (
+            <Pressable
+              key={item.name}
+              accessibilityRole="button"
+              accessibilityLabel={item.accessibilityLabel}
+              onPress={() => press(item.name)}
+              style={[styles.key, { backgroundColor: native.fill }]}
+            >
+              <Text style={[styles.keyLabel, { color: native.label }]}>{item.label}</Text>
+            </Pressable>
+          ))}
+        </View>
+      ) : null}
+      <View style={[styles.toolbar, { paddingBottom: keyboardShown ? 8 : 28 }]}>
         {tool("chevron.left", "chevron-back", t`Back`, () => void act({ type: "back" }).catch(failed))}
         {tool("chevron.right", "chevron-forward", t`Forward`, () =>
           void act({ type: "forward" }).catch(failed),
         )}
-        {tool("arrow.clockwise", "refresh", t`Reload`, () => void act({ type: "reload" }).catch(failed))}
-        {tool("square.on.square", "copy-outline", t`Tabs`, pickTab)}
-        {tool("keyboard", "keypad-outline", t`Show keyboard`, showKeyboard)}
+        {tool("doc.on.clipboard", "clipboard-outline", t`Paste`, () => void paste())}
+        {tool(
+          keyboardShown ? "keyboard.chevron.compact.down" : "keyboard",
+          "keypad-outline",
+          keyboardShown ? t`Hide keyboard` : t`Show keyboard`,
+          toggleKeyboard,
+        )}
+        {tool(
+          tabCount > 0 && tabCount <= 50 ? `${tabCount}.square` : "square.on.square",
+          "copy-outline",
+          t`Tabs`,
+          pickTab,
+        )}
       </View>
       <TextInput
         ref={keyboard}
@@ -349,22 +478,38 @@ export default function BrowserScreen() {
         autoCorrect={false}
         style={styles.hidden}
       />
-    </View>
+    </KeyboardAvoidingView>
   );
 }
 
 const styles = StyleSheet.create({
+  addressRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    marginHorizontal: 12,
+    marginVertical: 8,
+  },
   address: {
+    flex: 1,
     flexDirection: "row",
     alignItems: "center",
     gap: 6,
-    marginHorizontal: 12,
-    marginVertical: 8,
     paddingHorizontal: 12,
     minHeight: 36,
     borderRadius: 18,
   },
+  reload: { padding: 8 },
   stage: { flex: 1, alignItems: "center", justifyContent: "center" },
+  pointer: {
+    position: "absolute",
+    left: -5,
+    top: -3,
+    shadowColor: "#000000",
+    shadowOpacity: 0.6,
+    shadowRadius: 2,
+    shadowOffset: { width: 0, height: 1 },
+  },
   center: { alignItems: "center", gap: 12, padding: 24 },
   retry: {
     paddingHorizontal: 16,
@@ -373,14 +518,16 @@ const styles = StyleSheet.create({
     borderWidth: StyleSheet.hairlineWidth,
   },
   note: { paddingHorizontal: 16, paddingVertical: 8, textAlign: "center" },
+  keys: { flexDirection: "row", gap: 6, paddingHorizontal: 12, paddingBottom: 8 },
+  key: { flex: 1, minHeight: 36, borderRadius: 10, alignItems: "center", justifyContent: "center" },
+  keyLabel: { fontSize: 15, fontWeight: "500" },
   toolbar: {
     flexDirection: "row",
     justifyContent: "space-around",
     paddingTop: 8,
-    paddingBottom: 28,
-    borderTopWidth: StyleSheet.hairlineWidth,
+    paddingHorizontal: 12,
   },
-  tool: { padding: 8 },
+  tool: { width: 48, height: 48, borderRadius: 24, alignItems: "center", justifyContent: "center" },
   hidden: { position: "absolute", width: 1, height: 1, opacity: 0, left: -10 },
   headerAction: { fontSize: 17, fontWeight: "600" },
   body: { fontSize: 17, textAlign: "center" },

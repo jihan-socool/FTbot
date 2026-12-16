@@ -24,6 +24,8 @@ export const PAIRED_ROUTES: ReadonlySet<string> = new Set([
   "/app-icon",
 ]);
 
+export const accountRoute = (paired: boolean) => (paired ? "/pair" : "/account");
+
 /** Where a paired phone goes instead of `pathname`: the pairing screen stands in for account settings, any other screen
  * FTbot has no counterpart for goes home. Null when the screen works with FTbot. */
 export function pairedRedirect(pathname: string): "/" | "/pair" | null {
