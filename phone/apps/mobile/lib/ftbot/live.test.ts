@@ -214,6 +214,7 @@ describe("browser pointer", () => {
     const { click, pointerAt } = await import("./browser-live");
     const at = pointerAt({ x: 0.25, y: 0.5 }, { width: 1280, height: 720 });
     expect(at).toEqual({ x: 320, y: 360 });
+    expect(pointerAt({ x: 1, y: 1 }, { width: 1280, height: 720 })).toEqual({ x: 1279, y: 719 });
     expect(click(at, 2).events.map((event) => [event.eventType, "clickCount" in event ? event.clickCount : 0])).toEqual([
       ["mouseMoved", 0],
       ["mousePressed", 2],

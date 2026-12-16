@@ -142,7 +142,8 @@ export function movePointer(pointer: Pointer, dx: number, dy: number, speed: num
 }
 
 export function pointerAt(pointer: Pointer, frame: Pick<LiveFrame, "width" | "height">): { x: number; y: number } {
-  return { x: Math.round(pointer.x * frame.width), y: Math.round(pointer.y * frame.height) };
+  const pixel = (share: number, size: number) => Math.min(Math.round(share * size), size - 1);
+  return { x: pixel(pointer.x, frame.width), y: pixel(pointer.y, frame.height) };
 }
 
 /** The computer turned the input away because this iPhone no longer holds the browser; the control line already says who does. */
