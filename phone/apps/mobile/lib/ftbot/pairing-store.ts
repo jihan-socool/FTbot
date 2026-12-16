@@ -48,7 +48,11 @@ export async function loadPairing(): Promise<Pairing | null> {
   return raw ? parsePairing(raw) : null;
 }
 
-export const savePairing = (pairing: Pairing) => SecureStore.setItemAsync(KEY, JSON.stringify(pairing), options());
+/** The earlier app's Face ID setting only ever guarded its own pairing, so it goes with any pairing this app saves. */
+export async function savePairing(pairing: Pairing): Promise<void> {
+  await SecureStore.deleteItemAsync(LOCK_KEY, options());
+  await SecureStore.setItemAsync(KEY, JSON.stringify(pairing), options());
+}
 
 export const clearPairing = () => SecureStore.deleteItemAsync(KEY, options());
 
