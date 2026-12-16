@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { coast, follow, MOMENTUM, NO_ZOOM, pageAt, pan, pinch, viewAt, ZOOM_LIMITS } from "./browser-gestures";
+import { coast, follow, inView, MOMENTUM, NO_ZOOM, pageAt, pan, pinch, viewAt, ZOOM_LIMITS } from "./browser-gestures";
 
 describe("browser gestures", () => {
   it("zooms about the fingers, keeping the page point under them in place", () => {
@@ -38,5 +38,11 @@ describe("browser gestures", () => {
     expect(frames).toBeGreaterThan(30);
     expect(frames).toBeLessThan(120);
     expect(travelled).toBeLessThan(40 / (1 - MOMENTUM.decay));
+  });
+
+  it("brings a point outside the zoomed window to its nearest visible edge", () => {
+    const zoom = { scale: 4, x: 0.5, y: 0.5 };
+    expect(inView(zoom, { x: 0.1, y: 0.9 })).toEqual({ x: 0.5, y: 0.75 });
+    expect(inView(zoom, { x: 0.6, y: 0.6 })).toEqual({ x: 0.6, y: 0.6 });
   });
 });

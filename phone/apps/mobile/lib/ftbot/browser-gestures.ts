@@ -60,3 +60,9 @@ export function coast(velocity: { x: number; y: number }): { x: number; y: numbe
   if (Math.abs(velocity.x) <= MOMENTUM.cutoff && Math.abs(velocity.y) <= MOMENTUM.cutoff) return null;
   return { x: velocity.x * MOMENTUM.decay, y: velocity.y * MOMENTUM.decay };
 }
+
+/** The nearest page point to `at` that the visible window shows. */
+export function inView(zoom: Zoom, at: { x: number; y: number }): { x: number; y: number } {
+  const size = 1 / zoom.scale;
+  return { x: clamp(at.x, zoom.x, zoom.x + size), y: clamp(at.y, zoom.y, zoom.y + size) };
+}

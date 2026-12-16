@@ -51,6 +51,7 @@ import {
 import {
   coast,
   follow,
+  inView,
   type GestureMode,
   NO_ZOOM,
   pageAt,
@@ -310,6 +311,10 @@ export default function BrowserScreen() {
       } else if (two.kind) {
         const zoomed = pinch(zoom.current, spread / two.spread, viewPoint(two.mid.x, two.mid.y));
         applyZoom(pan(zoomed, dx / size.width, dy / size.height));
+        if (latest.current.mode === "trackpad") {
+          pointer.current = inView(zoom.current, pointer.current);
+          draw();
+        }
       }
       two.spread = spread;
       two.mid = mid;
@@ -374,7 +379,10 @@ export default function BrowserScreen() {
           return;
         }
         if (now.moved || now.fingers > 1) return;
-        if (touch) pointer.current = pageAt(zoom.current, viewPoint(now.start.x, now.start.y));
+        if (touch) {
+          pointer.current = pageAt(zoom.current, viewPoint(now.start.x, now.start.y));
+          draw();
+        }
         tap(pointer.current);
       },
     });
