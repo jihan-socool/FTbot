@@ -168,8 +168,11 @@ export default function BrowserScreen() {
       PanResponder.create({
         onStartShouldSetPanResponder: () => latest.current.mine,
         onMoveShouldSetPanResponder: () => latest.current.mine,
-        onPanResponderGrant: () => {
-          gesture.current = { moved: false, fingers: 1, lastX: 0, lastY: 0 };
+        onPanResponderGrant: (_, start) => {
+          gesture.current = { moved: false, fingers: start.numberActiveTouches, lastX: 0, lastY: 0 };
+        },
+        onPanResponderStart: (_, start) => {
+          gesture.current.fingers = Math.max(gesture.current.fingers, start.numberActiveTouches);
         },
         onPanResponderMove: (_, move) => {
           const { shown: size, frame: page } = latest.current;
