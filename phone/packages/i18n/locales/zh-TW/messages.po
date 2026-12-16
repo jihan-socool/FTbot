@@ -17624,3 +17624,18 @@ msgstr "瀏覽器太久沒用，已經關閉。重新連線就能再打開。"
 
 msgid "The browser view closed. Reconnect to open it again."
 msgstr "瀏覽器畫面已關閉，重新連線就能再打開。"
+
+msgid "This iPhone no longer has the browser, so that did not reach the page."
+msgstr "瀏覽器已經不歸這台 iPhone 控制，剛才那一下沒有送到網頁。"
+
+msgid "Drag to move the pointer, tap to click, and swipe with two fingers to scroll."
+msgstr "單指拖動移動滑鼠，輕點單擊，雙指滑動捲動網頁。"
+
+msgid "Paste"
+msgstr "貼上"
+
+msgid "Nothing to paste"
+msgstr "沒有可貼上的內容"
+
+msgid "Copy some text on this iPhone first."
+msgstr "請先在這台 iPhone 上拷貝一段文字。"

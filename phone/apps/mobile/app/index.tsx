@@ -468,7 +468,7 @@ function Home({ embedded, onSelectSpace, onShareSelect }: InboxPaneProps & { emb
   // Liquid Glass uses the native bar: glass bar items and a native menu.
   // The list beside a chat and the share picker have no navigation bar of their own.
   const nativeHeader = iosAtLeast(26) && !embedded && !onShareSelect;
-  const showToolbar = nativeHeader && ready && hasSession;
+  const showToolbar = nativeHeader && ready && hasSession && !paired;
   const topBarInset = useTopBarInset();
   const listRef = useRef<FlatList<InboxItem>>(null);
   const jumpSignals = useSyncExternalStore(
@@ -937,7 +937,7 @@ function Home({ embedded, onSelectSpace, onShareSelect }: InboxPaneProps & { emb
                   keyExtractor={inboxItemKey}
                   keyboardDismissMode="interactive"
                   keyboardShouldPersistTaps="handled"
-                  indicatorStyle={appearance === "dark" ? "white" : "black"}
+                  showsVerticalScrollIndicator={false}
                   contentContainerStyle={[
                     styles.list,
                     { paddingLeft: columnInsets.left, paddingRight: columnInsets.right },

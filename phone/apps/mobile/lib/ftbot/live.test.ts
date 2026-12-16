@@ -200,3 +200,31 @@ describe("typed", () => {
     }
   });
 });
+
+describe("browser pointer", () => {
+  it("moves as far as a slow finger and up to three times as far as a fast one, staying on the page", async () => {
+    const { movePointer, pointerGain } = await import("./browser-live");
+    expect(movePointer({ x: 0.5, y: 0.5 }, 0.1, -0.1, 0.2)).toEqual({ x: 0.6, y: 0.4 });
+    expect(pointerGain(0.35)).toBe(1);
+    expect(pointerGain(10)).toBe(3);
+    expect(movePointer({ x: 0.9, y: 0.1 }, 0.5, -0.5, 0.2)).toEqual({ x: 1, y: 0 });
+  });
+
+  it("clicks at the pointer with the tap count", async () => {
+    const { click, pointerAt } = await import("./browser-live");
+    const at = pointerAt({ x: 0.25, y: 0.5 }, { width: 1280, height: 720 });
+    expect(at).toEqual({ x: 320, y: 360 });
+    expect(click(at, 2).events.map((event) => [event.eventType, "clickCount" in event ? event.clickCount : 0])).toEqual([
+      ["mouseMoved", 0],
+      ["mousePressed", 2],
+      ["mouseReleased", 2],
+    ]);
+  });
+
+  it("knows a refusal because this iPhone no longer holds the browser", async () => {
+    const { isControlRefusal } = await import("./browser-live");
+    const { ApiError, errorText } = await import("./client");
+    expect(isControlRefusal(new ApiError(409, errorText(409, JSON.stringify({ error: "Browser control changed. Try again." }))))).toBe(true);
+    expect(isControlRefusal(new ApiError(409, "This browser view closed."))).toBe(false);
+  });
+});

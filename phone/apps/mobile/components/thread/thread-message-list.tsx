@@ -127,6 +127,7 @@ export function ThreadMessageList({
               key={pinnedSurfaceKey}
               ref={scroll.pinnedList}
               style={styles.list}
+              showsVerticalScrollIndicator={false}
               // A pinned page always shows the floating jump button (44pt, 12pt from the
               // bottom), so its last message must be able to scroll clear of it.
               contentContainerStyle={{
@@ -162,6 +163,7 @@ export function ThreadMessageList({
               data={liveItems}
               inverted
               keyExtractor={threadItemKey}
+              showsVerticalScrollIndicator={false}
               // Track only cross-row state that affects settled cells, avoiding full-list redraws on every stream chunk.
               extraData={extraData ?? renderMessageRow}
               style={styles.list}

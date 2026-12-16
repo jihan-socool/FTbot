@@ -77,6 +77,7 @@ vi.mock("@expo/ui/swift-ui/modifiers", () => {
         "padding",
         "refreshable",
         "scrollContentBackground",
+        "scrollIndicators",
       ].map((name) => [name, modifier(name)]),
     ),
     shapes: { roundedRectangle: () => ({}) },
