@@ -57,3 +57,5 @@ export async function loadLockEnabled(): Promise<boolean> {
 }
 
 export const saveLockEnabled = (enabled: boolean) => SecureStore.setItemAsync(LOCK_KEY, enabled ? "1" : "0", options());
+
+export const clearLockEnabled = () => SecureStore.deleteItemAsync(LOCK_KEY, options());

@@ -6,7 +6,7 @@ import { ConnectionStopped, type ConnectionStatus, type StopReason } from "./cor
 import type * as NativeSocket from "../../modules/ftbot-socket";
 import { followComputer, resetLive } from "./live";
 import { reconcilePairedSession } from "./paired-session";
-import { clearPairing, loadPairing, type Pairing, savePairing } from "./pairing-store";
+import { clearLockEnabled, clearPairing, loadLockEnabled, loadPairing, type Pairing, savePairing } from "./pairing-store";
 
 let client: FtbotClient | null = null;
 let status: ConnectionStatus | null = null;
@@ -89,10 +89,23 @@ export function loadComputer(): Promise<FtbotClient | null> {
 }
 
 export async function restoreComputer(): Promise<void> {
-  const pairing = await reconcilePairedSession({ loadPairing, loadSessionToken, saveSessionToken, clearSessionToken });
+  const pairing = await reconcilePairedSession({
+    loadPairing,
+    loadLockEnabled,
+    forgetLockedPairing,
+    loadSessionToken,
+    saveSessionToken,
+    clearSessionToken,
+  });
   checked = true;
   if (pairing && !client) connect(pairing);
   else publish();
+}
+
+async function forgetLockedPairing(): Promise<void> {
+  await clearPairing();
+  await clearLockEnabled();
+  removedNotice = t`The earlier FTbot app kept this pairing behind Face ID, which this app does not have. Pair again to continue.`;
 }
 
 export async function adoptPairing(pairing: Pairing): Promise<void> {

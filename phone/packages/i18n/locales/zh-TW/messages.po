@@ -17580,6 +17580,9 @@ msgstr "請在「設定」裡允許 FTbot 使用語音辨識。"
 msgid "Open Settings"
 msgstr "打開設定"
 
+msgid "The earlier FTbot app kept this pairing behind Face ID, which this app does not have. Pair again to continue."
+msgstr "舊版 FTbot 用 Face ID 鎖著這次配對，新版沒有 App 鎖，請重新配對。"
+
 msgid "The computer no longer accepts this iPhone. Pair again from Account."
 msgstr "電腦不再接受這台 iPhone，請在「帳號」裡重新配對。"
 
