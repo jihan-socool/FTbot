@@ -29,6 +29,7 @@ import {
   isControlRefusal,
   key,
   type KeyName,
+  LIVE_FPS,
   LIVE_START,
   type LiveState,
   liveEvent,
@@ -40,7 +41,13 @@ import {
   typingChange,
   webAddress,
 } from "../lib/ftbot/browser-live";
-import { type BrowserStats, createFrameFeed, type FrameFeed, frameOf } from "../lib/ftbot/browser-frames";
+import {
+  type BrowserStats,
+  createFrameFeed,
+  type FrameFeed,
+  frameOf,
+  frameRateFor,
+} from "../lib/ftbot/browser-frames";
 import { createInputQueue, type InputBody } from "../lib/ftbot/browser-input";
 import { computerStatus, currentComputer, subscribeComputer } from "../lib/ftbot/computer";
 import { native, useMobileTokens } from "../lib/native/native";
@@ -131,7 +138,7 @@ export default function BrowserScreen() {
             setLive((current) => liveEvent(current, event));
             continue;
           }
-          const next = frameOf(event.data);
+          const next = frameOf(event.data, event.bytes);
           if (!next) continue;
           if (!size) setLive((current) => liveEvent(current, event));
           if (!size || size.width !== next.width || size.height !== next.height) {
@@ -160,6 +167,18 @@ export default function BrowserScreen() {
       else closing?.close();
     };
   }, [route, botId, threadId, attempt]);
+
+  useEffect(() => {
+    if (!live.binary || !live.viewerId) return;
+    let asked = LIVE_FPS;
+    const timer = setInterval(() => {
+      const fps = frameRateFor(feed.stats().latencyMs);
+      if (fps === asked) return;
+      asked = fps;
+      void latest.current.act({ type: "frame_rate", fps }).catch(() => undefined);
+    }, 2_000);
+    return () => clearInterval(timer);
+  }, [live.binary, live.viewerId]);
 
   useEffect(() => {
     input.clear();

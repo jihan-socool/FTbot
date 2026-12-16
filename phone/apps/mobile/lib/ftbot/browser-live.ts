@@ -26,6 +26,8 @@ export interface LiveState {
   viewerId: string | null;
   /** Input events the computer takes in one `input_batch`. */
   inputBatch: number;
+  /** The computer sends JPEG records and takes `frame_rate`. */
+  binary: boolean;
   url: string;
   tabs: LiveTab[];
   controller: Controller;
@@ -33,7 +35,7 @@ export interface LiveState {
   error: { message: string; retryable: boolean } | null;
 }
 
-export const LIVE_START: LiveState = { viewerId: null, inputBatch: 1, url: "", tabs: [], controller: "nobody", waiting: false, error: null };
+export const LIVE_START: LiveState = { viewerId: null, inputBatch: 1, binary: false, url: "", tabs: [], controller: "nobody", waiting: false, error: null };
 
 const read = (data: string): Record<string, unknown> | null => {
   try {
@@ -82,7 +84,14 @@ export function liveEvent(state: LiveState, event: ServerEvent): LiveState {
   switch (event.event) {
     case "ready":
       if (typeof data.viewerId !== "string" || !data.viewerId) return state;
-      return { ...state, viewerId: data.viewerId, inputBatch: Number.isInteger(data.inputBatch) && (data.inputBatch as number) > 0 ? (data.inputBatch as number) : 1, waiting: false, error: null };
+      return {
+        ...state,
+        viewerId: data.viewerId,
+        inputBatch: Number.isInteger(data.inputBatch) && (data.inputBatch as number) > 0 ? (data.inputBatch as number) : 1,
+        binary: data.frames === "binary",
+        waiting: false,
+        error: null,
+      };
     case "waiting":
       return { ...state, waiting: true };
     case "frame":
@@ -236,8 +245,13 @@ export function controlLine(controller: Controller): string {
 const browserPath = (botId: string, threadId: string, what: "live" | "action") =>
   `/api/bots/${encodeURIComponent(botId)}/browser/${what}?threadId=${encodeURIComponent(threadId)}`;
 
+/** Pictures the computer may send before the phone acknowledges one, and the most it sends a second. A computer that
+ * predates binary views ignores the query and keeps the event stream. */
+export const LIVE_WINDOW = 4;
+export const LIVE_FPS = 30;
+
 export const browserLive = (client: FtbotClient, botId: string, threadId: string) =>
-  client.stream(browserPath(botId, threadId, "live"));
+  client.stream(`${browserPath(botId, threadId, "live")}&frames=binary&window=${LIVE_WINDOW}&fps=${LIVE_FPS}`);
 
 export const browserAction = (
   client: FtbotClient,
