@@ -252,7 +252,13 @@ export default function BrowserScreen() {
     lastX: 0,
     lastY: 0,
     start: { x: 0, y: 0 },
-    two: null as { spread: number; first: number; mid: { x: number; y: number }; kind: "pinch" | "pan" | null } | null,
+    two: null as {
+      spread: number;
+      first: number;
+      mid: { x: number; y: number };
+      start: { x: number; y: number };
+      kind: "pinch" | "pan" | null;
+    } | null,
   });
   const lastTap = useRef({ at: 0, pointer: CENTER, clicks: 0 });
   const latest = useRef({ mine, shown, frame, act, failed, send, mode });
@@ -285,14 +291,14 @@ export default function BrowserScreen() {
       now.moved = true;
       const two = now.two;
       if (!two || !(two.spread > 0)) {
-        now.two = { spread, first: spread, mid, kind: null };
+        now.two = { spread, first: spread, mid, start: mid, kind: null };
         return;
       }
       const dx = mid.x - two.mid.x;
       const dy = mid.y - two.mid.y;
       if (!two.kind) {
         if (Math.abs(spread / two.first - 1) > PINCH_START) two.kind = "pinch";
-        else if (Math.hypot(dx, dy) > MOVED / 2) two.kind = "pan";
+        else if (Math.hypot(mid.x - two.start.x, mid.y - two.start.y) > MOVED / 2) two.kind = "pan";
       }
       if (latest.current.mode === "trackpad" && two.kind === "pan") {
         const scale = wheel();
