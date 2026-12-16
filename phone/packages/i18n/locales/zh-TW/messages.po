@@ -17708,3 +17708,6 @@ msgstr "點一條可以移除。每個 bot 自己的記憶在它的設定裡。"
 
 msgid "The bots have not learned anything about you yet. Each bot's own memory is in that bot's settings."
 msgstr "bot 還沒有記下關於你的內容。每個 bot 自己的記憶在它的設定裡。"
+
+msgid "Could not reach the computer. Check that it is awake and FTbot is open."
+msgstr "連不上電腦。請確認電腦沒有休眠、FTbot 已經開啟。"

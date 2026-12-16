@@ -77,9 +77,9 @@ export async function learnedFacts(client: FtbotClient, signal?: AbortSignal): P
   return (await client.api<{ learned: LearnedFact[] }>("GET", "/api/profile/learned", undefined, signal)).learned;
 }
 
-export async function forgetLearnedFact(client: FtbotClient, id: string): Promise<LearnedFact[]> {
-  return (await client.api<{ learned: LearnedFact[] }>("POST", `/api/profile/learned/${encodeURIComponent(id)}/remove`))
-    .learned;
+export async function forgetLearnedFact(client: FtbotClient, id: string, signal?: AbortSignal): Promise<LearnedFact[]> {
+  const path = `/api/profile/learned/${encodeURIComponent(id)}/remove`;
+  return (await client.api<{ learned: LearnedFact[] }>("POST", path, undefined, signal)).learned;
 }
 
 export function computerUpdate(client: FtbotClient, fresh: boolean, signal?: AbortSignal): Promise<ComputerUpdate> {

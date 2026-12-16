@@ -5,9 +5,8 @@ import { SettingsFooter, SettingsGroup, SettingsLabel, SettingsRow } from "../..
 import { SettingsScreen } from "../../components/settings/settings-screen";
 import { LoadFailure } from "../../components/ui/load-failure";
 import { errorText } from "../../lib/api/user-error";
-import { currentComputer } from "../../lib/ftbot/computer";
 import { forgetLearnedFact, type LearnedFact, learnedFacts } from "../../lib/ftbot/computer-settings";
-import { useComputerQuery } from "../../lib/ftbot/use-computer-query";
+import { askComputer, useComputerQuery } from "../../lib/ftbot/use-computer-query";
 import { useThemedStyles } from "../../lib/native/native";
 import { queryClient } from "../../lib/query/query";
 import { createSettingsPageStyles } from "../../lib/settings/settings-page-styles";
@@ -22,11 +21,12 @@ export default function ComputerMemory() {
   const [removing, setRemoving] = useState<string | null>(null);
 
   async function remove(fact: LearnedFact) {
-    const client = currentComputer();
-    if (!client) return;
     setRemoving(fact.id);
     try {
-      queryClient.setQueryData(["ftbot-settings", ...KEY], await forgetLearnedFact(client, fact.id));
+      queryClient.setQueryData(
+        ["ftbot-settings", ...KEY],
+        await askComputer((client, signal) => forgetLearnedFact(client, fact.id, signal)),
+      );
     } catch (cause) {
       Alert.alert(errorText(cause, t`Could not remove this`));
     } finally {

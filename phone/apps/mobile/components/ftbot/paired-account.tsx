@@ -9,7 +9,7 @@ import { computerStatus, currentComputer, subscribeComputer } from "../../lib/ft
 import { computerUpdate } from "../../lib/ftbot/computer-settings";
 import type { ConnectionStatus } from "../../lib/ftbot/core/connection";
 import { isRelayRoute } from "../../lib/ftbot/core/dial-route";
-import { useComputerQuery } from "../../lib/ftbot/use-computer-query";
+import { askComputer, useComputerQuery } from "../../lib/ftbot/use-computer-query";
 import { native, useMobileTokens, useThemedStyles } from "../../lib/native/native";
 import { getAppVersionInfo } from "../../lib/platform/app-version";
 import { queryClient } from "../../lib/query/query";
@@ -50,12 +50,14 @@ export function PairedAccount() {
   );
 
   async function check() {
-    const client = currentComputer();
-    if (!client || checking) return;
+    if (checking) return;
     setChecking(true);
     setCheckError(null);
     try {
-      queryClient.setQueryData(["ftbot-settings", ...UPDATE_KEY], await computerUpdate(client, true));
+      queryClient.setQueryData(
+        ["ftbot-settings", ...UPDATE_KEY],
+        await askComputer((client, signal) => computerUpdate(client, true, signal)),
+      );
     } catch (cause) {
       setCheckError(errorText(cause, t`Could not check for updates`));
     } finally {
