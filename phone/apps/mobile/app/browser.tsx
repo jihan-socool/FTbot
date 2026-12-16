@@ -70,6 +70,8 @@ const MOVED = 8;
 const WHEEL_SCALE = 2;
 const DOUBLE_TAP_MS = 450;
 const DOUBLE_TAP_SLOP = 0.02;
+/** A finger held still this long before lifting ends the scroll without momentum. */
+const FLICK_MS = 100;
 const CENTER: Pointer = { x: 0.5, y: 0.5 };
 
 export default function BrowserScreen() {
@@ -248,6 +250,7 @@ export default function BrowserScreen() {
 
   const gesture = useRef({
     moved: false,
+    movedAt: 0,
     fingers: 1,
     lastX: 0,
     lastY: 0,
@@ -289,6 +292,7 @@ export default function BrowserScreen() {
       const mid = { x: (a.pageX + b.pageX) / 2, y: (a.pageY + b.pageY) / 2 };
       now.fingers = 2;
       now.moved = true;
+      now.movedAt = Date.now();
       const two = now.two;
       if (!two || !(two.spread > 0)) {
         now.two = { spread, first: spread, mid, start: mid, kind: null };
@@ -318,6 +322,7 @@ export default function BrowserScreen() {
         measure();
         gesture.current = {
           moved: false,
+          movedAt: 0,
           fingers: start.numberActiveTouches,
           lastX: 0,
           lastY: 0,
@@ -337,6 +342,7 @@ export default function BrowserScreen() {
         if (now.fingers > 1) return;
         if (!now.moved && Math.hypot(move.dx, move.dy) < MOVED) return;
         now.moved = true;
+        now.movedAt = Date.now();
         const stepX = move.dx - now.lastX;
         const stepY = move.dy - now.lastY;
         now.lastX = move.dx;
@@ -361,6 +367,7 @@ export default function BrowserScreen() {
         const touch = latest.current.mode === "touch";
         const scrolled = now.moved && (touch ? now.fingers === 1 : now.two?.kind === "pan");
         if (scrolled) {
+          if (Date.now() - now.movedAt > FLICK_MS) return;
           const scale = wheel() * 16;
           const from = touch ? pageAt(zoom.current, viewPoint(now.start.x, now.start.y)) : pointer.current;
           startGlide({ x: -end.vx * scale, y: -end.vy * scale }, pointerAt(from, page));
