@@ -34,6 +34,7 @@ import {
   setComposerModelPicker,
   subscribeComposerModelPicker,
 } from "../../lib/composer/composer-model-picker-preference";
+import { usePaired } from "../../lib/ftbot/paired";
 import { useUiLocale } from "../../lib/i18n/i18n";
 import {
   getHapticsEnabled,
@@ -75,6 +76,7 @@ export default function General() {
   const { t } = useLingui();
   const locale = useUiLocale();
   const router = useRouter();
+  const paired = usePaired();
   const styles = useThemedStyles(createSettingsPageStyles);
   // Read on every visit, so a failed read retries when the page is shown again.
   const meRead = accountRpcQuery("me");
@@ -248,7 +250,7 @@ export default function General() {
         />
       </View>
 
-      {me ? (
+      {me && !paired ? (
         <View accessibilityLabel={t`Bot style`} style={styles.section}>
           <SettingsLabel>{t`Bot style`}</SettingsLabel>
           <NativeSegmentedControl
@@ -361,15 +363,17 @@ export default function General() {
             else void setResponseStreamingPreference(checked ? "on" : "off");
           }}
         />
-        <SettingsSwitch
-          label={t`Model picker in chat`}
-          value={me?.chatPreferences?.composerModelPicker ?? deviceModelPicker}
-          disabled={chatSaveDisabled}
-          onChange={(checked) => {
-            if (me?.chatPreferences) chatSave.run({ composerModelPicker: checked });
-            else void setComposerModelPicker(checked);
-          }}
-        />
+        {paired ? null : (
+          <SettingsSwitch
+            label={t`Model picker in chat`}
+            value={me?.chatPreferences?.composerModelPicker ?? deviceModelPicker}
+            disabled={chatSaveDisabled}
+            onChange={(checked) => {
+              if (me?.chatPreferences) chatSave.run({ composerModelPicker: checked });
+              else void setComposerModelPicker(checked);
+            }}
+          />
+        )}
         {supportsComposerHardwareEnter ? (
           <SettingsSwitch
             label={t`Send with Enter`}
@@ -383,18 +387,22 @@ export default function General() {
           value={loadRemoteImages}
           onChange={(checked) => void setRemoteImagesPreference(checked ? "on" : "off")}
         />
-        <SettingsRow
-          accessibilityRole="button"
-          chevron="right"
-          onPress={() => router.push("/agent-import")}
-          title={t`Import an agent`}
-        />
-        <SettingsRow
-          accessibilityRole="button"
-          chevron="right"
-          onPress={() => router.push("/ai-data-sharing")}
-          title={t`AI data sharing`}
-        />
+        {paired ? null : (
+          <>
+            <SettingsRow
+              accessibilityRole="button"
+              chevron="right"
+              onPress={() => router.push("/agent-import")}
+              title={t`Import an agent`}
+            />
+            <SettingsRow
+              accessibilityRole="button"
+              chevron="right"
+              onPress={() => router.push("/ai-data-sharing")}
+              title={t`AI data sharing`}
+            />
+          </>
+        )}
       </SettingsGroup>
     </SettingsScreen>
   );

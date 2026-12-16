@@ -40,6 +40,7 @@ import {
   useStackedSettings,
 } from "../../components/settings/settings-group";
 import { SpendingLimitRow, useSpendingStatus } from "../../components/settings/spending-limit-row";
+import { PairedAccount } from "../../components/ftbot/paired-account";
 import { AppMark } from "../../components/ui/app-mark";
 import { RowMenu } from "../../components/ui/row-menu";
 import { currentApiBase, rpc } from "../../lib/api/api";
@@ -62,6 +63,7 @@ import { signOut } from "../../lib/auth/api-auth";
 import { replaceWithSignIn } from "../../lib/auth/auth-routing";
 import { selfHosted, showSelfHostedSupport } from "../../lib/billing/self-hosted-support";
 import { endCallBeforeSessionEnd } from "../../lib/calls/call-session";
+import { usePaired } from "../../lib/ftbot/paired";
 import { appUsageSupported } from "../../lib/devices/app-usage";
 import { dateLocaleForUi, useUiLocale } from "../../lib/i18n/i18n";
 import { useSideInsets } from "../../lib/layout/side-insets";
@@ -89,8 +91,12 @@ const ACCOUNT_SETTINGS_ACTION = "account-settings";
 type Icon = Pick<ComponentProps<typeof NativeSymbol>, "ios" | "android">;
 type SettingsLink = { title: string; href: Href; icon: Icon };
 
+export default function AccountRoute() {
+  return usePaired() ? <PairedAccount /> : <Account />;
+}
+
 /** The settings hub: the account, then shortcuts, settings and admin, each one row deep. */
-export default function Account() {
+function Account() {
   useRestoreSpaces();
   const sideInsets = useSideInsets();
   const { t } = useLingui();

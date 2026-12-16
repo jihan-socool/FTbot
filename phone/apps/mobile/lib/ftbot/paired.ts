@@ -19,15 +19,15 @@ export const PAIRED_ROUTES: ReadonlySet<string> = new Set([
   "/image",
   "/share",
   "/pair",
+  "/account",
+  "/general",
+  "/computer-models",
+  "/computer-usage",
+  "/computer-memory",
   "/language",
   "/app-icon",
 ]);
 
-export const accountRoute = (paired: boolean) => (paired ? "/pair" : "/account");
-
-/** Where a paired phone goes instead of `pathname`: the pairing screen stands in for account settings, any other screen
- * FTbot has no counterpart for goes home. Null when the screen works with FTbot. */
-export function pairedRedirect(pathname: string): "/" | "/pair" | null {
-  if (PAIRED_ROUTES.has(pathname)) return null;
-  return pathname === "/account" ? "/pair" : "/";
-}
+/** Where a paired phone goes instead of `pathname`: home, from a screen FTbot has no counterpart for. Null when the
+ * screen works with FTbot. */
+export const pairedRedirect = (pathname: string): "/" | null => (PAIRED_ROUTES.has(pathname) ? null : "/");
