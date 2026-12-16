@@ -73,6 +73,13 @@ export function createFrameFeed(ack: (seq: number) => Promise<unknown>, now: () 
       });
   };
 
+  /** An image whose source did not change never loads again, so a picture identical to the one shown counts as painted. */
+  const settle = (frame: LiveFrame) => {
+    painted.push(now());
+    ackNext = Math.max(ackNext ?? -1, frame.seq);
+    sendAck();
+  };
+
   return {
     subscribe(listener: () => void) {
       listeners.add(listener);
@@ -86,17 +93,24 @@ export function createFrameFeed(ack: (seq: number) => Promise<unknown>, now: () 
         waiting = frame;
         return;
       }
+      if (frame.uri === view.shown?.uri) {
+        settle(frame);
+        return;
+      }
       view = { shown: view.shown, painting: frame };
       notify();
     },
     painted(seq: number) {
       const frame = view.painting;
       if (!frame || frame.seq !== seq) return;
-      painted.push(now());
-      ackNext = Math.max(ackNext ?? -1, seq);
-      sendAck();
-      view = { shown: frame, painting: waiting };
+      settle(frame);
+      let next = waiting;
       waiting = null;
+      if (next?.uri === frame.uri) {
+        settle(next);
+        next = null;
+      }
+      view = { shown: frame, painting: next };
       notify();
     },
     sent(ms: number, bytes: number) {

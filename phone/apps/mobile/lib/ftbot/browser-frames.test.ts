@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { createFrameFeed, frameOf } from "./browser-frames";
 
-const event = (seq: number, data = "/9j/AAAA") =>
+const event = (seq: number, data = `/9j/${seq}AAA`) =>
   JSON.stringify({ seq, data, metadata: { deviceWidth: 390, deviceHeight: 800 } });
 
 function feedWithAcks() {
@@ -28,7 +28,7 @@ function feedWithAcks() {
 
 describe("browser frames", () => {
   it("reads a frame event without touching the rest of the page state", () => {
-    expect(frameOf(event(3))).toMatchObject({ seq: 3, width: 390, height: 800, uri: "data:image/jpeg;base64,/9j/AAAA", bytes: 6 });
+    expect(frameOf(event(3))).toMatchObject({ seq: 3, width: 390, height: 800, uri: "data:image/jpeg;base64,/9j/3AAA", bytes: 6 });
     expect(frameOf("{}")).toBeNull();
     expect(frameOf("not json")).toBeNull();
   });
@@ -60,6 +60,22 @@ describe("browser frames", () => {
     expect(acks).toEqual([1, 3]);
   });
 
+  it("counts a picture identical to the one shown as painted, since its image never loads again", async () => {
+    const { feed, acks, answer } = feedWithAcks();
+    feed.push(frameOf(event(1, "/9j/SAME"))!);
+    feed.painted(1);
+    feed.push(frameOf(event(2, "/9j/SAME"))!);
+    expect(feed.current()).toMatchObject({ shown: { seq: 1 }, painting: null });
+    await answer();
+    expect(acks).toEqual([1, 2]);
+    feed.push(frameOf(event(3))!);
+    feed.push(frameOf(event(4, "/9j/3AAA"))!);
+    feed.painted(3);
+    expect(feed.current()).toMatchObject({ shown: { seq: 3 }, painting: null });
+    await answer();
+    expect(acks).toEqual([1, 2, 4]);
+  });
+
   it("ignores a paint for a frame it no longer waits for", () => {
     const { feed, acks } = feedWithAcks();
     feed.push(frameOf(event(1))!);
@@ -71,7 +87,7 @@ describe("browser frames", () => {
   it("counts painted frames per second, traffic, and the median input round trip", () => {
     const { feed, tick } = feedWithAcks();
     for (let seq = 1; seq <= 30; seq += 1) {
-      feed.push(frameOf(event(seq, "A".repeat(4096)))!);
+      feed.push(frameOf(event(seq, `${seq}`.padEnd(4096, "A")))!);
       feed.painted(seq);
       tick(66);
     }
