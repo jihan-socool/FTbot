@@ -303,7 +303,10 @@ export default function BrowserScreen() {
       const dy = mid.y - two.mid.y;
       if (!two.kind) {
         if (Math.abs(spread / two.first - 1) > PINCH_START) two.kind = "pinch";
-        else if (Math.hypot(mid.x - two.start.x, mid.y - two.start.y) > MOVED / 2) two.kind = "pan";
+        else {
+          const travel = Math.hypot(mid.x - two.start.x, mid.y - two.start.y);
+          if (travel > MOVED / 2 && travel > Math.abs(spread - two.first)) two.kind = "pan";
+        }
       }
       if (latest.current.mode === "trackpad" && two.kind === "pan") {
         const scale = wheel();
