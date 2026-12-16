@@ -17711,3 +17711,6 @@ msgstr "bot 還沒有記下關於你的內容。每個 bot 自己的記憶在它
 
 msgid "Could not reach the computer. Check that it is awake and FTbot is open."
 msgstr "連不上電腦。請確認電腦沒有休眠、FTbot 已經開啟。"
+
+msgid "FTbot on the computer checks for its own updates. Update it there."
+msgstr "電腦上的 FTbot 會自己檢查更新，請在電腦上更新。"

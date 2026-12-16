@@ -22,7 +22,7 @@ export default function ComputerUsage() {
   const styles = useThemedStyles(createSettingsPageStyles);
   const [groupBy, setGroupBy] = useState<GroupBy>("bot");
   const { data: usage, error, refetch } = useComputerQuery(["usage", groupBy], (client, signal) =>
-    computerUsage(client, groupBy, new Date(), signal),
+    computerUsage(client, groupBy, signal),
   );
 
   const amount = (group: UsageGroup) => {

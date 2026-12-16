@@ -6,7 +6,7 @@ import { useState, useSyncExternalStore } from "react";
 import { StyleSheet, Text, View } from "react-native";
 import { errorText } from "../../lib/api/user-error";
 import { computerStatus, currentComputer, subscribeComputer } from "../../lib/ftbot/computer";
-import { computerUpdate } from "../../lib/ftbot/computer-settings";
+import { computerUpdate, updatesItself } from "../../lib/ftbot/computer-settings";
 import type { ConnectionStatus } from "../../lib/ftbot/core/connection";
 import { isRelayRoute } from "../../lib/ftbot/core/dial-route";
 import { askComputer, useComputerQuery } from "../../lib/ftbot/use-computer-query";
@@ -66,13 +66,16 @@ export function PairedAccount() {
   }
 
   const found = update.data;
+  const selfUpdating = found ? updatesItself(found) : false;
   const updateNote = checkError
     ? checkError
-    : found?.available && found.latest
-      ? t`FTbot ${found.latest} is out. Update it in FTbot on the computer.`
-      : found
-        ? t`FTbot on the computer is up to date.`
-        : update.error
+    : selfUpdating
+      ? t`FTbot on the computer checks for its own updates. Update it there.`
+      : found?.available && found.latest
+        ? t`FTbot ${found.latest} is out. Update it in FTbot on the computer.`
+        : found?.latest
+          ? t`FTbot on the computer is up to date.`
+          : update.error
           ? errorText(update.error, t`Could not check for updates`)
           : null;
 
@@ -100,13 +103,15 @@ export function PairedAccount() {
         <SettingsLabel>{t`FTbot on the computer`}</SettingsLabel>
         <SettingsGroup>
           <SettingsRow title={t`Version`} value={found?.current ?? "—"} />
-          <SettingsRow
-            accessibilityRole="button"
-            disabled={checking}
-            title={checking ? t`Checking…` : t`Check for updates`}
-            tinted
-            onPress={() => void check()}
-          />
+          {selfUpdating ? null : (
+            <SettingsRow
+              accessibilityRole="button"
+              disabled={checking}
+              title={checking ? t`Checking…` : t`Check for updates`}
+              tinted
+              onPress={() => void check()}
+            />
+          )}
         </SettingsGroup>
         {updateNote ? <SettingsFooter>{updateNote}</SettingsFooter> : null}
       </View>

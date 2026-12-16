@@ -36,6 +36,8 @@ export interface LearnedFact {
 /** The computer's GET /api/updates/check. */
 export interface ComputerUpdate {
   current: string;
+  /** `desktop` and `managed` installs update themselves; the check then names no `latest`. */
+  install: string;
   latest?: string;
   available: boolean;
 }
@@ -47,14 +49,6 @@ export function engineState(engine: ComputerEngine): EngineState {
   return engine.snapshot.authenticated === false ? "signed-out" : "ready";
 }
 
-const pad = (value: number) => String(value).padStart(2, "0");
-const day = (at: Date) => `${at.getFullYear()}-${pad(at.getMonth() + 1)}-${pad(at.getDate())}`;
-
-/** The first of this month to today, as the computer's usage range takes them. */
-export function monthSoFar(now: Date): { from: string; to: string } {
-  return { from: day(new Date(now.getFullYear(), now.getMonth(), 1)), to: day(now) };
-}
-
 export const usageTokens = (group: UsageGroup) => group.input + group.output;
 
 export const usageCost = (group: UsageGroup) => group.costUsd ?? group.estimatedUsd;
@@ -63,15 +57,12 @@ export async function computerEngines(client: FtbotClient, signal?: AbortSignal)
   return (await client.api<{ instances: ComputerEngine[] }>("GET", "/api/instances", undefined, signal)).instances;
 }
 
-export function computerUsage(
-  client: FtbotClient,
-  groupBy: "bot" | "model",
-  now: Date,
-  signal?: AbortSignal,
-): Promise<UsageReport> {
-  const { from, to } = monthSoFar(now);
-  return client.api<UsageReport>("GET", `/api/usage?from=${from}&to=${to}&groupBy=${groupBy}`, undefined, signal);
+/** This month so far, as the computer counts months (UTC) when given no range. */
+export function computerUsage(client: FtbotClient, groupBy: "bot" | "model", signal?: AbortSignal): Promise<UsageReport> {
+  return client.api<UsageReport>("GET", `/api/usage?groupBy=${groupBy}`, undefined, signal);
 }
+
+export const updatesItself = (update: ComputerUpdate) => update.install === "desktop" || update.install === "managed";
 
 export async function learnedFacts(client: FtbotClient, signal?: AbortSignal): Promise<LearnedFact[]> {
   return (await client.api<{ learned: LearnedFact[] }>("GET", "/api/profile/learned", undefined, signal)).learned;

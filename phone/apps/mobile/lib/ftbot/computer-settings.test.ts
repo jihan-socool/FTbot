@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { type ComputerEngine, engineState, monthSoFar, usageCost, usageTokens } from "./computer-settings";
+import { type ComputerEngine, engineState, updatesItself, usageCost, usageTokens } from "./computer-settings";
 
 const engine = (snapshot: ComputerEngine["snapshot"]): ComputerEngine => ({
   instanceId: "codex",
@@ -10,9 +10,10 @@ const engine = (snapshot: ComputerEngine["snapshot"]): ComputerEngine => ({
 });
 
 describe("the computer's settings on the phone", () => {
-  it("reads the usage range as this month so far", () => {
-    expect(monthSoFar(new Date(2026, 11, 16, 22, 30))).toEqual({ from: "2026-12-01", to: "2026-12-16" });
-    expect(monthSoFar(new Date(2026, 0, 1))).toEqual({ from: "2026-01-01", to: "2026-01-01" });
+  it("leaves the desktop app's own updates to the desktop app", () => {
+    expect(updatesItself({ current: "0.2.0", install: "desktop", available: false })).toBe(true);
+    expect(updatesItself({ current: "0.2.0", install: "managed", available: false })).toBe(true);
+    expect(updatesItself({ current: "0.2.0", install: "npm", available: false })).toBe(false);
   });
 
   it("tells a ready engine from a signed-out or unavailable one", () => {
