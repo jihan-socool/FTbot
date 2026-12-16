@@ -17714,3 +17714,6 @@ msgstr "連不上電腦。請確認電腦沒有休眠、FTbot 已經開啟。"
 
 msgid "FTbot on the computer checks for its own updates. Update it there."
 msgstr "電腦上的 FTbot 會自己檢查更新，請在電腦上更新。"
+
+msgid "FTbot on the computer could not look up the newest version. Try again later."
+msgstr "電腦上的 FTbot 沒查到最新版本，請稍後再試。"

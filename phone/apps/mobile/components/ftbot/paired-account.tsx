@@ -5,6 +5,7 @@ import type { ComponentProps } from "react";
 import { useState, useSyncExternalStore } from "react";
 import { StyleSheet, Text, View } from "react-native";
 import { errorText } from "../../lib/api/user-error";
+import { ApiError } from "../../lib/ftbot/client";
 import { computerStatus, currentComputer, subscribeComputer } from "../../lib/ftbot/computer";
 import { computerUpdate, updatesItself } from "../../lib/ftbot/computer-settings";
 import type { ConnectionStatus } from "../../lib/ftbot/core/connection";
@@ -49,6 +50,13 @@ export function PairedAccount() {
     />
   );
 
+  const updateErrorText = (cause: unknown) =>
+    cause instanceof ApiError
+      ? cause.status === 502
+        ? t`FTbot on the computer could not look up the newest version. Try again later.`
+        : cause.message
+      : errorText(cause, t`Could not check for updates`);
+
   async function check() {
     if (checking) return;
     setChecking(true);
@@ -59,7 +67,7 @@ export function PairedAccount() {
         await askComputer((client, signal) => computerUpdate(client, true, signal)),
       );
     } catch (cause) {
-      setCheckError(errorText(cause, t`Could not check for updates`));
+      setCheckError(updateErrorText(cause));
     } finally {
       setChecking(false);
     }
@@ -76,7 +84,7 @@ export function PairedAccount() {
         : found?.latest
           ? t`FTbot on the computer is up to date.`
           : update.error
-          ? errorText(update.error, t`Could not check for updates`)
+          ? updateErrorText(update.error)
           : null;
 
   return (
