@@ -32,7 +32,9 @@ export type Action = { type: "take" | "release" | "restart" } | { type: "ack"; s
   /** Option `index` of the dropdown list the view drew for `id`. */
   | { type: "select"; id: string; index: number }
   /** The panel's size in CSS pixels, which the page fills; null for a collapsed panel, which leaves the page as it is. */
-  | { type: "resize"; size: PageSize | null };
+  | { type: "resize"; size: PageSize | null }
+  /** The frames per second a binary view wants now, as its link allows. */
+  | { type: "frameRate"; fps: number };
 
 /** A move the next one replaces changes nothing the page keeps. */
 function withoutReplacedMoves(messages: ObjectValue[]): ObjectValue[] {
@@ -49,6 +51,10 @@ export function parseBrowserLiveAction(value: unknown): Action {
   if (!body) throw invalid();
   if (body.type === "take" || body.type === "release" || body.type === "restart") return { type: body.type };
   if (body.type === "ack" && integer(body.seq, 1, Number.MAX_SAFE_INTEGER)) return { type: "ack", seq: body.seq };
+  if (body.type === "frame_rate") {
+    if (!integer(body.fps, 1, 30)) throw invalid();
+    return { type: "frameRate", fps: body.fps };
+  }
   if (body.type === "resize") {
     if (!number(body.width, 0, 100_000) || !number(body.height, 0, 100_000)) throw invalid();
     return { type: "resize", size: requestedSize(body.width, body.height) };

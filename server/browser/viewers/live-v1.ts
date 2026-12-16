@@ -6,6 +6,7 @@ import type { ServerResponse } from "node:http";
 import { BROWSER_HELD_ELSEWHERE } from "../../../shared/browser-held.ts";
 import { BROWSER_ASLEEP_ERROR, BROWSER_WAITING, BrowserLiveError, parseBrowserLiveAction } from "../../browser-live.ts";
 import { INPUT_BATCH_LIMIT, RequestOnce } from "../live-action.ts";
+import { frameInterval, LIVE_BINARY_TYPE, liveChunk, type LiveStreamOptions } from "../live-binary.ts";
 import type { BrowserService, BrowserTarget } from "../service.ts";
 import type { Viewer, ViewerOutput } from "./core.ts";
 
@@ -32,6 +33,8 @@ export interface LiveOpenOptions {
   res: ServerResponse;
   /** The panel's size in CSS pixels, which the page fills from the start. */
   size?: { width: number; height: number } | null;
+  /** Binary frames, the frames it lets travel at once and its frame rate; null keeps the event stream. */
+  stream?: LiveStreamOptions | null;
 }
 
 interface V1Viewer {
@@ -42,13 +45,18 @@ interface V1Viewer {
   readonly person: string;
   readonly isCurrent: () => boolean;
   readonly res: ServerResponse;
+  readonly stream: LiveStreamOptions | null;
   core: Viewer | null;
   closed: boolean;
   blocked: boolean;
   ready: boolean;
   seq: number;
-  /** The frame the client has and has not acknowledged yet. */
-  sent: { seq: number; ack: () => void; at: number } | null;
+  /** Frames the client has and has not acknowledged yet, oldest first. */
+  sent: Array<{ seq: number; ack: () => void; at: number }>;
+  /** The frame rate a binary view asked for last. */
+  fps?: number;
+  sentAt: number;
+  paceTimer?: ReturnType<typeof setTimeout>;
   /** The newest frame waiting for the client to acknowledge the one it has. */
   pending: Extract<ViewerOutput, { type: "frame" }> | null;
   heartbeat?: ReturnType<typeof setInterval>;
@@ -88,7 +96,7 @@ export class LiveV1 {
 
   #startEvents(viewer: V1Viewer): void {
     if (viewer.res.headersSent) return;
-    viewer.res.writeHead(200, { "Content-Type": "text/event-stream", "Cache-Control": "no-store", "X-Accel-Buffering": "no", Connection: "keep-alive" });
+    viewer.res.writeHead(200, { "Content-Type": viewer.stream ? LIVE_BINARY_TYPE : "text/event-stream", "Cache-Control": "no-store", "X-Accel-Buffering": "no", Connection: "keep-alive" });
     viewer.res.flushHeaders();
   }
 
@@ -96,9 +104,8 @@ export class LiveV1 {
     if (!this.#current(viewer)) { this.#close(viewer); return; }
     if (!viewer.res.headersSent || viewer.blocked) return;
     if (viewer.res.writableLength > MAX_BUFFER) { this.#close(viewer); return; }
-    const { type, ...data } = message;
     let written: boolean;
-    try { written = viewer.res.write(`event: ${String(type)}\ndata: ${JSON.stringify(data)}\n\n`); } catch { this.#close(viewer); return; }
+    try { written = viewer.res.write(liveChunk(viewer.stream !== null, message)); } catch { this.#close(viewer); return; }
     if (!written) {
       viewer.blocked = true;
       viewer.drainTimer = setTimeout(() => this.#close(viewer), HEARTBEAT_MS);
@@ -122,7 +129,7 @@ export class LiveV1 {
     for (const viewer of this.#viewers.values()) if (viewer.session === session) this.#control(viewer);
   }
 
-  /** One frame at the client at a time: a newer one waits, replacing (and releasing) any it supersedes. */
+  /** `window` frames at the client at a time (one for the event stream): a newer one waits, replacing (and releasing) any it supersedes. */
   #frame(viewer: V1Viewer, frame: Extract<ViewerOutput, { type: "frame" }>): void {
     if (!viewer.ready || frame.data.length * 4 / 3 > MAX_FRAME) { frame.ack(); return; }
     if (viewer.pending) viewer.pending.ack();
@@ -132,10 +139,20 @@ export class LiveV1 {
 
   #flushFrame(viewer: V1Viewer): void {
     const frame = viewer.pending;
-    if (!frame || viewer.sent || viewer.blocked || !this.#current(viewer)) return;
+    if (!frame || viewer.paceTimer || viewer.sent.length >= (viewer.stream?.window ?? 1) || viewer.blocked || !this.#current(viewer)) return;
+    const wait = viewer.sentAt + frameInterval(viewer.stream, viewer.fps) - Date.now();
+    if (wait > 0) {
+      viewer.paceTimer = setTimeout(() => {
+        viewer.paceTimer = undefined;
+        this.#flushFrame(viewer);
+      }, wait);
+      viewer.paceTimer.unref?.();
+      return;
+    }
     viewer.pending = null;
     const seq = ++viewer.seq;
-    viewer.sent = { seq, ack: frame.ack, at: Date.now() };
+    viewer.sentAt = Date.now();
+    viewer.sent.push({ seq, ack: frame.ack, at: viewer.sentAt });
     const metadata = frame.metadata;
     this.#send(viewer, {
       type: "frame",
@@ -189,7 +206,7 @@ export class LiveV1 {
     }
     const target = this.#target(options.session);
     if (!target) throw new BrowserLiveError("The browser could not start on this server. Reconnect to retry with a fresh browser session.", 503);
-    const viewer: V1Viewer = { ...options, person: options.person ?? options.owner, id: "", core: null, closed: false, blocked: false, ready: false, seq: 0, sent: null, pending: null, pendingActions: 0, restarting: false };
+    const viewer: V1Viewer = { ...options, person: options.person ?? options.owner, id: "", core: null, closed: false, blocked: false, ready: false, seq: 0, sent: [], sentAt: 0, stream: options.stream ?? null, pending: null, pendingActions: 0, restarting: false };
     if (!this.#current(viewer)) throw new BrowserLiveError("This browser view is no longer available.", 409);
     options.res.once("close", () => this.#close(viewer));
     options.res.once("error", () => this.#close(viewer));
@@ -200,7 +217,7 @@ export class LiveV1 {
     }, WAITING_AFTER_MS);
     waiting.unref?.();
     try {
-      const core = await this.#service.attachViewer(target, { owner: options.owner, person: viewer.person, canOperate: true, ...LO_TIER, pace: "lo", pointer: false, ...(options.size ? { size: options.size } : {}) }, (output) => this.#output(viewer, output));
+      const core = await this.#service.attachViewer(target, { owner: options.owner, person: viewer.person, canOperate: true, ...LO_TIER, pace: viewer.stream && viewer.stream.fps > 15 ? "hi" : "lo", pointer: false, ...(options.size ? { size: options.size } : {}) }, (output) => this.#output(viewer, output));
       (viewer as { id: string }).id = core.id;
       viewer.core = core;
       if (!this.#current(viewer)) {
@@ -213,11 +230,11 @@ export class LiveV1 {
       this.#startEvents(viewer);
       viewer.ready = true;
       clearTimeout(waiting);
-      this.#send(viewer, { type: "ready", viewerId: viewer.id, inputBatch: INPUT_BATCH_LIMIT });
+      this.#send(viewer, { type: "ready", viewerId: viewer.id, inputBatch: INPUT_BATCH_LIMIT, ...(viewer.stream ? { frames: "binary", ...viewer.stream } : {}) });
       this.#controlAll(viewer.session);
       await core.refresh();
       viewer.heartbeat = setInterval(() => {
-        if (!this.#current(viewer) || (viewer.sent && Date.now() - viewer.sent.at > 2 * HEARTBEAT_MS)) { this.#close(viewer); return; }
+        if (!this.#current(viewer) || (viewer.sent[0] && Date.now() - viewer.sent[0].at > 2 * HEARTBEAT_MS)) { this.#close(viewer); return; }
         this.#control(viewer);
         this.#send(viewer, { type: "heartbeat" });
       }, HEARTBEAT_MS);
@@ -247,10 +264,10 @@ export class LiveV1 {
     if (viewer.id) { this.#viewers.delete(viewer.id); this.#requests.forget(viewer.id); }
     clearInterval(viewer.heartbeat);
     clearTimeout(viewer.drainTimer);
+    clearTimeout(viewer.paceTimer);
     viewer.pending?.ack();
-    viewer.sent?.ack();
+    for (const sent of viewer.sent.splice(0)) sent.ack();
     viewer.pending = null;
-    viewer.sent = null;
     void viewer.core?.close({ dropped: !purposeful && this.#theirs(viewer) }).catch(() => undefined).then(() => this.#controlAll(viewer.session));
     if (endResponse && !viewer.res.writableEnded && !viewer.res.destroyed) {
       if (viewer.blocked || viewer.res.writableLength > MAX_BUFFER) viewer.res.destroy();
@@ -278,11 +295,15 @@ export class LiveV1 {
     const core = viewer.core;
     const action = parseBrowserLiveAction(body);
     if (action.type === "ack") {
-      if (viewer.sent?.seq === action.seq) {
-        viewer.sent.ack();
-        viewer.sent = null;
+      const at = viewer.sent.findIndex((sent) => sent.seq === action.seq);
+      if (at >= 0) {
+        for (const sent of viewer.sent.splice(0, at + 1)) sent.ack();
         this.#flushFrame(viewer);
       }
+      return { ok: true };
+    }
+    if (action.type === "frameRate") {
+      viewer.fps = action.fps;
       return { ok: true };
     }
     if (action.type === "resize") {

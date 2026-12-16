@@ -5,6 +5,8 @@ import { BrowserRuntime } from "./browser-runtime.ts";
 import { HOLD_LIMITS } from "./browser/hold.ts";
 import { BrowserActionFailedError, BrowserLive, browserRestartRefusal, browserStreamPort, normalizeBrowserLiveMessage, parseBrowserLiveAction } from "./browser-live.ts";
 import type { Cdp, CdpListeners } from "./browser-sites.ts";
+import type { LiveStreamOptions } from "./browser/live-binary.ts";
+import { readLiveRecords } from "./browser/viewers/testing/live-records.ts";
 
 const execute = vi.hoisted(() => vi.fn());
 const nativeClose = vi.hoisted(() => vi.fn());
@@ -22,17 +24,18 @@ class ResponseFixture extends EventEmitter {
   headersSent = false;
   writableLength = 0;
   backpressure = false;
-  chunks: string[] = [];
+  chunks: Array<string | Buffer> = [];
   headers: Record<string, string> = {};
   writeHead(_status: number, headers: Record<string, string>) { this.headersSent = true; this.headers = headers; }
   flushHeaders() {}
-  write(value: string) { this.chunks.push(value); return !this.backpressure; }
+  write(value: string | Buffer) { this.chunks.push(value); return !this.backpressure; }
   end() { this.writableEnded = true; }
   destroy() { this.destroyed = true; this.emit("close"); }
   events(type: string) {
-    return this.chunks.filter((chunk) => chunk.startsWith(`event: ${type}\n`)).map((chunk) => JSON.parse(chunk.split("\ndata: ")[1]!));
+    return this.chunks.filter((chunk): chunk is string => typeof chunk === "string" && chunk.startsWith(`event: ${type}\n`)).map((chunk) => JSON.parse(chunk.split("\ndata: ")[1]!));
   }
-  get id(): string { return this.events("ready")[0]?.viewerId ?? ""; }
+  get records() { return readLiveRecords(Buffer.concat(this.chunks.filter((chunk): chunk is Buffer => Buffer.isBuffer(chunk)))); }
+  get id(): string { return this.events("ready")[0]?.viewerId ?? String(this.records.find((record) => record.type === "ready")?.viewerId ?? ""); }
 }
 
 class SocketFixture extends EventTarget {
@@ -94,9 +97,9 @@ beforeEach(() => {
 });
 afterEach(() => { live.closeAll(); vi.unstubAllGlobals(); vi.unstubAllEnvs(); vi.useRealTimers(); });
 
-async function open({ botId = "bot-a", session = "profile-a", owner = "admin-a", current = () => true, resume, size, drawsSelects }: { botId?: string; session?: string; owner?: string; current?: () => boolean; resume?: string; size?: { width: number; height: number }; drawsSelects?: boolean } = {}) {
+async function open({ botId = "bot-a", session = "profile-a", owner = "admin-a", current = () => true, resume, size, drawsSelects, stream }: { botId?: string; session?: string; owner?: string; current?: () => boolean; resume?: string; size?: { width: number; height: number }; drawsSelects?: boolean; stream?: LiveStreamOptions } = {}) {
   const res = new ResponseFixture();
-  await live.open({ botId, session, owner, isCurrent: current, res: res as unknown as ServerResponse, ...(resume ? { resume } : {}), ...(size ? { size } : {}), ...(drawsSelects ? { drawsSelects } : {}),
+  await live.open({ botId, session, owner, isCurrent: current, res: res as unknown as ServerResponse, ...(resume ? { resume } : {}), ...(size ? { size } : {}), ...(drawsSelects ? { drawsSelects } : {}), ...(stream ? { stream } : {}),
     spec: { command: "/trusted/agent-browser", args: ["mcp", "--tools", "core"], env: { AGENT_BROWSER_SESSION: session, AGENT_BROWSER_SOCKET_DIR: "/isolated/socket" } } });
   return { res, socket: SocketFixture.instances.at(-1)!, action: (body: unknown) => live.action({ viewerId: res.id, botId, owner, body }) };
 }
@@ -392,6 +395,28 @@ describe("authenticated browser viewer relay", () => {
     expect(socket.messages.at(-1)).toEqual({ type: "ack", seq: 4 });
     await expect(live.action({ viewerId: res.id, botId: "bot-a", owner: "another-admin", body: { type: "take" } })).rejects.toThrow("no longer available");
     await expect(live.action({ viewerId: res.id, botId: "other-bot", owner: "admin-a", body: { type: "take" } })).rejects.toThrow("no longer available");
+  });
+  it("sends a binary view JPEG records, lets its window of frames travel, and paces upstream to the rate it asks", async () => {
+    vi.useFakeTimers();
+    const { res, socket, action } = await open({ stream: { window: 3, fps: 30 } });
+    expect(socket.url).toContain("maxFps=30");
+    expect(res.headers["Content-Type"]).toBe("application/vnd.ftbot.browser-live");
+    expect(res.records.find((record) => record.type === "ready")).toMatchObject({ frames: "binary", window: 3, fps: 30, inputBatch: 64 });
+    for (const seq of [1, 2, 3]) { socket.receive({ ...frame, seq }); await vi.advanceTimersByTimeAsync(40); }
+    const frames = res.records.filter((record) => record.type === "frame");
+    expect(frames.map((record) => record.seq)).toEqual([1, 2, 3]);
+    expect(frames[0]!.jpeg!.equals(Buffer.from(frame.data, "base64"))).toBe(true);
+    expect(frames[0]).toMatchObject({ format: "jpeg", metadata: { deviceWidth: 1280 } });
+    expect(socket.messages).toEqual([{ type: "ack", seq: 1 }, { type: "ack", seq: 2 }]);
+    await action({ type: "ack", seq: 1 });
+    expect(socket.messages.at(-1)).toEqual({ type: "ack", seq: 3 });
+    expect(await action({ type: "frame_rate", fps: 1 })).toEqual({ ok: true });
+    socket.receive({ ...frame, seq: 4 });
+    await action({ type: "ack", seq: 4 });
+    expect(socket.messages).toHaveLength(3);
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(socket.messages.at(-1)).toEqual({ type: "ack", seq: 4 });
+    await expect(action({ type: "frame_rate", fps: 31 })).rejects.toThrow("Invalid browser action.");
   });
   it.each([1, 2])("accepts a rendered ACK for identical image bytes with frame sequence %s without timing out", async (seq) => {
     vi.useFakeTimers();
