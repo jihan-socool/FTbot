@@ -19,6 +19,7 @@ export const PAIRED_ROUTES: ReadonlySet<string> = new Set([
   "/image",
   "/share",
   "/pair",
+  "/sign-in",
   "/language",
   "/app-icon",
 ]);
@@ -27,5 +28,5 @@ export const PAIRED_ROUTES: ReadonlySet<string> = new Set([
  * FTbot has no counterpart for goes home. Null when the screen works with FTbot. */
 export function pairedRedirect(pathname: string): "/" | "/pair" | null {
   if (PAIRED_ROUTES.has(pathname)) return null;
-  return pathname === "/account" ? "/pair" : "/";
+  return pathname === "/account" || pathname === "/server" ? "/pair" : "/";
 }

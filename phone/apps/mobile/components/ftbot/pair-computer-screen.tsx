@@ -15,15 +15,14 @@ import {
   View,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { settledSessionToken, saveSessionToken } from "../../lib/api/session";
+import { saveSessionToken } from "../../lib/api/session";
 import { signOut } from "../../lib/auth/api-auth";
-import { adoptPairing, currentComputer, pairComputer, takeRemovedNotice } from "../../lib/ftbot/computer";
+import { adoptPairing, currentComputer, loadComputer, pairComputer, takeRemovedNotice } from "../../lib/ftbot/computer";
+import { FTBOT_SESSION_MARKER } from "../../lib/ftbot/paired-session";
 import { useSideInsets } from "../../lib/layout/side-insets";
 import { announceToScreenReader } from "../../lib/native/announce";
 import { useMobileTokens } from "../../lib/native/native";
 import { NativeActionButton } from "../native/native-action-button";
-
-export const FTBOT_SESSION_MARKER = "ftbot-paired";
 
 const isPairingLink = (text: string) => /^ftbot(-dev|-next)?:\/\/pair\?/i.test(text.trim());
 
@@ -61,7 +60,10 @@ export function PairComputerScreen({ sheet = false }: { sheet?: boolean }) {
   }, []);
 
   useEffect(() => {
-    void settledSessionToken().then((token) => setPaired(Boolean(token)));
+    void loadComputer().then(
+      (computer) => setPaired(computer !== null),
+      () => setPaired(false),
+    );
   }, []);
 
   const pair = useCallback(
