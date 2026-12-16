@@ -8,7 +8,6 @@ import { errorText } from "../../lib/api/user-error";
 import { ApiError } from "../../lib/ftbot/client";
 import { computerStatus, currentComputer, subscribeComputer } from "../../lib/ftbot/computer";
 import { computerUpdate, updatesItself } from "../../lib/ftbot/computer-settings";
-import type { ConnectionStatus } from "../../lib/ftbot/core/connection";
 import { isRelayRoute } from "../../lib/ftbot/core/dial-route";
 import { askComputer, useComputerQuery } from "../../lib/ftbot/use-computer-query";
 import { native, useMobileTokens, useThemedStyles } from "../../lib/native/native";
@@ -37,6 +36,19 @@ export function PairedAccount() {
   const [checking, setChecking] = useState(false);
   const [checkError, setCheckError] = useState<string | null>(null);
   const version = getAppVersionInfo().nativeLabel;
+
+  const connection = () => {
+    switch (status?.kind) {
+      case "open":
+        return isRelayRoute(status.route) ? t`Connected through the relay` : t`Connected on this network`;
+      case "stopped":
+        return t`Not connected`;
+      case "waiting":
+        return status.offline ? t`This iPhone is offline` : t`Reconnecting…`;
+      default:
+        return t`Connecting…`;
+    }
+  };
 
   const icon = (glyph: Icon) => <NativeSymbol {...glyph} color={tokens.foreground} />;
   const link = (title: string, href: Href, glyph: Icon) => (
@@ -95,7 +107,7 @@ export function PairedAccount() {
           chevron="right"
           leading={icon({ ios: "desktopcomputer", android: "desktop-outline" })}
           title={computer}
-          detail={connectionText(status, t)}
+          detail={connection()}
           onPress={() => openFromSettingsSheet(router, "/pair")}
         />
       </SettingsGroup>
@@ -130,19 +142,6 @@ export function PairedAccount() {
       </View>
     </SettingsScreen>
   );
-}
-
-function connectionText(status: ConnectionStatus | null, t: ReturnType<typeof useLingui>["t"]): string {
-  switch (status?.kind) {
-    case "open":
-      return isRelayRoute(status.route) ? t`Connected through the relay` : t`Connected on this network`;
-    case "stopped":
-      return t`Not connected`;
-    case "waiting":
-      return status.offline ? t`This iPhone is offline` : t`Reconnecting…`;
-    default:
-      return t`Connecting…`;
-  }
 }
 
 function createStyles() {
