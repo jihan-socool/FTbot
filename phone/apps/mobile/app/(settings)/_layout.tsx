@@ -112,6 +112,27 @@ export default function SettingsLayout() {
       />
       <Stack.Screen name="this-phone" options={glassHeaderOptions(t`This phone`)} />
       <Stack.Screen name="models" options={glassHeaderOptions(t`Models`)} />
+      <Stack.Screen
+        name="computer-models"
+        options={{
+          ...glassHeaderOptions(t`Models`),
+          contentStyle: { backgroundColor: native.groupedPage },
+        }}
+      />
+      <Stack.Screen
+        name="computer-usage"
+        options={{
+          ...glassHeaderOptions(t`Usage`),
+          contentStyle: { backgroundColor: native.groupedPage },
+        }}
+      />
+      <Stack.Screen
+        name="computer-memory"
+        options={{
+          ...glassHeaderOptions(t`Memory`),
+          contentStyle: { backgroundColor: native.groupedPage },
+        }}
+      />
       <Stack.Screen name="voice" options={glassHeaderOptions(t`Voice`)} />
       <Stack.Screen name="wallet" options={glassHeaderOptions(t`Wallet`)} />
       <Stack.Screen name="spending-limit" options={glassHeaderOptions(t`Spending limit`)} />

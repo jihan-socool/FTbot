@@ -17641,6 +17641,85 @@ msgstr "没有可粘贴的内容"
 
 msgid "Copy some text on this iPhone first."
 msgstr "请先在这台 iPhone 上复制一段文字。"
+
+msgid "FTbot {0} is out. Update it in FTbot on the computer."
+msgstr "FTbot {0} 已发布，请在电脑上的 FTbot 里更新。"
+
+msgid "FTbot on the computer is up to date."
+msgstr "电脑上的 FTbot 已是最新版本。"
+
+msgid "FTbot on the computer"
+msgstr "电脑上的 FTbot"
+
+msgid "Connected through the relay"
+msgstr "已通过中继连接"
+
+msgid "Connected on this network"
+msgstr "已在同一网络中连接"
+
+msgid "This iPhone is offline"
+msgstr "这台 iPhone 没有联网"
+
+msgid "Reconnecting…"
+msgstr "正在重新连接…"
+
+msgid "Not signed in"
+msgstr "未登录"
+
+msgid "Unavailable"
+msgstr "不可用"
+
+msgid "Could not load models"
+msgstr "无法加载模型"
+
+msgid "Engines and models are set up in FTbot on the computer. Each bot's model is chosen in its settings."
+msgstr "引擎和模型在电脑上的 FTbot 里设置；每个 bot 用哪个模型，在它的设置里选。"
+
+msgid "No AI engine is set up in FTbot on the computer yet."
+msgstr "电脑上的 FTbot 还没有设置 AI 引擎。"
+
+msgid "{0} tokens"
+msgstr "{0} Token"
+
+msgid "Group by"
+msgstr "分组方式"
+
+msgid "Could not load usage"
+msgstr "无法加载用量"
+
+msgid "Replies"
+msgstr "回复次数"
+
+msgid "Costs are estimates where a provider gives no price."
+msgstr "服务商没有给出价格的部分，费用是估算的。"
+
+msgid "Could not remove this"
+msgstr "无法移除"
+
+msgid "Remove this?"
+msgstr "移除这一条？"
+
+msgid "Learned about you"
+msgstr "bot 了解到的你"
+
+msgid "Removes it from what the bots know about you"
+msgstr "bot 将不再记得这一条"
+
+msgid "Tap a line to remove it. Each bot's own memory is in that bot's settings."
+msgstr "点一条可以移除。每个 bot 自己的记忆在它的设置里。"
+
+msgid "The bots have not learned anything about you yet. Each bot's own memory is in that bot's settings."
+msgstr "bot 还没有记下关于你的内容。每个 bot 自己的记忆在它的设置里。"
+
+msgid "Could not reach the computer. Check that it is awake and FTbot is open."
+msgstr "连不上电脑。请确认电脑没有休眠、FTbot 已经打开。"
+
+msgid "FTbot on the computer checks for its own updates. Update it there."
+msgstr "电脑上的 FTbot 会自己检查更新，请在电脑上更新。"
+
+msgid "FTbot on the computer could not look up the newest version. Try again later."
+msgstr "电脑上的 FTbot 没查到最新版本，请稍后再试。"
+
 ||||||| 615aa68eb
 
 

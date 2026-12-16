@@ -8,7 +8,7 @@ import { Platform, Pressable, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { mobileTokens, resolveMobileAppearance } from "../../lib/appearance/appearance";
 import type { CreateAction } from "../../lib/inbox/create-chooser";
-import { accountRoute, usePaired } from "../../lib/ftbot/paired";
+import { usePaired } from "../../lib/ftbot/paired";
 import { createMenuActions, isCreateAction } from "../../lib/inbox/create-chooser";
 import { setInboxHidden, useSplitView } from "../../lib/layout/split-view";
 import { useThemedStyles } from "../../lib/native/native";
@@ -80,7 +80,7 @@ export function InboxHeader({
         )
       ) : (
         <GlassSurface shape="circle" style={styles.headerCircle} fallbackStyle={styles.headerFill}>
-          <HeaderButton accessibilityLabel={t`Account`} onPress={() => router.push(accountRoute(paired))}>
+          <HeaderButton accessibilityLabel={t`Account`} onPress={() => router.push("/account")}>
             <Text style={styles.profileInitials}>{initials}</Text>
           </HeaderButton>
         </GlassSurface>
