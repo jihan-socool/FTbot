@@ -7,7 +7,6 @@ import { Pressable, StyleSheet, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { mobileTokens } from "../../lib/appearance/appearance";
 import { useThemedStyles } from "../../lib/native/native";
-import { usePaired } from "../../lib/ftbot/paired";
 import { queryClient, rpcQuery } from "../../lib/query/query";
 import { ConnectorIcon } from "../integrations/connector-icon";
 import { GlassIconButton } from "../native/glass-icon-button";
@@ -28,7 +27,6 @@ export function InboxFooter({ columnInsets }: { columnInsets: { left: number; ri
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const marks = useConnectedAppMarks();
-  const paired = usePaired();
   return (
     <View
       style={[
