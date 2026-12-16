@@ -73,6 +73,8 @@ const DOUBLE_TAP_MS = 450;
 const DOUBLE_TAP_SLOP = 0.02;
 /** A finger held still this long before lifting ends the scroll without momentum. */
 const FLICK_MS = 100;
+/** Spreading with one finger still moves the midpoint half the spread change; a pan travels further than this share. */
+const ONE_SIDED_PINCH = 0.75;
 const CENTER: Pointer = { x: 0.5, y: 0.5 };
 
 export default function BrowserScreen() {
@@ -305,7 +307,7 @@ export default function BrowserScreen() {
         if (Math.abs(spread / two.first - 1) > PINCH_START) two.kind = "pinch";
         else {
           const travel = Math.hypot(mid.x - two.start.x, mid.y - two.start.y);
-          if (travel > MOVED / 2 && travel > Math.abs(spread - two.first)) two.kind = "pan";
+          if (travel > MOVED / 2 && travel > Math.abs(spread - two.first) * ONE_SIDED_PINCH) two.kind = "pan";
         }
       }
       if (latest.current.mode === "trackpad" && two.kind === "pan") {
