@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { pairedRedirect } from "./paired";
+import { accountRoute, pairedRedirect } from "./paired";
 
 describe("a paired phone's screens", () => {
   it("keeps the chats, routines, bot settings and the computer's browser", () => {
@@ -9,6 +9,11 @@ describe("a paired phone's screens", () => {
 
   it("opens the pairing screen for account settings", () => {
     expect(pairedRedirect("/account")).toBe("/pair");
+  });
+
+  it("opens Account straight on the pairing screen once paired", () => {
+    expect(accountRoute(true)).toBe("/pair");
+    expect(accountRoute(false)).toBe("/account");
   });
 
   it("goes home from screens only a Rakazo server has", () => {

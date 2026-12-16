@@ -1,5 +1,5 @@
 import { useLingui } from "@lingui/react/macro";
-import { usePaired } from "../ftbot/paired";
+import { accountRoute, usePaired } from "../ftbot/paired";
 import type { WorkspaceAppDescriptor, WorkspaceAppId } from "@rakazo/contracts";
 import type { Href } from "expo-router";
 import { useNavigation, useRouter } from "expo-router";
@@ -71,7 +71,7 @@ export function useInboxHeader({
           label: t`Account`,
           accessibilityLabel: t`Account`,
           icon: { type: "sfSymbol" as const, name: "person.crop.circle" },
-          onPress: () => router.push("/account"),
+          onPress: () => router.push(accountRoute(paired)),
         },
       ],
       unstable_headerRightItems: () => [

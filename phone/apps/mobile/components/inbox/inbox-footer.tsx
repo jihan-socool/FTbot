@@ -6,6 +6,7 @@ import { useEffect, useRef } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { mobileTokens } from "../../lib/appearance/appearance";
+import { accountRoute, usePaired } from "../../lib/ftbot/paired";
 import { useThemedStyles } from "../../lib/native/native";
 import { queryClient, rpcQuery } from "../../lib/query/query";
 import { ConnectorIcon } from "../integrations/connector-icon";
@@ -25,6 +26,7 @@ export function InboxFooter({ columnInsets }: { columnInsets: { left: number; ri
   const styles = useThemedStyles(createStyles);
   const { t } = useLingui();
   const router = useRouter();
+  const paired = usePaired();
   const insets = useSafeAreaInsets();
   const marks = useConnectedAppMarks();
   return (
@@ -40,7 +42,7 @@ export function InboxFooter({ columnInsets }: { columnInsets: { left: number; ri
     >
       <GlassIconButton
         accessibilityLabel={t`Settings`}
-        onPress={() => router.push("/account")}
+        onPress={() => router.push(accountRoute(paired))}
         ios="gearshape"
         android="settings-outline"
         size={44}
