@@ -8,6 +8,7 @@ import { threadEdgeOptions } from "../../../lib/thread/scroll/thread-edges";
 import { NativeSymbol } from "../../native/native-symbol";
 import type { ChatTitleParams } from "./chat-header-title";
 import { ChatHeaderTitle } from "./chat-header-title";
+import { isPaired } from "../../../lib/ftbot/presence";
 import { chatMenuLead, openInvite, threadHeaderRight } from "./thread-header-right";
 
 /**
@@ -41,8 +42,9 @@ export function chatRouteHeader(
       inGroup: Boolean(groupId),
       readOnly,
       color,
-      onGroupSettings: () =>
-        router.push({ pathname: "/group-settings", params: { groupId: groupId ?? "" } }),
+      onGroupSettings: isPaired()
+        ? undefined
+        : () => router.push({ pathname: "/group-settings", params: { groupId: groupId ?? "" } }),
       onInvite: canInvite && botId ? () => openInvite(router) : undefined,
       menu:
         botId && !groupId && !readOnly

@@ -17623,3 +17623,18 @@ msgstr "浏览器太久没用，已经关闭。重新连接就能再打开。"
 
 msgid "The browser view closed. Reconnect to open it again."
 msgstr "浏览器画面已关闭，重新连接就能再打开。"
+
+msgid "Can't reach {name}. Check that the computer is awake and FTbot is open; this iPhone keeps trying."
+msgstr "连不上「{name}」。请确认电脑没有休眠、FTbot 已经打开，手机会自动重试。"
+
+msgid "FTbot could not start"
+msgstr "FTbot 没能启动"
+
+msgid "This iPhone could not read its pairing with the computer. Unlock the iPhone and try again, or pair again."
+msgstr "这台 iPhone 读不到和电脑的配对信息。请解锁 iPhone 后重试，或者重新配对。"
+
+msgid "Pair again"
+msgstr "重新配对"
+
+msgid "OK"
+msgstr "好"

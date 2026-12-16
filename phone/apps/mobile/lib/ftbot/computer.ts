@@ -1,10 +1,11 @@
 import { t } from "@lingui/core/macro";
-import { clearSessionToken } from "../api/session";
+import { clearSessionToken, loadSessionToken, saveSessionToken } from "../api/session";
 import { setPaired } from "./presence";
 import { FtbotClient, pairWithLink } from "./client";
 import { ConnectionStopped, type ConnectionStatus, type StopReason } from "./core/connection";
 import type * as NativeSocket from "../../modules/ftbot-socket";
 import { followComputer, resetLive } from "./live";
+import { reconcilePairedSession } from "./paired-session";
 import { clearPairing, loadPairing, type Pairing, savePairing } from "./pairing-store";
 
 let client: FtbotClient | null = null;
@@ -87,6 +88,13 @@ export function loadComputer(): Promise<FtbotClient | null> {
   return loaded;
 }
 
+export async function restoreComputer(): Promise<void> {
+  const pairing = await reconcilePairedSession({ loadPairing, loadSessionToken, saveSessionToken, clearSessionToken });
+  checked = true;
+  if (pairing && !client) connect(pairing);
+  else publish();
+}
+
 export async function adoptPairing(pairing: Pairing): Promise<void> {
   forgetAttachmentFiles();
   await savePairing(pairing);
@@ -133,7 +141,12 @@ function stopText(reason: StopReason): string {
 }
 
 export function explainStop(error: unknown): unknown {
-  if (!(error instanceof ConnectionStopped)) return error;
+  if (!(error instanceof ConnectionStopped)) {
+    const aborted = error instanceof Error && error.name === "AbortError";
+    if (!client || aborted || status?.kind === "open") return error;
+    const name = client.pairing.name;
+    return new Error(t`Can't reach ${name}. Check that the computer is awake and FTbot is open; this iPhone keeps trying.`);
+  }
   const explained = new ConnectionStopped(error.reason);
   explained.message = stopText(error.reason);
   return explained;

@@ -60,6 +60,7 @@ import {
 import { loadApiBase } from "../lib/api/api-server";
 import { installClientUpdates, watchForegroundUpdates } from "../lib/api/client-update";
 import {
+  clearSessionToken,
   currentReadySessionGeneration,
   currentSessionGeneration,
   loadSessionToken,
@@ -68,6 +69,8 @@ import {
   subscribeSessionGeneration,
 } from "../lib/api/session";
 import { loadAppearancePreference, mobileTokens } from "../lib/appearance/appearance";
+import { forgetComputer, restoreComputer } from "../lib/ftbot/computer";
+import { StartupRecovery } from "../components/ftbot/startup-recovery";
 import { capTextScaling } from "../lib/appearance/text-scale";
 import { replaceWithSignIn } from "../lib/auth/auth-routing";
 import { useReferral } from "../lib/billing/referral";
@@ -322,6 +325,20 @@ function LayoutContent() {
   const router = useRouter();
   const chatAnimation = split ? "none" : undefined;
   const [ready, setReady] = useState(false);
+  const [startupFailure, setStartupFailure] = useState<string | null>(null);
+  const restorePairing = useCallback(
+    () =>
+      restoreComputer().then(
+        () => setStartupFailure(null),
+        (cause: unknown) => setStartupFailure(cause instanceof Error ? cause.message : String(cause)),
+      ),
+    [],
+  );
+  const pairAgain = useCallback(async () => {
+    await forgetComputer().catch(() => undefined);
+    await clearSessionToken().catch(() => undefined);
+    setStartupFailure(null);
+  }, []);
   useNavigatorMounted(ready);
   useNotificationResponses(ready);
   useDeviceRuntime();
@@ -456,6 +473,7 @@ function LayoutContent() {
       ]).catch(() => undefined),
       trackMobileStartup("language", bootstrapI18n()).catch(() => undefined),
     ])
+      .then(() => restorePairing())
       .then(() => {
         // The native poller stores the locale its notification copy uses, so the
         // restart waits for the language to load rather than saving the default.
@@ -467,12 +485,14 @@ function LayoutContent() {
           .catch(() => undefined);
       })
       .finally(() => setReady(true));
-  }, []);
+  }, [restorePairing]);
 
   return (
     <GestureHandlerRootView style={{ flex: 1 }}>
       <KeyboardProvider>
-        {ready ? (
+        {ready && startupFailure !== null ? (
+          <StartupRecovery reason={startupFailure} onRetry={restorePairing} onPairAgain={pairAgain} />
+        ) : ready ? (
           <ChatContentProviders
             loadRemoteImages={loadRemoteImages}
             threadDockHeight={threadDockHeight}
