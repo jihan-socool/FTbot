@@ -11,12 +11,12 @@ describe("a saved pairing", () => {
   });
 
   it("fills in what an older record left out", () => {
-    expect(parsePairing(JSON.stringify({ transportKey: "k", token: "t", hostId: "h" }))).toEqual({
+    expect(parsePairing(JSON.stringify({ transportKey: "k", token: "t", routes: ["ws://a"] }))).toEqual({
       name: "FTbot",
       transportKey: "k",
-      hostId: "h",
+      hostId: null,
       token: "t",
-      routes: [],
+      routes: ["ws://a"],
       pairedAt: 0,
     });
   });
@@ -25,5 +25,6 @@ describe("a saved pairing", () => {
     expect(parsePairing("not json")).toBeNull();
     expect(parsePairing(JSON.stringify({ transportKey: "k", routes: ["ws://a"] }))).toBeNull();
     expect(parsePairing(JSON.stringify({ transportKey: "k", token: "t", routes: [] }))).toBeNull();
+    expect(parsePairing(JSON.stringify({ transportKey: "k", token: "t", hostId: "h", routes: [] }))).toBeNull();
   });
 });

@@ -15,7 +15,7 @@ export function usePairedRouteGuard(pathname: string) {
     if (!paired) return;
     const target = pairedRedirect(pathname);
     if (!target) return;
-    router.replace(target);
+    router.dismissTo(target);
     if (target !== "/" || explaining) return;
     explaining = true;
     const done = () => {

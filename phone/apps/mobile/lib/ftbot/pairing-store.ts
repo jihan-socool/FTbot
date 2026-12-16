@@ -32,7 +32,7 @@ export function parsePairing(raw: string): Pairing | null {
   if (typeof saved.token !== "string" || typeof saved.transportKey !== "string") return null;
   const routes = Array.isArray(saved.routes) ? saved.routes.filter((route): route is string => typeof route === "string") : [];
   const hostId = typeof saved.hostId === "string" && saved.hostId ? saved.hostId : null;
-  if (routes.length === 0 && !hostId) return null;
+  if (routes.length === 0) return null;
   return {
     name: typeof saved.name === "string" && saved.name.trim() ? saved.name : "FTbot",
     transportKey: saved.transportKey,
