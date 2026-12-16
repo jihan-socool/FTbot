@@ -158,6 +158,15 @@ export default function BrowserScreen() {
     [],
   );
 
+  useEffect(() => {
+    if (!mine) keyboard.current?.blur();
+  }, [mine]);
+
+  const showKeyboard = () => {
+    const input = keyboard.current;
+    if (input?.isFocused()) input.blur();
+    input?.focus();
+  };
   const take = () => void act({ type: "take" }).catch(failed);
   const handBack = () => {
     keyboard.current?.blur();
@@ -326,7 +335,7 @@ export default function BrowserScreen() {
         )}
         {tool("arrow.clockwise", "refresh", t`Reload`, () => void act({ type: "reload" }).catch(failed))}
         {tool("square.on.square", "copy-outline", t`Tabs`, pickTab)}
-        {tool("keyboard", "keypad-outline", t`Show keyboard`, () => keyboard.current?.focus())}
+        {tool("keyboard", "keypad-outline", t`Show keyboard`, showKeyboard)}
       </View>
       <TextInput
         ref={keyboard}

@@ -148,10 +148,15 @@ export function typed(text: string) {
   return chunks;
 }
 
+// Hermes (React Native 0.88) has no Intl.Segmenter; this keeps emoji modifiers, ZWJ sequences,
+// flags and combining marks with their base so one Backspace erases one of them.
+const CLUSTER =
+  /[\u{1F1E6}-\u{1F1FF}]{2}|[\s\S](?:[\p{M}\u{1F3FB}-\u{1F3FF}\u{E0020}-\u{E007F}]|\u200d\p{Extended_Pictographic}?)*/gu;
+
 const characters = (text: string) =>
   typeof Intl.Segmenter === "function"
     ? Array.from(new Intl.Segmenter().segment(text), (part) => part.segment)
-    : Array.from(text);
+    : (text.match(CLUSTER) ?? []);
 
 export function typingChange(sent: string, now: string): { erase: number; add: string } {
   const before = characters(sent);

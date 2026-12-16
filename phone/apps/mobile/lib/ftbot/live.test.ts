@@ -178,4 +178,25 @@ describe("typed", () => {
     expect(typingChange("a😀", "a")).toEqual({ erase: 1, add: "" });
     expect(typingChange("a👍🏽", "a")).toEqual({ erase: 1, add: "" });
   });
+
+  it("erases one emoji or accented letter per Backspace without Intl.Segmenter", async () => {
+    const { typingChange } = await import("./browser-live");
+    const segmenter = Intl.Segmenter;
+    try {
+      Object.defineProperty(Intl, "Segmenter", { configurable: true, value: undefined });
+      expect(typingChange("你😂👍🏽", "你😂")).toEqual({ erase: 1, add: "" });
+      expect(typingChange("a👨‍👩‍👧", "a")).toEqual({ erase: 1, add: "" });
+      expect(typingChange("a🇨🇳🇯🇵", "a🇨🇳")).toEqual({ erase: 1, add: "" });
+      expect(typingChange("ae\u0301", "a")).toEqual({ erase: 1, add: "" });
+      expect(typingChange("a1️⃣", "a")).toEqual({ erase: 1, add: "" });
+      expect(typingChange("ണ്\u200d,", "ണ്\u200d")).toEqual({ erase: 1, add: "" });
+      expect(typingChange("a👩‍❤️‍👨", "a")).toEqual({ erase: 1, add: "" });
+      expect(typingChange("a🙂‍↔️", "a")).toEqual({ erase: 1, add: "" });
+      expect(typingChange("ണ്\u200d+", "ണ്\u200d")).toEqual({ erase: 1, add: "" });
+      expect(typingChange("ണ്\u200d₹", "ണ്\u200d")).toEqual({ erase: 1, add: "" });
+      expect(typingChange("好ni", "好你")).toEqual({ erase: 2, add: "你" });
+    } finally {
+      Object.defineProperty(Intl, "Segmenter", { configurable: true, value: segmenter });
+    }
+  });
 });
