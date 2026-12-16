@@ -298,7 +298,7 @@ export default function BrowserScreen() {
         const scale = wheel();
         latest.current.send(scroll(pointerAt(pointer.current, latest.current.frame!), -dx * scale, -dy * scale));
       } else if (two.kind) {
-        const zoomed = pinch(zoom.current, spread / two.spread, viewPoint(mid.x, mid.y));
+        const zoomed = pinch(zoom.current, spread / two.spread, viewPoint(two.mid.x, two.mid.y));
         applyZoom(pan(zoomed, dx / size.width, dy / size.height));
       }
       two.spread = spread;
