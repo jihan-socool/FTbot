@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { click, hover, key, scroll, typed } from "./browser-live";
-import { createInputQueue, type InputBody, QUEUE_LIMIT } from "./browser-input";
+import { BATCH_BYTES, createInputQueue, type InputBody, QUEUE_LIMIT } from "./browser-input";
 
 const LATENCY_MS = 300;
 
@@ -84,6 +84,16 @@ describe("browser input queue over a slow link", () => {
       "\r",
       "Enter:keyUp",
     ]);
+  });
+
+  it("keeps each batch of a long Chinese paste under the computer's body limit in UTF-8 bytes", async () => {
+    const link = slowComputer(0);
+    const queue = createInputQueue(link.send, () => undefined, { batchLimit: () => 64 });
+    queue.enqueue(hover({ x: 1, y: 1 }));
+    for (const body of typed("中".repeat(4096 * 3))) queue.enqueue(body);
+    await queue.drain();
+    expect(link.requests.every(({ body }) => new TextEncoder().encode(JSON.stringify(body)).length <= BATCH_BYTES)).toBe(true);
+    expect(link.events().map((body) => body.text ?? "").join("")).toBe("中".repeat(4096 * 3));
   });
 
   it("sends one event per request when the computer takes no batches", async () => {

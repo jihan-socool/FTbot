@@ -1,5 +1,7 @@
 import { t } from "@lingui/core/macro";
 
+import { utf8 } from "./core/bytes";
+
 export type InputBody = Record<string, unknown> & { type: string };
 
 export const QUEUE_LIMIT = 32;
@@ -13,6 +15,8 @@ const releases = (body: InputBody) =>
   (body.type === "input_mouse" && body.eventType === "mouseReleased") ||
   (body.type === "input_keyboard" && body.eventType === "keyUp");
 const afterHalt = (body: InputBody) => releases(body) || !batchable(body);
+/** The computer reads an action body of at most 32 KiB, counted in UTF-8 bytes. */
+const bytesOf = (body: InputBody) => utf8(JSON.stringify(body)).length;
 const delta = (value: number) => Math.max(-10_000, Math.min(10_000, Math.round(value)));
 
 /** No answer at all, the computer busy with this view's actions, or a proxy failing. The computer runs a numbered request once. */
@@ -64,9 +68,9 @@ export function createInputQueue(
   const next = (): InputBody[] => {
     const taken = [queue.shift()!];
     const limit = stopped ? 1 : batchLimit();
-    let bytes = JSON.stringify(taken[0]).length;
+    let bytes = bytesOf(taken[0]!);
     while (batchable(taken[0]!) && taken.length < limit && queue.length && batchable(queue[0]!)) {
-      const size = JSON.stringify(queue[0]).length;
+      const size = bytesOf(queue[0]!);
       if (bytes + size > BATCH_BYTES) break;
       bytes += size;
       taken.push(queue.shift()!);
@@ -80,7 +84,7 @@ export function createInputQueue(
     for (let attempt = 0; ; attempt++) {
       try {
         const answer = await send(body, requestId);
-        if (current === generation) options.onDelivered?.(now() - started, JSON.stringify(body).length);
+        if (current === generation) options.onDelivered?.(now() - started, bytesOf(body));
         return answer;
       } catch (cause) {
         if (current !== generation || attempt >= delays.length || !transientFailure(cause)) throw cause;
