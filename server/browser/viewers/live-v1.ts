@@ -5,6 +5,7 @@ import type { ServerResponse } from "node:http";
 
 import { BROWSER_HELD_ELSEWHERE } from "../../../shared/browser-held.ts";
 import { BROWSER_ASLEEP_ERROR, BROWSER_WAITING, BrowserLiveError, parseBrowserLiveAction } from "../../browser-live.ts";
+import { INPUT_BATCH_LIMIT, RequestOnce } from "../live-action.ts";
 import type { BrowserService, BrowserTarget } from "../service.ts";
 import type { Viewer, ViewerOutput } from "./core.ts";
 
@@ -74,6 +75,7 @@ export class LiveV1 {
   readonly #service: BrowserService;
   readonly #target: (session: string) => BrowserTarget | null;
   readonly #viewers = new Map<string, V1Viewer>();
+  readonly #requests = new RequestOnce();
 
   constructor({ service, target }: { service: BrowserService; target: (session: string) => BrowserTarget | null }) {
     this.#service = service;
@@ -211,7 +213,7 @@ export class LiveV1 {
       this.#startEvents(viewer);
       viewer.ready = true;
       clearTimeout(waiting);
-      this.#send(viewer, { type: "ready", viewerId: viewer.id });
+      this.#send(viewer, { type: "ready", viewerId: viewer.id, inputBatch: INPUT_BATCH_LIMIT });
       this.#controlAll(viewer.session);
       await core.refresh();
       viewer.heartbeat = setInterval(() => {
@@ -242,7 +244,7 @@ export class LiveV1 {
   #close(viewer: V1Viewer, endResponse = true, purposeful = false): void {
     if (viewer.closed) return;
     viewer.closed = true;
-    if (viewer.id) this.#viewers.delete(viewer.id);
+    if (viewer.id) { this.#viewers.delete(viewer.id); this.#requests.forget(viewer.id); }
     clearInterval(viewer.heartbeat);
     clearTimeout(viewer.drainTimer);
     viewer.pending?.ack();
@@ -262,7 +264,12 @@ export class LiveV1 {
     return this.#service.interrupted(viewer.session) ? new BrowserLiveError(RESTART_NEEDED, 409, "restart_needed") : new BrowserLiveError(otherwise, 409, reason);
   }
 
-  async action({ viewerId, botId, owner, body }: { viewerId: string; botId: string; owner: string; body: unknown }): Promise<unknown> {
+  action(request: { viewerId: string; botId: string; owner: string; body: unknown }): Promise<unknown> {
+    if (!this.#viewers.has(request.viewerId)) return this.#act(request);
+    return this.#requests.run(request.viewerId, request.body, () => this.#act(request));
+  }
+
+  async #act({ viewerId, botId, owner, body }: { viewerId: string; botId: string; owner: string; body: unknown }): Promise<unknown> {
     const viewer = this.#viewers.get(viewerId);
     if (!viewer || viewer.botId !== botId || viewer.owner !== owner || !this.#current(viewer) || !viewer.core) {
       if (viewer && viewer.botId === botId && viewer.owner === owner) this.#close(viewer);
