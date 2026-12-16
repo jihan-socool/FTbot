@@ -20,18 +20,39 @@ export interface Pairing {
 
 const options = (): SecureStore.SecureStoreOptions => ({ keychainAccessible: SecureStore.AFTER_FIRST_UNLOCK_THIS_DEVICE_ONLY });
 
-export async function loadPairing(): Promise<Pairing | null> {
-  const raw = await SecureStore.getItemAsync(KEY, options());
-  if (!raw) return null;
+export function parsePairing(raw: string): Pairing | null {
+  let value: unknown;
   try {
-    const value = JSON.parse(raw) as Pairing;
-    return typeof value.token === "string" && typeof value.transportKey === "string" && Array.isArray(value.routes) ? value : null;
+    value = JSON.parse(raw);
   } catch {
     return null;
   }
+  if (!value || typeof value !== "object") return null;
+  const saved = value as Record<string, unknown>;
+  if (typeof saved.token !== "string" || typeof saved.transportKey !== "string") return null;
+  const routes = Array.isArray(saved.routes) ? saved.routes.filter((route): route is string => typeof route === "string") : [];
+  const hostId = typeof saved.hostId === "string" && saved.hostId ? saved.hostId : null;
+  if (routes.length === 0) return null;
+  return {
+    name: typeof saved.name === "string" && saved.name.trim() ? saved.name : "FTbot",
+    transportKey: saved.transportKey,
+    hostId,
+    token: saved.token,
+    routes,
+    pairedAt: typeof saved.pairedAt === "number" ? saved.pairedAt : 0,
+  };
 }
 
-export const savePairing = (pairing: Pairing) => SecureStore.setItemAsync(KEY, JSON.stringify(pairing), options());
+export async function loadPairing(): Promise<Pairing | null> {
+  const raw = await SecureStore.getItemAsync(KEY, options());
+  return raw ? parsePairing(raw) : null;
+}
+
+/** The earlier app's Face ID setting only ever guarded its own pairing, so it goes with any pairing this app saves. */
+export async function savePairing(pairing: Pairing): Promise<void> {
+  await SecureStore.deleteItemAsync(LOCK_KEY, options());
+  await SecureStore.setItemAsync(KEY, JSON.stringify(pairing), options());
+}
 
 export const clearPairing = () => SecureStore.deleteItemAsync(KEY, options());
 
@@ -40,3 +61,5 @@ export async function loadLockEnabled(): Promise<boolean> {
 }
 
 export const saveLockEnabled = (enabled: boolean) => SecureStore.setItemAsync(LOCK_KEY, enabled ? "1" : "0", options());
+
+export const clearLockEnabled = () => SecureStore.deleteItemAsync(LOCK_KEY, options());

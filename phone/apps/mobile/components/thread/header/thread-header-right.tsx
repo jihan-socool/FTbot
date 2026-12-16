@@ -49,7 +49,7 @@ export function threadHeaderRight({
   inGroup: boolean;
   readOnly: boolean;
   color: string;
-  onGroupSettings: () => void;
+  onGroupSettings?: () => void;
   onInvite?: () => void;
   onShowPins?: () => void;
   menu?: readonly BotProfileAction[];

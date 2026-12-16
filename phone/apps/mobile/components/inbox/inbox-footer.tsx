@@ -8,6 +8,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { mobileTokens } from "../../lib/appearance/appearance";
 import { accountRoute, usePaired } from "../../lib/ftbot/paired";
 import { useThemedStyles } from "../../lib/native/native";
+import { usePaired } from "../../lib/ftbot/paired";
 import { queryClient, rpcQuery } from "../../lib/query/query";
 import { ConnectorIcon } from "../integrations/connector-icon";
 import { GlassIconButton } from "../native/glass-icon-button";
@@ -29,6 +30,7 @@ export function InboxFooter({ columnInsets }: { columnInsets: { left: number; ri
   const paired = usePaired();
   const insets = useSafeAreaInsets();
   const marks = useConnectedAppMarks();
+  const paired = usePaired();
   return (
     <View
       style={[
@@ -48,30 +50,32 @@ export function InboxFooter({ columnInsets }: { columnInsets: { left: number; ri
         size={44}
         fallbackStyle={inboxStyles.headerFill}
       />
-      <GlassSurface shape="capsule" style={styles.apps} fallbackStyle={inboxStyles.headerFill}>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={t`Connect apps`}
-          onPress={() => router.push(INTEGRATIONS_PATH)}
-          hitSlop={4}
-          style={({ pressed }) => [styles.appsButton, pressed && inboxStyles.headerButtonActive]}
-        >
-          {marks.length > 0 ? (
-            <>
-              {marks.map((mark, index) => (
-                <View key={mark.name} style={[styles.mark, index > 0 && styles.overlap]}>
-                  <ConnectorIcon name={mark.name} logo={mark.logo} size={MARK_SIZE} />
+      {paired ? null : (
+        <GlassSurface shape="capsule" style={styles.apps} fallbackStyle={inboxStyles.headerFill}>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={t`Connect apps`}
+            onPress={() => router.push(INTEGRATIONS_PATH)}
+            hitSlop={4}
+            style={({ pressed }) => [styles.appsButton, pressed && inboxStyles.headerButtonActive]}
+          >
+            {marks.length > 0 ? (
+              <>
+                {marks.map((mark, index) => (
+                  <View key={mark.name} style={[styles.mark, index > 0 && styles.overlap]}>
+                    <ConnectorIcon name={mark.name} logo={mark.logo} size={MARK_SIZE} />
+                  </View>
+                ))}
+                <View style={[styles.mark, styles.plus, styles.overlap]}>
+                  <NativeSymbol ios="plus" android="add" size={14} />
                 </View>
-              ))}
-              <View style={[styles.mark, styles.plus, styles.overlap]}>
-                <NativeSymbol ios="plus" android="add" size={14} />
-              </View>
-            </>
-          ) : (
-            <NativeSymbol ios="square.grid.2x2" android="apps-outline" size={18} />
-          )}
-        </Pressable>
-      </GlassSurface>
+              </>
+            ) : (
+              <NativeSymbol ios="square.grid.2x2" android="apps-outline" size={18} />
+            )}
+          </Pressable>
+        </GlassSurface>
+      )}
     </View>
   );
 }

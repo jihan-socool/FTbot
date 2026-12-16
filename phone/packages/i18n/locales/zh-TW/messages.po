@@ -17580,6 +17580,9 @@ msgstr "請在「設定」裡允許 FTbot 使用語音辨識。"
 msgid "Open Settings"
 msgstr "打開設定"
 
+msgid "The earlier FTbot app kept this pairing behind Face ID, which this app does not have. Pair again to continue."
+msgstr "舊版 FTbot 用 Face ID 鎖著這次配對，新版沒有 App 鎖，請重新配對。"
+
 msgid "The computer no longer accepts this iPhone. Pair again from Account."
 msgstr "電腦不再接受這台 iPhone，請在「帳號」裡重新配對。"
 
@@ -17639,3 +17642,20 @@ msgstr "沒有可貼上的內容"
 
 msgid "Copy some text on this iPhone first."
 msgstr "請先在這台 iPhone 上拷貝一段文字。"
+||||||| 615aa68eb
+
+
+msgid "Can't reach {name}. Check that the computer is awake and FTbot is open; this iPhone keeps trying."
+msgstr "連不上「{name}」。請確認電腦沒有休眠、FTbot 已經打開，手機會自動重試。"
+
+msgid "FTbot could not start"
+msgstr "FTbot 未能啟動"
+
+msgid "This iPhone could not read its pairing with the computer. Unlock the iPhone and try again, or pair again."
+msgstr "這台 iPhone 讀不到和電腦的配對資訊。請解鎖 iPhone 後重試，或者重新配對。"
+
+msgid "Pair again"
+msgstr "重新配對"
+
+msgid "OK"
+msgstr "好"

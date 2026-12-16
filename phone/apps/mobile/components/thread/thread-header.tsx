@@ -15,6 +15,7 @@ import { threadEdgeOptions } from "../../lib/thread/scroll/thread-edges";
 import { useBotProfileActions } from "../bots/bot-profile-menu";
 import type { ChatTitle } from "./header/chat-header-title";
 import { publishChatTitle } from "./header/chat-header-title";
+import { usePaired } from "../../lib/ftbot/paired";
 import { chatMenuLead, openInvite, threadHeaderRight } from "./header/thread-header-right";
 
 /**
@@ -60,6 +61,7 @@ export function useThreadHeader({
   // This screen's own route: its header title reads what this screen publishes, by key.
   const route = useRoute();
   const router = useRouter();
+  const paired = usePaired();
   const [restoring, setRestoring] = useState(false);
   const canInvite = Boolean(useReferral());
   // The actions are fresh each render. The header rebuilds only when a label changes (Export
@@ -146,8 +148,9 @@ export function useThreadHeader({
         inGroup,
         readOnly,
         color: foreground,
-        onGroupSettings: () =>
-          router.push({ pathname: "/group-settings", params: { groupId: groupId ?? "" } }),
+        onGroupSettings: paired
+          ? undefined
+          : () => router.push({ pathname: "/group-settings", params: { groupId: groupId ?? "" } }),
         onInvite: canInvite && botId ? () => openInvite(router) : undefined,
         onShowPins: hasPins ? () => showPins.current?.() : undefined,
         menu:
@@ -173,6 +176,7 @@ export function useThreadHeader({
       foreground,
       router,
       groupId,
+      paired,
       canInvite,
       botId,
       hasPins,
