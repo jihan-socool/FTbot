@@ -244,7 +244,10 @@ export default function BrowserScreen() {
   const take = () => void act({ type: "take" }).catch(failed);
   const handBack = () => {
     keyboard.current?.blur();
-    void act({ type: "release" }).catch(failed);
+    void input
+      .drain()
+      .then(() => act({ type: "release" }))
+      .catch(failed);
   };
   const goTo = () => {
     Alert.prompt(
