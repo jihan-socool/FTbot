@@ -2,7 +2,7 @@ import { useLingui } from "@lingui/react/macro";
 import * as Clipboard from "expo-clipboard";
 import { Stack, useLocalSearchParams } from "expo-router";
 import { useHeaderHeight } from "expo-router/react-navigation";
-import { type ComponentRef, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { type ComponentRef, memo, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import {
   ActionSheetIOS,
   ActivityIndicator,
@@ -25,6 +25,7 @@ import {
   click,
   controlLine,
   hover,
+  type LiveFrame,
   isControlRefusal,
   key,
   type KeyName,
@@ -39,6 +40,8 @@ import {
   typingChange,
   webAddress,
 } from "../lib/ftbot/browser-live";
+import { type BrowserStats, createFrameFeed, type FrameFeed, frameOf } from "../lib/ftbot/browser-frames";
+import { createInputQueue, type InputBody } from "../lib/ftbot/browser-input";
 import { computerStatus, currentComputer, subscribeComputer } from "../lib/ftbot/computer";
 import { native, useMobileTokens } from "../lib/native/native";
 import { rpcQuery } from "../lib/query/query";
@@ -64,10 +67,10 @@ export default function BrowserScreen() {
   const [ended, setEnded] = useState(false);
   const [attempt, setAttempt] = useState(0);
   const [stage, setStage] = useState<LayoutRectangle | null>(null);
-  const [under, setUnder] = useState<string | null>(null);
+  const [frame, setFrame] = useState<Pick<LiveFrame, "width" | "height"> | null>(null);
+  const [showStats, setShowStats] = useState(false);
   const keyboardShown = useKeyboardState((state) => state.isVisible);
   const sent = useRef("");
-  const typing = useRef(Promise.resolve());
   const keyboard = useRef<ComponentRef<typeof TextInput>>(null);
   const viewer = useRef<string | null>(null);
   viewer.current = live.viewerId;
@@ -85,6 +88,24 @@ export default function BrowserScreen() {
     if (isControlRefusal(cause)) return;
     Alert.alert(t`Could not do that`, cause instanceof Error ? cause.message : String(cause));
   };
+  const batch = useRef(1);
+  batch.current = live.inputBatch;
+  const feed = useMemo(
+    () => createFrameFeed((seq) => latest.current.act({ type: "ack", seq })),
+    [],
+  );
+  const input = useMemo(() => {
+    const queue = createInputQueue(
+      (body, requestId) => latest.current.act({ ...body, requestId }),
+      (cause) => {
+        latest.current.failed(cause);
+        queueMicrotask(() => queue.clear());
+      },
+      { batchLimit: () => batch.current, onDelivered: (ms, bytes) => feed.sent(ms, bytes) },
+    );
+    return queue;
+  }, []);
+  const send = (body: InputBody) => input.enqueue(body);
 
   useEffect(() => {
     const client = currentComputer();
@@ -92,7 +113,10 @@ export default function BrowserScreen() {
     let stopped = false;
     let stream: Awaited<ReturnType<typeof browserLive>> | null = null;
     setLive(LIVE_START);
+    setFrame(null);
     setEnded(false);
+    feed.reset();
+    input.clear();
     void (async () => {
       try {
         stream = await browserLive(client, botId, threadId);
@@ -100,9 +124,21 @@ export default function BrowserScreen() {
           stream.close();
           return;
         }
+        let size: Pick<LiveFrame, "width" | "height"> | null = null;
         for await (const event of stream.events) {
           if (stopped) break;
-          setLive((current) => liveEvent(current, event));
+          if (event.event !== "frame") {
+            setLive((current) => liveEvent(current, event));
+            continue;
+          }
+          const next = frameOf(event.data);
+          if (!next) continue;
+          if (!size) setLive((current) => liveEvent(current, event));
+          if (!size || size.width !== next.width || size.height !== next.height) {
+            size = { width: next.width, height: next.height };
+            setFrame(size);
+          }
+          feed.push(next);
         }
       } catch (cause) {
         if (!stopped)
@@ -125,16 +161,15 @@ export default function BrowserScreen() {
     };
   }, [route, botId, threadId, attempt]);
 
-  const frame = live.frame;
   useEffect(() => {
-    if (frame) void act({ type: "ack", seq: frame.seq }).catch(() => undefined);
-  }, [frame?.seq]);
+    input.clear();
+  }, [mine]);
 
   const shown = useMemo(() => {
     if (!stage || !frame) return null;
     const scale = Math.min(stage.width / frame.width, stage.height / frame.height);
     return { width: frame.width * scale, height: frame.height * scale };
-  }, [stage, frame?.width, frame?.height]);
+  }, [stage, frame]);
 
   const pointer = useRef<Pointer>(CENTER);
   const drawn = useRef(new Animated.ValueXY({ x: 0, y: 0 })).current;
@@ -144,25 +179,10 @@ export default function BrowserScreen() {
   };
   useEffect(draw, [shown?.width, shown?.height]);
 
-  // One hover in flight at a time; a newer pointer position replaces any still waiting.
-  const hovering = useRef<{ waiting: Pointer | null; busy: boolean }>({ waiting: null, busy: false });
-  const sendHover = async () => {
-    const queue = hovering.current;
-    if (queue.busy) return;
-    queue.busy = true;
-    while (queue.waiting) {
-      const page = latest.current.frame;
-      const next = queue.waiting;
-      queue.waiting = null;
-      if (page) await latest.current.act(hover(pointerAt(next, page))).catch(() => undefined);
-    }
-    queue.busy = false;
-  };
-
   const gesture = useRef({ moved: false, fingers: 1, lastX: 0, lastY: 0 });
   const lastTap = useRef({ at: 0, pointer: CENTER, clicks: 0 });
-  const latest = useRef({ mine, shown, frame, act });
-  latest.current = { mine, shown, frame, act };
+  const latest = useRef({ mine, shown, frame, act, failed, send });
+  latest.current = { mine, shown, frame, act, failed, send };
   const touches = useMemo(
     () =>
       PanResponder.create({
@@ -187,16 +207,13 @@ export default function BrowserScreen() {
           now.lastY = move.dy;
           if (now.fingers > 1) {
             const scale = (page.width / size.width) * WHEEL_SCALE;
-            void latest.current
-              .act(scroll(pointerAt(pointer.current, page), -stepX * scale, -stepY * scale))
-              .catch(() => undefined);
+            latest.current.send(scroll(pointerAt(pointer.current, page), -stepX * scale, -stepY * scale));
             return;
           }
           const speed = (Math.hypot(move.vx, move.vy) * 1000) / size.width;
           pointer.current = movePointer(pointer.current, stepX / size.width, stepY / size.height, speed);
           draw();
-          hovering.current.waiting = pointer.current;
-          void sendHover();
+          latest.current.send(hover(pointerAt(pointer.current, page)));
         },
         onPanResponderRelease: () => {
           const { frame: page } = latest.current;
@@ -208,7 +225,7 @@ export default function BrowserScreen() {
             Math.abs(before.pointer.y - pointer.current.y) <= DOUBLE_TAP_SLOP;
           const clicks = now - before.at < DOUBLE_TAP_MS && near ? (before.clicks % 3) + 1 : 1;
           lastTap.current = { at: now, pointer: pointer.current, clicks };
-          void latest.current.act(click(pointerAt(pointer.current, page), clicks)).catch(failed);
+          latest.current.send(click(pointerAt(pointer.current, page), clicks));
         },
       }),
     [],
@@ -268,29 +285,18 @@ export default function BrowserScreen() {
       },
     );
   };
-  const inOrder = (run: () => Promise<unknown>) => {
-    typing.current = typing.current
-      .then(run)
-      .then(() => undefined)
-      .catch(failed);
-  };
   const onType = (text: string) => {
     const { erase, add } = typingChange(sent.current, text);
     sent.current = text;
-    if (!erase && !add) return;
-    inOrder(async () => {
-      for (let left = erase; left > 0; left -= 1) await act(key("Backspace"));
-      for (const chunk of typed(add)) await act(chunk);
-    });
+    for (let left = erase; left > 0; left -= 1) send(key("Backspace"));
+    for (const chunk of typed(add)) send(chunk);
   };
   const paste = async () => {
     const text = await Clipboard.getStringAsync().catch(() => "");
     if (!text) return Alert.alert(t`Nothing to paste`, t`Copy some text on this iPhone first.`);
-    inOrder(async () => {
-      for (const chunk of typed(text)) await act(chunk);
-    });
+    for (const chunk of typed(text)) send(chunk);
   };
-  const press = (name: KeyName) => inOrder(() => act(key(name)));
+  const press = (name: KeyName) => send(key(name));
 
   const tool = (
     ios: string,
@@ -377,13 +383,8 @@ export default function BrowserScreen() {
       <View style={styles.stage} onLayout={(event) => setStage(event.nativeEvent.layout)}>
         {frame && shown ? (
           <View style={{ width: shown.width, height: shown.height }} {...touches.panHandlers}>
-            {under ? <Image source={{ uri: under }} style={StyleSheet.absoluteFill} /> : null}
-            <Image
-              source={{ uri: frame.uri }}
-              style={StyleSheet.absoluteFill}
-              onLoad={() => setUnder(frame.uri)}
-              accessibilityLabel={t`The page the bot's browser shows`}
-            />
+            <FrameView feed={feed} label={t`The page the bot's browser shows`} />
+            {showStats ? <StatsView feed={feed} /> : null}
             {mine ? (
               <Animated.View
                 pointerEvents="none"
@@ -426,7 +427,10 @@ export default function BrowserScreen() {
           </Text>
         </Pressable>
       ) : (
-        <Text style={[styles.footnote, styles.note, { color: native.secondaryLabel }]}>
+        <Text
+          onLongPress={() => setShowStats((on) => !on)}
+          style={[styles.footnote, styles.note, { color: native.secondaryLabel }]}
+        >
           {mine
             ? t`Drag to move the pointer, tap to click, and swipe with two fingers to scroll.`
             : controlLine(live.controller)}
@@ -470,9 +474,9 @@ export default function BrowserScreen() {
         ref={keyboard}
         onChangeText={onType}
         onKeyPress={(event) => {
-          if (event.nativeEvent.key === "Backspace" && !sent.current) inOrder(() => act(key("Backspace")));
+          if (event.nativeEvent.key === "Backspace" && !sent.current) send(key("Backspace"));
         }}
-        onSubmitEditing={() => inOrder(() => act(key("Enter")))}
+        onSubmitEditing={() => send(key("Enter"))}
         submitBehavior="submit"
         autoCapitalize="none"
         autoCorrect={false}
@@ -482,7 +486,55 @@ export default function BrowserScreen() {
   );
 }
 
+const FrameView = memo(function FrameView({ feed, label }: { feed: FrameFeed; label: string }) {
+  const { shown, painting } = useSyncExternalStore(feed.subscribe, feed.current);
+  const top = painting ?? shown;
+  return (
+    <>
+      {shown ? <Image source={{ uri: shown.uri }} style={StyleSheet.absoluteFill} fadeDuration={0} /> : null}
+      {top ? (
+        <Image
+          source={{ uri: top.uri }}
+          style={StyleSheet.absoluteFill}
+          fadeDuration={0}
+          onLoad={() => feed.painted(top.seq)}
+          onError={() => feed.painted(top.seq)}
+          accessibilityLabel={label}
+        />
+      ) : null}
+    </>
+  );
+});
+
+function StatsView({ feed }: { feed: FrameFeed }) {
+  const { t } = useLingui();
+  const [stats, setStats] = useState<BrowserStats>(feed.stats);
+  useEffect(() => {
+    const timer = setInterval(() => setStats(feed.stats()), 1_000);
+    return () => clearInterval(timer);
+  }, [feed]);
+  const latency = stats.latencyMs === null ? "–" : String(stats.latencyMs);
+  const { fps, downKBps: down, upKBps: up, skipped } = stats;
+  return (
+    <View pointerEvents="none" style={styles.stats}>
+      <Text style={styles.statsText}>
+        {t`Delay ${latency} ms · ${fps} fps · ↓ ${down} KB/s · ↑ ${up} KB/s · skipped ${skipped}`}
+      </Text>
+    </View>
+  );
+}
+
 const styles = StyleSheet.create({
+  stats: {
+    position: "absolute",
+    left: 6,
+    top: 6,
+    paddingHorizontal: 6,
+    paddingVertical: 3,
+    borderRadius: 6,
+    backgroundColor: "rgba(0,0,0,0.6)",
+  },
+  statsText: { color: "#ffffff", fontSize: 11, fontVariant: ["tabular-nums"] },
   addressRow: {
     flexDirection: "row",
     alignItems: "center",

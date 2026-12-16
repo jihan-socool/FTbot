@@ -17737,3 +17737,9 @@ msgstr "重新配对"
 
 msgid "OK"
 msgstr "好"
+
+msgid "The connection is too slow for this input. Wait a moment, then try again."
+msgstr "连接太慢，这次操作没送到。请稍等一下再试。"
+
+msgid "Delay {latency} ms · {fps} fps · ↓ {down} KB/s · ↑ {up} KB/s · skipped {skipped}"
+msgstr "延迟 {latency} 毫秒 · {fps} 帧/秒 · ↓ {down} KB/s · ↑ {up} KB/s · 跳过 {skipped} 帧"
