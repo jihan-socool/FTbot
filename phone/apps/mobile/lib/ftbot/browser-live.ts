@@ -16,13 +16,16 @@ export interface LiveTab {
 export interface LiveFrame {
   seq: number;
   uri: string;
+  /** The JPEG's size, for the traffic count. */
+  bytes: number;
   width: number;
   height: number;
 }
 
 export interface LiveState {
   viewerId: string | null;
-  frame: LiveFrame | null;
+  /** Input events the computer takes in one `input_batch`. */
+  inputBatch: number;
   url: string;
   tabs: LiveTab[];
   controller: Controller;
@@ -30,7 +33,7 @@ export interface LiveState {
   error: { message: string; retryable: boolean } | null;
 }
 
-export const LIVE_START: LiveState = { viewerId: null, frame: null, url: "", tabs: [], controller: "nobody", waiting: false, error: null };
+export const LIVE_START: LiveState = { viewerId: null, inputBatch: 1, url: "", tabs: [], controller: "nobody", waiting: false, error: null };
 
 const read = (data: string): Record<string, unknown> | null => {
   try {
@@ -78,16 +81,12 @@ export function liveEvent(state: LiveState, event: ServerEvent): LiveState {
   if (!data) return state;
   switch (event.event) {
     case "ready":
-      return typeof data.viewerId === "string" && data.viewerId ? { ...state, viewerId: data.viewerId, waiting: false, error: null } : state;
+      if (typeof data.viewerId !== "string" || !data.viewerId) return state;
+      return { ...state, viewerId: data.viewerId, inputBatch: Number.isInteger(data.inputBatch) && (data.inputBatch as number) > 0 ? (data.inputBatch as number) : 1, waiting: false, error: null };
     case "waiting":
       return { ...state, waiting: true };
-    case "frame": {
-      const metadata = (data.metadata ?? {}) as { deviceWidth?: unknown; deviceHeight?: unknown };
-      const width = Number(metadata.deviceWidth);
-      const height = Number(metadata.deviceHeight);
-      if (typeof data.data !== "string" || typeof data.seq !== "number" || !(width > 0) || !(height > 0)) return state;
-      return { ...state, waiting: false, frame: { seq: data.seq, uri: `data:image/jpeg;base64,${data.data}`, ...pageSize(data.data, width, height) } };
-    }
+    case "frame":
+      return state.waiting ? { ...state, waiting: false } : state;
     case "url":
       return typeof data.url === "string" ? { ...state, url: data.url } : state;
     case "tabs":

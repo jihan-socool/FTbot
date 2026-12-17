@@ -169,6 +169,17 @@ describe("the v1 live view on the new browser", () => {
     expect(keys).toEqual(["keyDown:o", "keyUp:o", "keyDown:k", "keyUp:k"]);
   });
 
+  it("offers batches, and runs a numbered input a phone repeats after a lost answer only once", async () => {
+    const { open, backend } = setup();
+    const { sse, action } = await open();
+    expect(sse.events.find((event) => event.type === "ready")?.data.inputBatch).toBe(64);
+    await action({ type: "take" });
+    const paste = { type: "input_keyboard", eventType: "char", text: "pasted", requestId: 7 };
+    await expect(action(paste)).resolves.toEqual({ ok: true });
+    await expect(action(paste)).resolves.toEqual({ ok: true });
+    expect(backend.chrome.sent.filter((sent) => sent.method === "Input.insertText" && sent.params.text === "pasted")).toHaveLength(1);
+  });
+
   it("tells a phone its browser closed unused and ends its view for good, so it does not reconnect and start it again", async () => {
     const { open, service, backend } = setup();
     const { sse } = await open();
