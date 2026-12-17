@@ -28,7 +28,6 @@ import { routineRunLabel, routineRunTone } from "@/lib/routine-display";
 import { AndroidDevicePanel, useAndroidUsbDevices } from "./AndroidDevicePanel";
 import { BrowserPanel, type BrowserSignIn } from "./BrowserPanel"; import { useBrowserView } from "./browser/use-browser-view";
 import { usePanelPage } from "@/lib/page-open";
-const BotTerminalPane = lazy(() => import("./BotTerminalPane").then((module) => ({ default: module.BotTerminalPane })));
 const DataPanel = lazy(() => import("./data/DataPanel").then((module) => ({ default: module.DataPanel })));
 const loadLiveDesktop = () => import("./LiveDesktop").then((module) => ({ default: module.LiveDesktop }));
 const LiveDesktop = lazy(loadLiveDesktop);
@@ -41,13 +40,13 @@ import { LinuxLocalControl } from "./LinuxLocalControl";
 import { MacLocalControl } from "./MacLocalControl"; import { WindowsLocalControl } from "./WindowsLocalControl";
 import { LocalComputerAutoWarning } from "./LocalComputerAutoWarning";
 import { busyBoatView, instanceSupportsLocalComputer, localComputerDisabledReason, localComputerSelectable, pageOnRemoteServer, persistedComputerSelectionMatches, isReadyBoatState, resolveBoatPanelAction, shouldPollCloudPreview } from "@/lib/local-computer"; import { LendHere } from "./LendComputerSwitch";
+import { TerminalTabPanel } from "./TerminalTabPanel";
 import { moveBetweenTabs, PANEL_TABS, panelTabProps, scrollTabsWithWheel, TAB_PANEL_FOCUS, tabPanelProps, useAndroidTabFallback } from "./computer-panel-tabs";
 import { releaseComputerPanelFocus, useComputerPanelEntry } from "@/lib/computer-panel-focus";
 import { PANEL_MIN_WIDTH, useComputerPanelResize } from "./computer-panel-resize";
 import {
-  computerPanelTabs,
+  computerPanelLayout,
   readComputerPanelView,
-  resolveComputerPanelView,
   writeComputerPanelView,
   type ComputerPanelView,
 } from "@/lib/computer-panel-view";
@@ -255,9 +254,7 @@ export function ComputerPanel({
   const [dataRequest, setDataRequest] = useState<{ id: string; requestId: number }>();
   const androidStatus = useAndroidUsbDevices(usbPhoneTakeoverEnabled(state.config));
   const androidConnected = androidStatus.devices.length > 0;
-  const terminal = Boolean(window.ogb?.botTerminal);
-  const panelTabs = computerPanelTabs({ advanced, androidConnected, terminal });
-  const panelView = resolveComputerPanelView(storedPanelView, { advanced, androidConnected, terminal });
+  const { panelTabs, panelView } = computerPanelLayout(storedPanelView, { advanced, androidConnected, terminal: Boolean(window.ogb?.botTerminal) });
   const panelRef = useComputerPanelEntry(profileBot.id, panelView);
   const browserAvailableHere = browserAvailable(state.config);
   const browserEnabled = builtInBrowserEnabled(state.config) && bot.browser !== false
@@ -1293,13 +1290,7 @@ export function ComputerPanel({
             <DataPanel key={bot.id} bot={bot} requestedCard={dataRequest} />
           </Suspense>
         </div>
-      ) : panelView === "terminal" ? (
-        <div {...tabPanelProps("terminal")} className={cn("flex min-h-0 flex-1 flex-col overflow-hidden", TAB_PANEL_FOCUS)}>
-          <Suspense fallback={null}>
-            <BotTerminalPane key={bot.id} botId={bot.id} botName={bot.name} />
-          </Suspense>
-        </div>
-      ) : panelView === "files" ? (
+      ) : panelView === "terminal" ? <TerminalTabPanel key={bot.id} botId={bot.id} botName={bot.name} /> : panelView === "files" ? (
         <div {...tabPanelProps("files")} className={cn("flex min-h-0 flex-1 flex-col", TAB_PANEL_FOCUS)}>
           <ComputerFilesPane bot={bot} />
         </div>

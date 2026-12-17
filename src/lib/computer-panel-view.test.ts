@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 
-import { computerPanelTabs, readComputerPanelView, resolveComputerPanelView, writeComputerPanelView } from "./computer-panel-view";
+import { computerPanelLayout, computerPanelTabs, readComputerPanelView, resolveComputerPanelView, writeComputerPanelView } from "./computer-panel-view";
 
 describe("computer panel view persistence", () => {
   it("restores the browser for the same bot after the expanded workspace closes", () => {
@@ -61,6 +61,8 @@ describe("computer panel view availability", () => {
     expect(resolveComputerPanelView("android", { advanced: false, androidConnected: false })).toBe("computer");
     expect(resolveComputerPanelView("terminal", { advanced: false, androidConnected: false, terminal: true })).toBe("terminal");
     expect(resolveComputerPanelView("terminal", { advanced: false, androidConnected: false })).toBe("computer");
+    expect(computerPanelLayout("terminal", { advanced: true, androidConnected: false, terminal: true }).panelView).toBe("terminal");
+    expect(computerPanelLayout("files", { advanced: true, androidConnected: false, terminal: true }).panelView).toBe("computer");
   });
 
   it("keeps a view whose trigger is on the row", () => {

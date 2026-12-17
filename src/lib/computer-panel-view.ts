@@ -14,6 +14,11 @@ export function resolveComputerPanelView(view: ComputerPanelView, context: Panel
   return computerPanelTabs(context).includes(view) ? view : "computer";
 }
 
+export function computerPanelLayout(stored: ComputerPanelView, context: PanelTabsContext): { panelTabs: ComputerPanelView[]; panelView: ComputerPanelView } {
+  const panelTabs = computerPanelTabs(context);
+  return { panelTabs, panelView: panelTabs.includes(stored) ? stored : "computer" };
+}
+
 const STORAGE_PREFIX = "omb-computer-panel-view";
 
 function storageKey(botId: string): string {
