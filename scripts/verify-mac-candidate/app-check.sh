@@ -27,6 +27,9 @@ trap cleanup EXIT
 
 before_installed=$(installed)
 echo "FTbot processes from /Applications before: ${before_installed:-none}" | tee -a "$out/summary.txt"
+# Report only: headless Chrome mains on agent-browser throwaway profiles whose parent is gone, e.g. left by an earlier check.
+ps -A -o pid=,ppid=,command= | awk '$2 == 1 && /agent-browser-chrome-/ && !/--type=/ {print $1, $3}' > "$out/orphaned-browsers-before.txt" || true
+echo "orphaned agent-browser Chrome processes before: $(wc -l < "$out/orphaned-browsers-before.txt" | tr -d ' ')" | tee -a "$out/summary.txt"
 
 # ---- The DMG and the app inside it.
 shasum -a 256 "$dmg" | tee "$out/dmg.sha256"

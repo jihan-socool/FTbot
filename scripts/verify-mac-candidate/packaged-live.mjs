@@ -10,7 +10,7 @@ import { randomBytes } from "node:crypto";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { createServer as createNetServer } from "node:net";
-import { tmpdir } from "node:os";
+import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import { parseArgs, promisify } from "node:util";
 
@@ -35,6 +35,20 @@ const check = (name, ok, detail = {}) => {
   console.log(`${ok ? "PASS" : "FAIL"} ${name} ${JSON.stringify(detail)}`);
   return Boolean(ok);
 };
+/** Chrome main processes started by this run's server: their parent chain reaches a process of this copy or this home. */
+function ownBrowsers() {
+  const table = execFileSync("ps", ["-A", "-o", "pid=,ppid=,command="], { encoding: "utf8" }).split("\n").map((line) => /^\s*(\d+)\s+(\d+)\s+(.*)$/.exec(line)).filter(Boolean)
+    .map(([, pid, ppid, command]) => ({ pid: Number(pid), ppid: Number(ppid), command }));
+  const byPid = new Map(table.map((entry) => [entry.pid, entry]));
+  const ours = (entry) => { for (let at = entry, hops = 0; at && hops < 32; at = byPid.get(at.ppid), hops++) if (at !== entry && (at.command.includes(resources) || at.command.includes(root))) return true; return false; };
+  return table.filter((entry) => /chrome/i.test(entry.command) && !entry.command.includes("--type=") && ours(entry)).map((entry) => ({
+    pid: entry.pid,
+    executable: entry.command.split(" --")[0],
+    profile: / --user-data-dir=(.*?)(?= --|$)/.exec(entry.command)?.[1] ?? "",
+  }));
+}
+const launchedBrowsers = new Set();
+const alive = (pid) => { try { process.kill(pid, 0); return true; } catch { return false; } };
 async function poll(read, { timeout = 30_000, interval = 100 } = {}) {
   const end = Date.now() + timeout;
   for (;;) {
@@ -199,10 +213,14 @@ try {
   let first = await openDesktopView();
   check("desktop live view opens and streams frames", first.view.viewerId && first.view.frames > 0, { frames: first.view.frames, error: first.view.error });
   check("take control", (await first.post({ type: "take" })).body?.ok === true);
-  const browsers = execFileSync("ps", ["-A", "-o", "command="], { encoding: "utf8" }).split("\n").filter((line) => /chrome/i.test(line) && !line.includes("--type="));
-  const ownBrowser = browsers.filter((line) => line.includes(home) || line.includes(resources));
-  check("the page runs in the app's own bundled Chrome", ownBrowser.length > 0 && ownBrowser.every((line) => line.startsWith(join(resources, "browser-engine"))),
-    { browsers: ownBrowser.map((line) => line.split(" --")[0]) });
+  const browsers = ownBrowsers();
+  const chosen = /^browser: (.*)$/m.exec(server.output())?.[1] ?? "";
+  const realProfile = join(homedir(), "Library", "Application Support", "Google", "Chrome");
+  check("the page runs in the browser the server chose, on a throwaway profile", browsers.length > 0 && browsers.every((entry) =>
+    (entry.executable.startsWith(join(resources, "browser-engine")) || (/\(installed\)$/.test(chosen) && /Google Chrome\.app\/Contents\/MacOS\/Google Chrome$/.test(entry.executable)) || entry.executable.startsWith(root))
+    && entry.profile && !entry.profile.startsWith(realProfile) && (entry.profile.startsWith(root) || /agent-browser-chrome-/.test(entry.profile))),
+  { chosen, browsers: browsers.map(({ pid, executable, profile }) => ({ pid, executable, profile })) });
+  for (const { pid } of browsers) launchedBrowsers.add(pid);
 
   seen.length = 0;
   check("navigate to the scroll page", allOk([await first.post({ type: "navigate", url: `${pageBase}/scroll` })]));
@@ -397,6 +415,11 @@ try {
   }
   // Anything still carrying this run's own directory is ours.
   try { execFileSync("/usr/bin/pkill", ["-f", root]); } catch {}
+  // Chrome's throwaway profile can sit outside this home, so its processes are also stopped by the pids seen above.
+  for (const pid of launchedBrowsers) if (alive(pid)) { try { process.kill(pid, "SIGTERM"); } catch {} }
+  await poll(() => [...launchedBrowsers].every((pid) => !alive(pid)), { timeout: 10_000 }).catch(() => undefined);
+  for (const pid of launchedBrowsers) if (alive(pid)) { try { process.kill(pid, "SIGKILL"); } catch {} }
+  if (launchedBrowsers.size) check("the run's own browser processes are gone afterwards", [...launchedBrowsers].every((pid) => !alive(pid)), { pids: [...launchedBrowsers] });
   await new Promise((resolve) => pages.close(resolve));
   writeFileSync(join(out, "packaged-live.json"), JSON.stringify({ runtime, electron: values.electron, resources, results }, null, 2));
   try { rmSync(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }); } catch {}
