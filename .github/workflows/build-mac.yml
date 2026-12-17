@@ -9,6 +9,8 @@
 # Run it from the Actions tab (Build FTbot for Mac > Run workflow), or push a tag such as v0.1.0.
 # The DMG is attached to the run as an artifact named FTbot-mac-arm64. Its name, About and the run's summary show the
 # version, the build id (run number and attempt, so a re-run is another build) and the commit.
+# release=true also publishes the build as the GitHub release v<version> (DMG, updater zip and latest-mac.yml): every
+# installed FTbot on an Apple silicon Mac then updates itself to it. Raise the version in package.json first.
 # install=true replaces FTbot on the build Mac only after every check above it passed, and only through
 # scripts/mac-install.mjs, which keeps the installed bundle until the new one answers. Building or checking alone never
 # changes the installed FTbot.
@@ -19,6 +21,10 @@ on:
     inputs:
       install:
         description: Also install FTbot into /Applications on the build Mac and leave it open
+        type: boolean
+        default: false
+      release:
+        description: Also publish this build as the GitHub release v<version> that installed copies update to
         type: boolean
         default: false
       check:
@@ -179,6 +185,17 @@ jobs:
           test "$built" = "$FTBOT_BUILD_ID" || { echo "::error::Info.plist names build $built, not $FTBOT_BUILD_ID"; exit 1; }
           ls -lh release/*.dmg
 
+      - name: Check a release is signed with Developer ID
+        if: inputs.release
+        run: |
+          codesign -dvv release/mac-arm64/FTbot.app 2>&1 | grep -q '^Authority=Developer ID Application:' || {
+            echo "::error::Squirrel.Mac installs an update only when it is signed like the installed app: a release needs the Developer ID secrets"
+            exit 1
+          }
+          v=$(node -p "require('./package.json').version")
+          test -f "release/FTbot-$v-arm64.zip" || { echo "::error::no updater zip release/FTbot-$v-arm64.zip"; exit 1; }
+          grep -qF "url: FTbot-$v-arm64.zip" release/latest-mac.yml || { echo "::error::latest-mac.yml does not name FTbot-$v-arm64.zip"; exit 1; }
+
       - name: Check the packaged server and the bots' browser start
         run: |
           resources="$PWD/release/mac-arm64/FTbot.app/Contents/Resources"
@@ -242,7 +259,11 @@ jobs:
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
           name: FTbot-mac-arm64
-          path: release/*.dmg
+          path: |
+            release/*.dmg
+            release/*.zip
+            release/*.blockmap
+            release/latest-mac.yml
           if-no-files-found: error
           retention-days: 14
 
@@ -268,3 +289,34 @@ jobs:
       - name: Remove the Developer ID keychain from this Mac
         if: always()
         run: security delete-keychain "$RUNNER_TEMP/developer-id.keychain-db" 2>/dev/null || true
+
+  release:
+    name: Publish the GitHub release
+    needs: mac
+    if: inputs.release && needs.mac.result == 'success'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        with:
+          name: FTbot-mac-arm64
+          path: release
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          v=$(node -p "require('./package.json').version")
+          if gh release view "v$v" --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
+            echo "::error::v$v is already released: raise the version in package.json first"
+            exit 1
+          fi
+          node scripts/regenerate-mac-feed.mjs release/latest-mac.yml
+          gh release create "v$v" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "FTbot $v" \
+            --notes "FTbot $v for Apple silicon Macs. Installed copies update themselves." \
+            release/*.dmg release/*.zip release/*.blockmap release/latest-mac.yml
+          echo "Published [v$v](https://github.com/$GITHUB_REPOSITORY/releases/tag/v$v)" >> "$GITHUB_STEP_SUMMARY"

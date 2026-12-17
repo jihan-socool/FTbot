@@ -1,4 +1,4 @@
-// Packages the Apple silicon DMG with this build's identity: the version, a build id unique to the workflow run and its
+// Packages the Apple silicon DMG and updater zip with this build's identity: the version, a build id unique to the workflow run and its
 // attempt, and the commit. The same three appear in About, the DMG's name, Info.plist and the workflow summary.
 import { execFileSync } from "node:child_process";
 import { pathToFileURL } from "node:url";
@@ -27,5 +27,5 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
   const { Arch, build, Platform } = await import("electron-builder");
   const identity = macBuildIdentity();
   console.log(`Packaging build ${identity.id} of ${identity.commit}`);
-  await build({ targets: Platform.MAC.createTarget("dmg", Arch.arm64), publish: "never", config: macPackageConfig(identity) });
+  await build({ targets: Platform.MAC.createTarget(["dmg", "zip"], Arch.arm64), publish: "never", config: macPackageConfig(identity) });
 }
