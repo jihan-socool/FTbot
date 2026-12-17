@@ -144,6 +144,7 @@ if (isLocalPage && !desktopRemoteClient && process.argv.includes("--omb-company-
 
 // main passes app.getVersion(): a server's page carries that server's version, so About asks this for the app's own.
 const appVersion = (process.argv.find((arg) => arg.startsWith("--omb-app-version="))?.slice("--omb-app-version=".length) ?? "").slice(0, 64);
+const appBuild = (process.argv.find((arg) => arg.startsWith("--omb-app-build="))?.slice("--omb-app-build=".length) ?? "").slice(0, 64);
 
 /** ipcRenderer wraps a main-process throw in "Error invoking remote method"; the page shows the text verbatim. */
 function invokeWithPlainError(channel, ...args) {
@@ -157,8 +158,9 @@ const bridge = {
   platform: process.platform,
   /** Linux without a GPU (electron/linux-gpu.mjs): the page drops its backdrop blurs. */
   softwareRendering: process.argv.includes("--omb-software-rendering=1"),
-  /** This app's version, and whether this page is this app's own (served by this computer, not a server from the Server menu). */
-  app: { version: appVersion, ownPage: isLocalPage },
+  /** This app's version, its build id and commit ("" for a build without them), and whether this page is this app's own
+   * (served by this computer, not a server from the Server menu). */
+  app: { version: appVersion, build: appBuild, ownPage: isLocalPage },
   // Safe on a cloud page: the person chooses in a native menu, or a circle of the rail main listed (only for this app's
   // page and a hosted Cloud's, never addresses), and only from their click; no saved-list reads, host files or secrets.
   workspaces: {

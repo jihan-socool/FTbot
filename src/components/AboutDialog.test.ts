@@ -29,6 +29,11 @@ describe("About", () => {
     expect(html).toContain(`>Connected to bots.example.test · version ${appVersion()}</p>`);
   });
 
+  it("in a CI build, shows its build id and commit beside the version, as the Mac's own About panel does", () => {
+    const html = about({ ogb: { platform: "darwin", app: { version: "0.1.181", build: "412.1 · 2decc2a", ownPage: true } }, location: { host: "127.0.0.1:8799" } });
+    expect(html).toContain(">Version 0.1.181 (412.1 · 2decc2a) · macOS</p>");
+  });
+
   it("in a browser, keeps the page's version on one line", () => {
     const html = about({ location: { host: "bots.example.test" } });
     expect(html).toContain(`>Version ${appVersion()}</p>`);

@@ -7,7 +7,11 @@
 # On another Mac, open the DMG, drag FTbot to Applications, then right-click it and choose Open the first time.
 #
 # Run it from the Actions tab (Build FTbot for Mac > Run workflow), or push a tag such as v0.1.0.
-# The DMG is attached to the run as an artifact named FTbot-mac-arm64.
+# The DMG is attached to the run as an artifact named FTbot-mac-arm64. Its name, About and the run's summary show the
+# version, the build id (run number and attempt, so a re-run is another build) and the commit.
+# install=true replaces FTbot on the build Mac only after every check above it passed, and only through
+# scripts/mac-install.mjs, which keeps the installed bundle until the new one answers. Building or checking alone never
+# changes the installed FTbot.
 name: Build FTbot for Mac
 
 on:
@@ -49,6 +53,7 @@ jobs:
           codesign -dv /Applications/FTbot.app 2>&1 | grep -E "^(Authority|TeamIdentifier)=" || true
       - run: |
           defaults read /Applications/FTbot.app/Contents/Info.plist CFBundleShortVersionString
+          defaults read /Applications/FTbot.app/Contents/Info.plist FTbotBuildId 2>/dev/null || echo "(no build id: built before builds were numbered)"
           ps -axo pid,etime,command | grep "[/]Applications/FTbot.app/Contents/MacOS/FTbot" || true
           answered=""
           for port in 8799 18799 28799; do
@@ -148,12 +153,20 @@ jobs:
           echo "FTBOT_MAC_SIGN_IDENTITY=$hash" >> "$GITHUB_ENV"
           echo "FTBOT_MAC_SIGN_KEYCHAIN=$keychain" >> "$GITHUB_ENV"
 
+      - name: Name this build
+        run: |
+          node --input-type=module -e '
+            import { macBuildIdentity } from "./scripts/package-mac.mjs";
+            const { id, commit, short } = macBuildIdentity();
+            console.log(`FTBOT_BUILD_ID=${id}\nFTBOT_BUILD_COMMIT=${commit}\nFTBOT_BUILD_SHORT=${short}`);
+          ' | tee -a "$GITHUB_ENV"
+
       - name: Package the DMG (Apple silicon, signed)
         id: package
         env:
           NODE_OPTIONS: --max-old-space-size=4096
           CSC_IDENTITY_AUTO_DISCOVERY: "false"
-        run: pnpm exec electron-builder --mac dmg --arm64 --publish never -c.mac.identity=- -c.mac.sign=./scripts/mac-sign-local-identity.mjs -c.dmg.sign=false
+        run: node scripts/package-mac.mjs
 
       - name: Check the app's signature
         run: |
@@ -162,6 +175,8 @@ jobs:
           codesign --verify --deep --strict --verbose=2 "$app"
           codesign -dvv "$app" 2>&1 | grep -E "^(Identifier|Authority|TeamIdentifier)="
           codesign -d -r- "$app" 2>&1 | grep designated
+          built=$(/usr/libexec/PlistBuddy -c "Print :FTbotBuildId" "$app/Contents/Info.plist")
+          test "$built" = "$FTBOT_BUILD_ID" || { echo "::error::Info.plist names build $built, not $FTBOT_BUILD_ID"; exit 1; }
           ls -lh release/*.dmg
 
       - name: Check the packaged server and the bots' browser start
@@ -208,6 +223,22 @@ jobs:
           sleep 3
           pkill -9 -f "$app/Contents" || true
 
+      - name: Name the build in the run's summary
+        run: |
+          dmg=$(ls release/*.dmg | head -1)
+          app=release/mac-arm64/FTbot.app
+          {
+            echo "### FTbot $(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$app/Contents/Info.plist") build $FTBOT_BUILD_ID ($FTBOT_BUILD_SHORT)"
+            echo ""
+            echo "| | |"
+            echo "| --- | --- |"
+            echo "| Commit | \`$FTBOT_BUILD_COMMIT\` |"
+            echo "| DMG | \`$(basename "$dmg")\` |"
+            echo "| SHA-256 | \`$(shasum -a 256 "$dmg" | cut -d' ' -f1)\` |"
+            echo "| Signed by | $(codesign -dvv "$app" 2>&1 | sed -n 's/^Authority=//p' | head -1) |"
+            echo "| Notarized | no (\`notarize: false\`) |"
+          } >> "$GITHUB_STEP_SUMMARY"
+
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
           name: FTbot-mac-arm64
@@ -216,45 +247,21 @@ jobs:
           retention-days: 14
 
       - name: Install FTbot into Applications on this Mac and open it
-        if: inputs.install && !cancelled() && steps.package.outcome == 'success'
+        if: inputs.install && success()
         run: |
-          pkill -f "/Applications/FTbot.app/Contents" || true
-          for _ in $(seq 1 30); do pgrep -f "/Applications/FTbot.app/Contents" > /dev/null || break; sleep 1; done
-          pkill -9 -f "/Applications/FTbot.app/Contents" || true
-          sleep 1
-          rm -rf /Applications/.FTbot.app.new /Applications/.FTbot.app.old
-          ditto release/mac-arm64/FTbot.app /Applications/.FTbot.app.new
-          xattr -dr com.apple.quarantine /Applications/.FTbot.app.new || true
-          if [ -d /Applications/FTbot.app ]; then mv /Applications/FTbot.app /Applications/.FTbot.app.old; fi
-          mv /Applications/.FTbot.app.new /Applications/FTbot.app
-          rm -rf /Applications/.FTbot.app.old
-          env -u RUNNER_TRACKING_ID open -a /Applications/FTbot.app
-          answered=""
-          for second in $(seq 1 600); do
-            for port in 8799 18799 28799; do
-              if curl -fsS --max-time 2 "http://127.0.0.1:$port/api/health" 2>/dev/null | grep -q '"app":"ftbot"'; then
-                answered=$port; break 2
-              fi
-            done
-            sleep 1
-          done
-          if [ -z "$answered" ]; then
-            echo "::error::the installed FTbot never answered"
-            tail -n 30 "$HOME/Library/Logs/FTbot"/*.log || true
-            ps -axo pid,etime,command | grep "[F]Tbot.app" || true
-            pid=$(pgrep -f "/Applications/FTbot.app/Contents/MacOS/FTbot" | head -1)
-            mkdir -p "$RUNNER_TEMP/diagnostics"
-            if [ -n "$pid" ]; then sample "$pid" 3 -file "$RUNNER_TEMP/diagnostics/main-sample.txt" >/dev/null 2>&1 || true; fi
-            exit 1
-          fi
-          echo "Installed FTbot answered on port $answered after about ${second}s"
-          defaults read /Applications/FTbot.app/Contents/Info.plist CFBundleShortVersionString
+          set +e
+          node scripts/mac-install.mjs --app "$PWD/release/mac-arm64/FTbot.app" --apps-dir /Applications \
+            --version "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' release/mac-arm64/FTbot.app/Contents/Info.plist)" \
+            --build "$FTBOT_BUILD_ID" 2>&1 | tee "$RUNNER_TEMP/install.log"
+          status=${PIPESTATUS[0]}
+          echo "Installed now: build $(/usr/libexec/PlistBuddy -c 'Print :FTbotBuildId' /Applications/FTbot.app/Contents/Info.plist 2>/dev/null || echo unknown)" | tee -a "$GITHUB_STEP_SUMMARY"
+          exit "$status"
 
       - if: inputs.install && !cancelled()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
           name: FTbot-installed-diagnostics
-          path: ${{ runner.temp }}/diagnostics/
+          path: ${{ runner.temp }}/install.log
           if-no-files-found: warn
           retention-days: 14
 
