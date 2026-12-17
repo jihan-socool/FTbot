@@ -1,0 +1,40 @@
+# Temporary, never merged: runs PR #68's installer tests on the self-hosted Mac, where the installer finds ports with lsof.
+# Every bundle, process and Applications folder lives under a fresh temp directory; nothing touches /Applications.
+name: Verify a Mac build candidate
+
+on:
+  push:
+    branches: ["verify/mac-candidate-*"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: verify-mac-candidate
+  cancel-in-progress: false
+
+jobs:
+  installer:
+    name: PR 68 installer tests on macOS arm64 (disposable)
+    runs-on: [self-hosted, macOS, ARM64]
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@ff378ebe6b225b0680b81c1ad4498ae0d1d3a5e3 # v6.0.10
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: 24
+      - run: pnpm install --frozen-lockfile
+      - name: Installed FTbot processes before
+        run: pgrep -f /Applications/FTbot.app | sort | tr '\n' ' ' | tee "$RUNNER_TEMP/before.txt"; echo
+      - name: Installer and workflow tests, twice
+        run: |
+          for round in 1 2; do pnpm exec vitest run scripts/mac-install.test.mjs scripts/build-mac-workflow.test.ts; done
+      - if: always()
+        name: Installed FTbot processes unchanged
+        run: |
+          after=$(pgrep -f /Applications/FTbot.app | sort | tr '\n' ' ')
+          echo "before: $(cat "$RUNNER_TEMP/before.txt")"; echo "after:  $after"
+          test "$after" = "$(cat "$RUNNER_TEMP/before.txt")"
