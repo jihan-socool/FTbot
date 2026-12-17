@@ -28,6 +28,7 @@ import { routineRunLabel, routineRunTone } from "@/lib/routine-display";
 import { AndroidDevicePanel, useAndroidUsbDevices } from "./AndroidDevicePanel";
 import { BrowserPanel, type BrowserSignIn } from "./BrowserPanel"; import { useBrowserView } from "./browser/use-browser-view";
 import { usePanelPage } from "@/lib/page-open";
+const BotTerminalPane = lazy(() => import("./BotTerminalPane").then((module) => ({ default: module.BotTerminalPane })));
 const DataPanel = lazy(() => import("./data/DataPanel").then((module) => ({ default: module.DataPanel })));
 const loadLiveDesktop = () => import("./LiveDesktop").then((module) => ({ default: module.LiveDesktop }));
 const LiveDesktop = lazy(loadLiveDesktop);
@@ -254,8 +255,9 @@ export function ComputerPanel({
   const [dataRequest, setDataRequest] = useState<{ id: string; requestId: number }>();
   const androidStatus = useAndroidUsbDevices(usbPhoneTakeoverEnabled(state.config));
   const androidConnected = androidStatus.devices.length > 0;
-  const panelTabs = computerPanelTabs({ advanced, androidConnected });
-  const panelView = resolveComputerPanelView(storedPanelView, { advanced, androidConnected });
+  const terminal = Boolean(window.ogb?.botTerminal);
+  const panelTabs = computerPanelTabs({ advanced, androidConnected, terminal });
+  const panelView = resolveComputerPanelView(storedPanelView, { advanced, androidConnected, terminal });
   const panelRef = useComputerPanelEntry(profileBot.id, panelView);
   const browserAvailableHere = browserAvailable(state.config);
   const browserEnabled = builtInBrowserEnabled(state.config) && bot.browser !== false
@@ -1289,6 +1291,12 @@ export function ComputerPanel({
         <div {...tabPanelProps("data")} className={cn("flex min-h-0 flex-1 flex-col overflow-hidden", TAB_PANEL_FOCUS)}>
           <Suspense fallback={<div className="flex flex-1 items-center justify-center text-[13px] text-ink-secondary" role="status">{t("data.loading")}</div>}>
             <DataPanel key={bot.id} bot={bot} requestedCard={dataRequest} />
+          </Suspense>
+        </div>
+      ) : panelView === "terminal" ? (
+        <div {...tabPanelProps("terminal")} className={cn("flex min-h-0 flex-1 flex-col overflow-hidden", TAB_PANEL_FOCUS)}>
+          <Suspense fallback={null}>
+            <BotTerminalPane key={bot.id} botId={bot.id} botName={bot.name} />
           </Suspense>
         </div>
       ) : panelView === "files" ? (

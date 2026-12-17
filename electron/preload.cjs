@@ -335,6 +335,22 @@ const bridge = {
     input: (serial, payload) =>
       ipcRenderer.invoke("android-device:input", serial, payload).then(() => undefined),
   },
+  /** One shell per bot on this computer, started in the bot's working folder. */
+  botTerminal: {
+    open: (botId, size) => ipcRenderer.invoke("bot-terminal:open", { botId, cols: size.cols, rows: size.rows }),
+    write: (botId, data) => ipcRenderer.invoke("bot-terminal:write", { botId, data }).then(() => undefined),
+    resize: (botId, size) => ipcRenderer.invoke("bot-terminal:resize", { botId, cols: size.cols, rows: size.rows }).then(() => undefined),
+    onOutput: (cb) => {
+      const handler = (_event, output) => cb(output);
+      ipcRenderer.on("bot-terminal:output", handler);
+      return () => ipcRenderer.removeListener("bot-terminal:output", handler);
+    },
+    onExit: (cb) => {
+      const handler = (_event, exit) => cb(exit);
+      ipcRenderer.on("bot-terminal:exit", handler);
+      return () => ipcRenderer.removeListener("bot-terminal:exit", handler);
+    },
+  },
   speechStart: (options) => ipcRenderer.invoke("speech:start", options),
   speechStop: () => ipcRenderer.invoke("speech:stop"),
   speechFinish: () => ipcRenderer.invoke("speech:finish"),

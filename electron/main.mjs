@@ -8,6 +8,7 @@ import { fileURLToPath } from "node:url";
 import { buildErrorPage, desktopViewerErrorPage, showBootFailure } from "./error-pages.mjs";
 import { startCua, stopCua, registerCuaIpc, requestComputerUse, setCuaStateListener, grantLocalComputer } from "./cua.mjs";
 import { createAndroidDeviceController } from "./android-device.mjs";
+import { createBotTerminals, loadNodePty, registerBotTerminalIpc } from "./bot-terminals.mjs";
 import { finishSpeech, speechBusy, startSpeech, stopSpeech } from "./speech.mjs";
 import { installTalk, isTalkPanel } from "./talk-main.mjs";
 import { openBlankTerminal } from "./terminal-launch.mjs";
@@ -1229,6 +1230,16 @@ function syncManagedComposioCredentials() {
 
 let cuaReady = Promise.resolve({ mode: "unavailable", reason: "not-started" });
 const androidDevice = createAndroidDeviceController({ resourcesPath: process.resourcesPath });
+const botTerminals = createBotTerminals({
+  loadPty: () => loadNodePty({ packaged: app.isPackaged, resourcesPath: process.resourcesPath }),
+  bots: async () => {
+    const res = await localServerRequest("/api/bots?messages=0", { signal: AbortSignal.timeout(10_000) });
+    if (!res.ok) throw new Error(`bots ${res.status}`);
+    return (await res.json())?.bots ?? [];
+  },
+  dataDir: () => runningDataDir,
+  log: (line) => console.warn(`[bot-terminal] ${line}`),
+});
 const displayMediaGuard = createDisplayMediaGuard();
 let displayMediaRequestCount = 0;
 
@@ -2902,6 +2913,7 @@ app.whenReady().then(async () => { launchRecord.mark("ready");
   }
   registerCuaIpc();
   androidDevice.registerIpc(ipcMain);
+  registerBotTerminalIpc({ ipcMain, terminals: botTerminals });
   registerUpdaterIpc({ pageAllowed: updaterPageAllowed, serverPage: event => activePageOrigin(event), confirmRestart: async (version, server) => Boolean(mainWindow && !mainWindow.isDestroyed()) && (await dialog.showMessageBox(mainWindow, { type: "question", message: nativeT("native.update.forServer", { version, server }), detail: nativeT("native.update.forServerDetail"), buttons: [nativeT("native.update.restartNow"), nativeT("native.update.notNow")], defaultId: 0, cancelId: 1, noLink: true })).response === 0 });
   desktopPrefs = nativeText.prefs;
   updatesConsent = registerDesktopPrefs({ ipcMain, cloudAccount: () => cloudAccount, prefs: desktopPrefs, localConfig: jsonFile(path.join(desktopDataDir(), "config.json")).read, cloudOffered: () => cloudAccountRestored().then(cloudOffersReady),
@@ -3044,7 +3056,7 @@ process.once("SIGINT", requestSignalQuit);
 process.once("SIGTERM", requestSignalQuit);
 
 app.on("before-quit", (e) => {
-  talk.close(); browserPanes.closeAll();
+  talk.close(); browserPanes.closeAll(); void botTerminals.dispose();
   desktopShutdownStarted = true;
   startupScreen?.dispose();
   companyBackupSchedule?.close();
