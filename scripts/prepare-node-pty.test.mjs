@@ -49,7 +49,7 @@ describe("node-pty staging", () => {
   it("is part of every desktop package and ships outside ASAR on each platform", () => {
     const pkg = JSON.parse(readFileSync(join(root, "package.json"), "utf8"));
     expect(pkg.scripts["package:prepare"]).toContain("pnpm build:node-pty");
-    const builder = readFileSync(join(root, "electron-builder.yml"), "utf8");
+    const builder = readFileSync(join(root, "electron-builder.yml"), "utf8").replaceAll("\r\n", "\n");
     for (const target of ["darwin-${arch}", "win32-x64", "linux-x64"]) {
       expect(builder).toContain(`- from: dist-native/node-pty/${target}/node_modules\n      to: node-pty/node_modules`);
     }

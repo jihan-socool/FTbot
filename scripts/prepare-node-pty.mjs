@@ -34,7 +34,7 @@ export function verifyNodePtyTree(directory, platform, arch, version) {
   for (const file of nativeFiles(platform)) {
     const path = join(scope, nativePackage(platform, arch), file);
     if (!existsSync(path) || !lstatSync(path).isFile()) throw new Error(`node-pty resource is missing: ${path}`);
-    if (file === "spawn-helper" && (lstatSync(path).mode & 0o111) !== 0o111) throw new Error(`${path} must be executable`);
+    if (file === "spawn-helper" && process.platform !== "win32" && (lstatSync(path).mode & 0o111) !== 0o111) throw new Error(`${path} must be executable`);
   }
 }
 
