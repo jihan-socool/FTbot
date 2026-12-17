@@ -7,6 +7,8 @@ import {
   TERMINAL_INPUT_LIMIT, createBotTerminals, decodeSize, decodeWrite, homeRelative, registerBotTerminalIpc, scrollbackTail, shellCandidates, shellEnvironment,
 } from "./bot-terminals.mjs";
 
+const POSIX_SHELL = { skip: process.platform === "win32" && "the fake shell is /bin/sh, which a Windows host does not have" };
+
 function fakePty() {
   const spawned = [];
   const pty = {
@@ -45,7 +47,7 @@ function setup({ bots = [{ id: "scout" }, { id: "atlas" }], platform = "linux" }
   return { terminals, spawned, list, events, dataDir, cleanup: () => rmSync(dataDir, { recursive: true, force: true }) };
 }
 
-test("each bot gets its own shell, started in the bot's own folder", async (t) => {
+test("each bot gets its own shell, started in the bot's own folder", POSIX_SHELL, async (t) => {
   const { terminals, spawned, dataDir, cleanup } = setup();
   t.after(cleanup);
   const scout = await terminals.open({ botId: "scout", cols: 80, rows: 24 });
@@ -59,7 +61,7 @@ test("each bot gets its own shell, started in the bot's own folder", async (t) =
   await terminals.dispose();
 });
 
-test("a bot with a working folder starts there; a missing one is refused", async (t) => {
+test("a bot with a working folder starts there; a missing one is refused", POSIX_SHELL, async (t) => {
   const folder = mkdtempSync(path.join(tmpdir(), "bot-cwd-"));
   t.after(() => rmSync(folder, { recursive: true, force: true }));
   const { terminals, spawned, cleanup } = setup({ bots: [{ id: "scout", cwd: folder }, { id: "gone", cwd: path.join(folder, "missing") }] });
@@ -71,7 +73,7 @@ test("a bot with a working folder starts there; a missing one is refused", async
   await terminals.dispose();
 });
 
-test("reopening keeps the running shell and returns its scrollback", async (t) => {
+test("reopening keeps the running shell and returns its scrollback", POSIX_SHELL, async (t) => {
   const { terminals, spawned, events, cleanup } = setup();
   t.after(cleanup);
   await terminals.open({ botId: "scout", cols: 80, rows: 24 });
@@ -88,7 +90,7 @@ test("reopening keeps the running shell and returns its scrollback", async (t) =
   await terminals.dispose();
 });
 
-test("an exited shell reports its code and the next open starts a new one", async (t) => {
+test("an exited shell reports its code and the next open starts a new one", POSIX_SHELL, async (t) => {
   const { terminals, spawned, events, cleanup } = setup();
   t.after(cleanup);
   await terminals.open({ botId: "scout", cols: 80, rows: 24 });
@@ -99,7 +101,7 @@ test("an exited shell reports its code and the next open starts a new one", asyn
   await terminals.dispose();
 });
 
-test("a deleted bot's shell ends at the next open of any terminal, and dispose ends every shell", async (t) => {
+test("a deleted bot's shell ends at the next open of any terminal, and dispose ends every shell", POSIX_SHELL, async (t) => {
   const { terminals, spawned, list, cleanup } = setup();
   t.after(cleanup);
   await terminals.open({ botId: "scout", cols: 80, rows: 24 });
@@ -126,7 +128,7 @@ test("shells are chosen per platform", () => {
   assert.match(shellCandidates("win32", { SystemRoot: "C:\\Windows" })[0].file, /powershell\.exe$/);
 });
 
-test("scrollback keeps whole lines from the end", () => {
+test("scrollback keeps whole lines from the end", POSIX_SHELL, () => {
   assert.equal(scrollbackTail("abc", 10), "abc");
   assert.equal(scrollbackTail("one\ntwo\nthree", 9), "three");
   assert.equal(homeRelative("/home/me/work", "/home/me"), "~/work");

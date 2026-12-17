@@ -1,6 +1,6 @@
 import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, relative, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, describe, expect, it } from "vitest";
 import { nativeFiles, nativePackage, stageNodePty, verifyNodePtyTree } from "./prepare-node-pty.mjs";
@@ -34,7 +34,7 @@ describe("node-pty staging", () => {
       log: null,
     });
     expect(fetched).toEqual(["node-pty-darwin-x64", "node-pty-win32-x64"]);
-    expect(staged.map((path) => path.slice(work.length))).toEqual(["/dist-native/node-pty/darwin-x64", "/dist-native/node-pty/win32-x64"]);
+    expect(staged.map((path) => relative(work, path).split(sep).join("/"))).toEqual(["dist-native/node-pty/darwin-x64", "dist-native/node-pty/win32-x64"]);
     expect(() => readFileSync(join(staged[1], "node_modules", "@lydell", nativePackage("win32", "x64"), "conpty.pdb"))).toThrow();
   });
 
