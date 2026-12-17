@@ -24,9 +24,10 @@ const runtime = values.runtime ?? process.execPath;
 const out = values.out;
 mkdirSync(out, { recursive: true });
 
-const root = realpathSync(mkdtempSync(join(tmpdir(), "ftbot-verify-live-")));
-const home = join(root, "home");
-mkdirSync(home);
+// agent-browser's control socket lives under $HOME and macOS caps a socket path at 103 bytes, so the home is kept as
+// short as a real one.
+const root = realpathSync(mkdtempSync(process.platform === "darwin" ? "/tmp/fv" : join(tmpdir(), "ftbot-verify-live-")));
+const home = root;
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 const results = [];
 const check = (name, ok, detail = {}) => {
@@ -108,9 +109,7 @@ const fixtureEnv = {
   // A browser engine on the operator's PATH must not make this pass.
   PATH: "/usr/bin:/bin",
   HOME: home,
-  XDG_CONFIG_HOME: join(home, ".config"),
-  XDG_CACHE_HOME: join(home, ".cache"),
-  XDG_DATA_HOME: join(home, ".local", "share"),
+  ...(process.platform === "darwin" ? {} : { XDG_CONFIG_HOME: join(home, ".config"), XDG_CACHE_HOME: join(home, ".cache"), XDG_DATA_HOME: join(home, ".local", "share") }),
   OMB_DATA_DIR: join(home, ".ftbot"),
   OMB_PORT: String(port),
   OMB_WEBHOOK_PORT: String(webhookPort),
@@ -200,10 +199,15 @@ try {
   let first = await openDesktopView();
   check("desktop live view opens and streams frames", first.view.viewerId && first.view.frames > 0, { frames: first.view.frames, error: first.view.error });
   check("take control", (await first.post({ type: "take" })).body?.ok === true);
+  const browsers = execFileSync("ps", ["-A", "-o", "command="], { encoding: "utf8" }).split("\n").filter((line) => /chrome/i.test(line) && !line.includes("--type="));
+  const ownBrowser = browsers.filter((line) => line.includes(home) || line.includes(resources));
+  check("the page runs in the app's own bundled Chrome", ownBrowser.length > 0 && ownBrowser.every((line) => line.startsWith(join(resources, "browser-engine"))),
+    { browsers: ownBrowser.map((line) => line.split(" --")[0]) });
 
   seen.length = 0;
   check("navigate to the scroll page", allOk([await first.post({ type: "navigate", url: `${pageBase}/scroll` })]));
   const loadedLow = await poll(() => seen.find((entry) => entry.startsWith("load:low")), { timeout: 30_000 });
+  if (!loadedLow) throw new Error("the scroll page never loaded");
   const below = point(loadedLow.slice(5));
   check("scroll page loads with its button below the fold", below.y > 720, { button: below });
   check("wheel scroll is accepted", allOk(await send(first.post, [mouse("move", { x: 400, y: 300 }), wheel({ x: 400, y: 300 }, 1200)])));
@@ -219,6 +223,7 @@ try {
   seen.length = 0;
   check("navigate to the test page", allOk([await first.post({ type: "navigate", url: `${pageBase}/` })]));
   const loaded = await poll(() => seen.find((entry) => entry.startsWith("load:name")), { timeout: 30_000 });
+  if (!loaded) throw new Error("the test page never loaded");
   const nameAt = point(loaded.slice(5));
   check("click the name field", allOk(await click(first.post, nameAt)) && await poll(() => seen.includes("click:name"), { timeout: 15_000 }), { at: nameAt });
   const typed = [...[..."AdaX"].flatMap(letter), ...special("Backspace", 8), ...special("Enter", 13, "\r")];
