@@ -17744,3 +17744,15 @@ msgstr "連線太慢，這次操作沒送到。請稍等一下再試。"
 
 msgid "Delay {latency} ms · {fps} fps · ↓ {down} KB/s · ↑ {up} KB/s · skipped {skipped}"
 msgstr "延遲 {latency} 毫秒 · {fps} 幀/秒 · ↓ {down} KB/s · ↑ {up} KB/s · 跳過 {skipped} 幀"
+
+msgid "Drag to move the pointer, tap to click, swipe with two fingers to scroll, and pinch to zoom."
+msgstr "單指拖動移動滑鼠，輕點單擊，雙指滑動捲動網頁，雙指捏合縮放。"
+
+msgid "Tap to click, swipe to scroll, and pinch or drag with two fingers to zoom."
+msgstr "輕點單擊，單指滑動捲動網頁，雙指捏合或拖動縮放畫面。"
+
+msgid "Trackpad mode: switch to touch"
+msgstr "觸控板模式：切換到觸控模式"
+
+msgid "Touch mode: switch to trackpad"
+msgstr "觸控模式：切換到觸控板模式"

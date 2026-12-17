@@ -1,6 +1,17 @@
+import { toBase64 } from "./core/bytes";
 import { pageSize, type LiveFrame } from "./browser-live";
 
-export function frameOf(data: string): LiveFrame | null {
+/** React Native's Image takes a data URI, not bytes; Hermes' native `btoa` is far faster than encoding in JS. */
+export function jpegBase64(bytes: Uint8Array): string {
+  if (typeof globalThis.btoa !== "function") return toBase64(bytes);
+  let binary = "";
+  for (let at = 0; at < bytes.length; at += 0x8000)
+    binary += String.fromCharCode(...bytes.subarray(at, at + 0x8000));
+  return globalThis.btoa(binary);
+}
+
+/** `data` is an event stream frame, or a binary frame's header with its JPEG in `jpeg`. */
+export function frameOf(data: string, jpeg?: Uint8Array): LiveFrame | null {
   let value: { data?: unknown; seq?: unknown; metadata?: { deviceWidth?: unknown; deviceHeight?: unknown } };
   try {
     value = JSON.parse(data) as typeof value;
@@ -9,13 +20,23 @@ export function frameOf(data: string): LiveFrame | null {
   }
   const width = Number(value?.metadata?.deviceWidth);
   const height = Number(value?.metadata?.deviceHeight);
-  if (typeof value?.data !== "string" || typeof value.seq !== "number" || !(width > 0) || !(height > 0)) return null;
+  const base64 = jpeg ? jpegBase64(jpeg) : value?.data;
+  if (typeof base64 !== "string" || !base64 || typeof value.seq !== "number" || !(width > 0) || !(height > 0)) return null;
   return {
     seq: value.seq,
-    uri: `data:image/jpeg;base64,${value.data}`,
-    bytes: Math.floor((value.data.length * 3) / 4),
-    ...pageSize(value.data, width, height),
+    uri: `data:image/jpeg;base64,${base64}`,
+    bytes: jpeg ? jpeg.length : Math.floor((base64.length * 3) / 4),
+    ...pageSize(base64, width, height),
   };
+}
+
+/** Frames a second to ask of the computer for a round trip of `latencyMs`: the most on a quick link, fewer as it slows
+ * so pictures do not queue up behind each other. */
+export function frameRateFor(latencyMs: number | null): number {
+  if (latencyMs === null || latencyMs < 150) return 30;
+  if (latencyMs < 300) return 20;
+  if (latencyMs < 600) return 12;
+  return 6;
 }
 
 export interface FramesShown {
@@ -57,14 +78,20 @@ export function createFrameFeed(ack: (seq: number) => Promise<unknown>, now: () 
   const trim = (list: Array<number | [number, number]>, at: number) => {
     while (list.length && (typeof list[0] === "number" ? list[0] : list[0]![0]) < at - WINDOW_MS) list.shift();
   };
+  const timed = (ms: number) => {
+    latencies.push(ms);
+    if (latencies.length > LATENCIES) latencies.shift();
+  };
   const sendAck = () => {
     if (acking || ackNext === null || ackNext <= acked) return;
     const seq = ackNext;
     ackNext = null;
     acking = true;
+    const started = now();
     void ack(seq)
       .then(() => {
         acked = Math.max(acked, seq);
+        timed(now() - started);
       })
       .catch(() => undefined)
       .finally(() => {
@@ -115,8 +142,7 @@ export function createFrameFeed(ack: (seq: number) => Promise<unknown>, now: () 
     },
     sent(ms: number, bytes: number) {
       up.push([now(), bytes]);
-      latencies.push(ms);
-      if (latencies.length > LATENCIES) latencies.shift();
+      timed(ms);
     },
     stats(): BrowserStats {
       const at = now();

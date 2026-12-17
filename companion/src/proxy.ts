@@ -23,6 +23,7 @@ import {
 } from "./routes.ts";
 import { createJsonScrubber } from "./json-scrub.ts";
 import { acceptsGzip, gzipCandidate, sendTunnelJson, varyOnEncoding } from "./tunnel-gzip.ts";
+import { createLiveRecordScrubber, isLiveRecords, LIVE_RECORDS_TYPE } from "./live-records.ts";
 import { forwardWebSession, forwardWebSessionUpgrade, webSessionPeer, type WebSessionTarget } from "./session-route.ts";
 import { CompanionViewerRelay, requestTarget } from "./viewer-relay.ts";
 import { createSseScrubber, isJson, scrub } from "./wire.ts";
@@ -688,6 +689,63 @@ export function createProxyHandler(options: ProxyOptions) {
             res.destroy();
           });
           // Otherwise the harness accumulates readers nobody is listening to.
+          res.on("close", () => {
+            release();
+            harness.destroy();
+          });
+          return;
+        }
+
+        if (browserRequest && isLiveRecords(String(contentType ?? ""))) {
+          const disconnect = () => {
+            if (!harness.destroyed) harness.destroy();
+            if (!res.destroyed) res.destroy();
+          };
+          // Like the event stream, the binary view must close when browser control is revoked.
+          const owner = device?.id;
+          if (owner) {
+            const open = capabilityStreams.get(owner) ?? new Set<() => void>();
+            open.add(disconnect);
+            capabilityStreams.set(owner, open);
+          }
+          const release = () => {
+            if (!owner) return;
+            const open = capabilityStreams.get(owner);
+            open?.delete(disconnect);
+            if (open && open.size === 0) capabilityStreams.delete(owner);
+          };
+          res.writeHead(harness.statusCode ?? 200, {
+            "content-type": LIVE_RECORDS_TYPE,
+            ...PRIVATE_RESPONSE_HEADERS,
+            "cache-control": "private, no-store, no-transform",
+            connection: "keep-alive",
+            "x-accel-buffering": "no",
+          });
+          res.flushHeaders?.();
+          res.socket?.setNoDelay(true);
+          res.socket?.setKeepAlive(true, 30_000);
+          const scrubRecords = createLiveRecordScrubber();
+          harness.on("data", (chunk: Buffer) => {
+            let rewritten: Buffer;
+            try {
+              rewritten = scrubRecords(chunk);
+            } catch {
+              release();
+              harness.destroy();
+              res.end();
+              return;
+            }
+            if (rewritten.length && !res.write(rewritten)) harness.pause();
+          });
+          res.on("drain", () => harness.resume());
+          harness.on("end", () => {
+            release();
+            res.end();
+          });
+          harness.on("error", () => {
+            release();
+            res.destroy();
+          });
           res.on("close", () => {
             release();
             harness.destroy();

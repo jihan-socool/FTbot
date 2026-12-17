@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { createFrameFeed, frameOf } from "./browser-frames";
+import { createFrameFeed, frameOf, frameRateFor, jpegBase64 } from "./browser-frames";
+import { LIVE_START, liveEvent } from "./browser-live";
 
 const event = (seq: number, data = `/9j/${seq}AAA`) =>
   JSON.stringify({ seq, data, metadata: { deviceWidth: 390, deviceHeight: 800 } });
@@ -99,5 +100,31 @@ describe("browser frames", () => {
     expect(stats.downKBps).toBe(45);
     expect(stats.upKBps).toBe(1);
     expect(stats.latencyMs).toBe(150);
+  });
+
+  it("reads a binary frame from its header and JPEG bytes", () => {
+    const jpeg = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 1, 2, 3, 250]);
+    const frame = frameOf(JSON.stringify({ seq: 7, metadata: { deviceWidth: 390, deviceHeight: 800 } }), jpeg)!;
+    expect(frame).toMatchObject({ seq: 7, bytes: 8, uri: `data:image/jpeg;base64,${Buffer.from(jpeg).toString("base64")}` });
+    expect(jpegBase64(new Uint8Array(70_000).fill(7))).toBe(Buffer.from(new Uint8Array(70_000).fill(7)).toString("base64"));
+  });
+
+  it("counts the round trip of each acknowledgement as the link's delay", async () => {
+    const { feed, answer, tick } = feedWithAcks();
+    feed.push(frameOf(event(1))!);
+    feed.painted(1);
+    tick(220);
+    await answer();
+    expect(feed.stats().latencyMs).toBe(220);
+  });
+
+  it("asks fewer frames a second as the link slows", () => {
+    expect([null, 80, 200, 450, 900].map(frameRateFor)).toEqual([30, 30, 20, 12, 6]);
+  });
+
+  it("knows a computer that sends binary frames from one that does not", () => {
+    const ready = (data: object) => liveEvent(LIVE_START, { id: null, event: "ready", data: JSON.stringify({ viewerId: "v", ...data }) });
+    expect(ready({ frames: "binary", inputBatch: 64 }).binary).toBe(true);
+    expect(ready({ inputBatch: 64 }).binary).toBe(false);
   });
 });

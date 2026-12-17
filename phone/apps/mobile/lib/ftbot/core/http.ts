@@ -5,6 +5,10 @@ import { concat, fromUtf8, utf8 } from "./bytes";
 import { StreamReset, type PhoneSession, type PhoneStream } from "./session";
 
 export const MAX_HEADER_BYTES = 64 * 1024;
+/** The computer's binary browser view: records of a kind byte, a big-endian u32 length and the payload. An event's
+ * payload is JSON with its `type`; a frame's is a big-endian u16 header length, a JSON header, then the JPEG. */
+export const LIVE_RECORDS_TYPE = "application/vnd.ftbot.browser-live";
+export const MAX_LIVE_RECORD_BYTES = 4 * 1024 * 1024 + 64 * 1024;
 
 export class HttpError extends Error {
   constructor(reason: string) {
@@ -216,6 +220,8 @@ export interface ServerEvent {
   /** The `event:` field, "message" when absent. */
   event: string;
   data: string;
+  /** A binary view's JPEG; `data` is then the frame's header. */
+  bytes?: Uint8Array;
 }
 
 export interface EventStream {
@@ -263,6 +269,45 @@ export class EventParser {
   }
 }
 
+export class LiveRecordParser {
+  #buffer: Uint8Array = new Uint8Array(0);
+
+  push(chunk: Uint8Array): ServerEvent[] {
+    this.#buffer = this.#buffer.length ? concat(this.#buffer, chunk) : chunk;
+    const out: ServerEvent[] = [];
+    while (this.#buffer.length >= 5) {
+      const view = new DataView(this.#buffer.buffer, this.#buffer.byteOffset, this.#buffer.byteLength);
+      const kind = view.getUint8(0);
+      const length = view.getUint32(1);
+      if ((kind !== 1 && kind !== 2) || length > MAX_LIVE_RECORD_BYTES) throw new HttpError("live_record");
+      if (this.#buffer.length < 5 + length) break;
+      const payload = this.#buffer.subarray(5, 5 + length);
+      this.#buffer = this.#buffer.subarray(5 + length);
+      if (kind === 1) {
+        out.push(liveEvent(payload));
+        continue;
+      }
+      if (payload.length < 2) throw new HttpError("live_record");
+      const headerEnd = 2 + ((payload[0]! << 8) | payload[1]!);
+      if (headerEnd > payload.length) throw new HttpError("live_record");
+      out.push({ ...liveEvent(payload.subarray(2, headerEnd)), bytes: payload.subarray(headerEnd) });
+    }
+    return out;
+  }
+}
+
+function liveEvent(json: Uint8Array): ServerEvent {
+  let value: unknown;
+  try {
+    value = JSON.parse(fromUtf8(json));
+  } catch {
+    throw new HttpError("live_record");
+  }
+  if (!value || typeof value !== "object" || typeof (value as { type?: unknown }).type !== "string") throw new HttpError("live_record");
+  const { type, ...data } = value as { type: string };
+  return { id: null, event: type, data: JSON.stringify(data) };
+}
+
 /** Opens `GET path` as an event stream and keeps the stream open. */
 export async function openEvents(session: PhoneSession, path: string, options: { token?: string; lastEventId?: string | null } = {}): Promise<EventStream> {
   const stream = session.openStream();
@@ -283,10 +328,11 @@ export async function openEvents(session: PhoneSession, path: string, options: {
     }
     let closed = false;
     async function* events(): AsyncGenerator<ServerEvent> {
+      const records = (headers.get("content-type") ?? "").split(";")[0]!.trim().toLowerCase() === LIVE_RECORDS_TYPE ? new LiveRecordParser() : null;
       const parser = new EventParser();
       try {
         for await (const chunk of bodyChunks(reader, status, headers, "GET")) {
-          for (const event of parser.push(decoder.decode(chunk, { stream: true }))) yield event;
+          for (const event of records ? records.push(chunk) : parser.push(decoder.decode(chunk, { stream: true }))) yield event;
         }
       } catch (error) {
         // Closed on purpose: the events simply end.

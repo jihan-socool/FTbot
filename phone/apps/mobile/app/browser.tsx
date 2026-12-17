@@ -29,6 +29,7 @@ import {
   isControlRefusal,
   key,
   type KeyName,
+  LIVE_FPS,
   LIVE_START,
   type LiveState,
   liveEvent,
@@ -40,7 +41,26 @@ import {
   typingChange,
   webAddress,
 } from "../lib/ftbot/browser-live";
-import { type BrowserStats, createFrameFeed, type FrameFeed, frameOf } from "../lib/ftbot/browser-frames";
+import {
+  type BrowserStats,
+  createFrameFeed,
+  type FrameFeed,
+  frameOf,
+  frameRateFor,
+} from "../lib/ftbot/browser-frames";
+import {
+  coast,
+  follow,
+  inView,
+  type GestureMode,
+  NO_ZOOM,
+  pageAt,
+  pan,
+  PINCH_START,
+  pinch,
+  viewAt,
+  type Zoom,
+} from "../lib/ftbot/browser-gestures";
 import { createInputQueue, type InputBody } from "../lib/ftbot/browser-input";
 import { computerStatus, currentComputer, subscribeComputer } from "../lib/ftbot/computer";
 import { native, useMobileTokens } from "../lib/native/native";
@@ -51,6 +71,10 @@ const MOVED = 8;
 const WHEEL_SCALE = 2;
 const DOUBLE_TAP_MS = 450;
 const DOUBLE_TAP_SLOP = 0.02;
+/** A finger held still this long before lifting ends the scroll without momentum. */
+const FLICK_MS = 100;
+/** Spreading with one finger still moves the midpoint half the spread change; a pan travels further than this share. */
+const ONE_SIDED_PINCH = 0.75;
 const CENTER: Pointer = { x: 0.5, y: 0.5 };
 
 export default function BrowserScreen() {
@@ -131,7 +155,7 @@ export default function BrowserScreen() {
             setLive((current) => liveEvent(current, event));
             continue;
           }
-          const next = frameOf(event.data);
+          const next = frameOf(event.data, event.bytes);
           if (!next) continue;
           if (!size) setLive((current) => liveEvent(current, event));
           if (!size || size.width !== next.width || size.height !== next.height) {
@@ -162,6 +186,18 @@ export default function BrowserScreen() {
   }, [route, botId, threadId, attempt]);
 
   useEffect(() => {
+    if (!live.binary || !live.viewerId) return;
+    let asked = LIVE_FPS;
+    const timer = setInterval(() => {
+      const fps = frameRateFor(feed.stats().latencyMs);
+      if (fps === asked) return;
+      asked = fps;
+      void latest.current.act({ type: "frame_rate", fps }).catch(() => undefined);
+    }, 2_000);
+    return () => clearInterval(timer);
+  }, [live.binary, live.viewerId]);
+
+  useEffect(() => {
     input.clear();
   }, [mine]);
 
@@ -171,65 +207,191 @@ export default function BrowserScreen() {
     return { width: frame.width * scale, height: frame.height * scale };
   }, [stage, frame]);
 
+  const [mode, setMode] = useState<GestureMode>("trackpad");
   const pointer = useRef<Pointer>(CENTER);
   const drawn = useRef(new Animated.ValueXY({ x: 0, y: 0 })).current;
+  const zoom = useRef<Zoom>(NO_ZOOM);
+  const zoomScale = useRef(new Animated.Value(1)).current;
+  const zoomShift = useRef(new Animated.ValueXY({ x: 0, y: 0 })).current;
+  const surface = useRef<ComponentRef<typeof View>>(null);
+  const origin = useRef({ x: 0, y: 0 });
+  const measure = () => surface.current?.measureInWindow((x, y) => (origin.current = { x, y }));
   const draw = () => {
     const size = latest.current.shown;
-    if (size) drawn.setValue({ x: pointer.current.x * size.width, y: pointer.current.y * size.height });
+    if (!size) return;
+    const at = viewAt(zoom.current, pointer.current);
+    drawn.setValue({ x: at.x * size.width, y: at.y * size.height });
   };
-  useEffect(draw, [shown?.width, shown?.height]);
+  const applyZoom = (next: Zoom) => {
+    zoom.current = next;
+    const size = latest.current.shown;
+    if (!size) return;
+    zoomScale.setValue(next.scale);
+    zoomShift.setValue({ x: -next.x * size.width * next.scale, y: -next.y * size.height * next.scale });
+    draw();
+  };
+  useEffect(() => applyZoom(zoom.current), [shown?.width, shown?.height]);
+  useEffect(() => applyZoom(NO_ZOOM), [frame?.width, frame?.height]);
 
-  const gesture = useRef({ moved: false, fingers: 1, lastX: 0, lastY: 0 });
+  const glide = useRef<number | null>(null);
+  const stopGlide = () => {
+    if (glide.current !== null) cancelAnimationFrame(glide.current);
+    glide.current = null;
+  };
+  const startGlide = (velocity: { x: number; y: number }, at: { x: number; y: number }) => {
+    stopGlide();
+    let left: { x: number; y: number } | null = velocity;
+    const step = () => {
+      if (!left || !latest.current.mine) return void (glide.current = null);
+      if (Math.round(left.x) || Math.round(left.y)) latest.current.send(scroll(at, left.x, left.y));
+      left = coast(left);
+      glide.current = requestAnimationFrame(step);
+    };
+    glide.current = requestAnimationFrame(step);
+  };
+  useEffect(() => stopGlide, []);
+
+  const gesture = useRef({
+    moved: false,
+    movedAt: 0,
+    fingers: 1,
+    lastX: 0,
+    lastY: 0,
+    start: { x: 0, y: 0 },
+    two: null as {
+      spread: number;
+      first: number;
+      mid: { x: number; y: number };
+      start: { x: number; y: number };
+      kind: "pinch" | "pan" | null;
+    } | null,
+  });
   const lastTap = useRef({ at: 0, pointer: CENTER, clicks: 0 });
-  const latest = useRef({ mine, shown, frame, act, failed, send });
-  latest.current = { mine, shown, frame, act, failed, send };
-  const touches = useMemo(
-    () =>
-      PanResponder.create({
-        onStartShouldSetPanResponder: () => latest.current.mine,
-        onMoveShouldSetPanResponder: () => latest.current.mine,
-        onPanResponderGrant: (_, start) => {
-          gesture.current = { moved: false, fingers: start.numberActiveTouches, lastX: 0, lastY: 0 };
-        },
-        onPanResponderStart: (_, start) => {
-          gesture.current.fingers = Math.max(gesture.current.fingers, start.numberActiveTouches);
-        },
-        onPanResponderMove: (_, move) => {
-          const { shown: size, frame: page } = latest.current;
-          if (!size || !page) return;
-          const now = gesture.current;
-          now.fingers = Math.max(now.fingers, move.numberActiveTouches);
-          if (!now.moved && Math.hypot(move.dx, move.dy) < MOVED) return;
-          now.moved = true;
-          const stepX = move.dx - now.lastX;
-          const stepY = move.dy - now.lastY;
-          now.lastX = move.dx;
-          now.lastY = move.dy;
-          if (now.fingers > 1) {
-            const scale = (page.width / size.width) * WHEEL_SCALE;
-            latest.current.send(scroll(pointerAt(pointer.current, page), -stepX * scale, -stepY * scale));
-            return;
-          }
-          const speed = (Math.hypot(move.vx, move.vy) * 1000) / size.width;
-          pointer.current = movePointer(pointer.current, stepX / size.width, stepY / size.height, speed);
+  const latest = useRef({ mine, shown, frame, act, failed, send, mode });
+  latest.current = { mine, shown, frame, act, failed, send, mode };
+  const touches = useMemo(() => {
+    const viewPoint = (x: number, y: number) => {
+      const size = latest.current.shown!;
+      return { x: (x - origin.current.x) / size.width, y: (y - origin.current.y) / size.height };
+    };
+    const wheel = () => {
+      const { shown: size, frame: page } = latest.current;
+      return (page!.width / size!.width) * (WHEEL_SCALE / zoom.current.scale);
+    };
+    const tap = (at: Pointer) => {
+      const page = latest.current.frame!;
+      const now = Date.now();
+      const before = lastTap.current;
+      const near =
+        Math.abs(before.pointer.x - at.x) <= DOUBLE_TAP_SLOP && Math.abs(before.pointer.y - at.y) <= DOUBLE_TAP_SLOP;
+      const clicks = now - before.at < DOUBLE_TAP_MS && near ? (before.clicks % 3) + 1 : 1;
+      lastTap.current = { at: now, pointer: at, clicks };
+      latest.current.send(click(pointerAt(at, page), clicks));
+    };
+    const twoFingers = (a: { pageX: number; pageY: number }, b: { pageX: number; pageY: number }) => {
+      const now = gesture.current;
+      const size = latest.current.shown!;
+      const spread = Math.hypot(a.pageX - b.pageX, a.pageY - b.pageY);
+      const mid = { x: (a.pageX + b.pageX) / 2, y: (a.pageY + b.pageY) / 2 };
+      now.fingers = 2;
+      now.moved = true;
+      now.movedAt = Date.now();
+      const two = now.two;
+      if (!two || !(two.spread > 0)) {
+        now.two = { spread, first: spread, mid, start: mid, kind: null };
+        return;
+      }
+      const dx = mid.x - two.mid.x;
+      const dy = mid.y - two.mid.y;
+      if (!two.kind) {
+        if (Math.abs(spread / two.first - 1) > PINCH_START) two.kind = "pinch";
+        else {
+          const travel = Math.hypot(mid.x - two.start.x, mid.y - two.start.y);
+          if (travel > MOVED / 2 && travel > Math.abs(spread - two.first) * ONE_SIDED_PINCH) two.kind = "pan";
+        }
+      }
+      if (latest.current.mode === "trackpad" && two.kind === "pan") {
+        const scale = wheel();
+        latest.current.send(scroll(pointerAt(pointer.current, latest.current.frame!), -dx * scale, -dy * scale));
+      } else if (two.kind) {
+        const zoomed = pinch(zoom.current, spread / two.spread, viewPoint(two.mid.x, two.mid.y));
+        applyZoom(pan(zoomed, dx / size.width, dy / size.height));
+        if (latest.current.mode === "trackpad") {
+          pointer.current = inView(zoom.current, pointer.current);
           draw();
-          latest.current.send(hover(pointerAt(pointer.current, page)));
-        },
-        onPanResponderRelease: () => {
-          const { frame: page } = latest.current;
-          if (!page || gesture.current.moved || gesture.current.fingers > 1) return;
-          const now = Date.now();
-          const before = lastTap.current;
-          const near =
-            Math.abs(before.pointer.x - pointer.current.x) <= DOUBLE_TAP_SLOP &&
-            Math.abs(before.pointer.y - pointer.current.y) <= DOUBLE_TAP_SLOP;
-          const clicks = now - before.at < DOUBLE_TAP_MS && near ? (before.clicks % 3) + 1 : 1;
-          lastTap.current = { at: now, pointer: pointer.current, clicks };
-          latest.current.send(click(pointerAt(pointer.current, page), clicks));
-        },
-      }),
-    [],
-  );
+        }
+      }
+      two.spread = spread;
+      two.mid = mid;
+    };
+    return PanResponder.create({
+      onStartShouldSetPanResponder: () => latest.current.mine,
+      onMoveShouldSetPanResponder: () => latest.current.mine,
+      onPanResponderGrant: (event, start) => {
+        stopGlide();
+        measure();
+        gesture.current = {
+          moved: false,
+          movedAt: 0,
+          fingers: start.numberActiveTouches,
+          lastX: 0,
+          lastY: 0,
+          start: { x: event.nativeEvent.pageX, y: event.nativeEvent.pageY },
+          two: null,
+        };
+      },
+      onPanResponderStart: (_, start) => {
+        gesture.current.fingers = Math.max(gesture.current.fingers, start.numberActiveTouches);
+      },
+      onPanResponderMove: (event, move) => {
+        const { shown: size, frame: page } = latest.current;
+        if (!size || !page) return;
+        const now = gesture.current;
+        const fingers = event.nativeEvent.touches;
+        if (fingers.length >= 2) return twoFingers(fingers[0]!, fingers[1]!);
+        if (now.fingers > 1) return;
+        if (!now.moved && Math.hypot(move.dx, move.dy) < MOVED) return;
+        now.moved = true;
+        now.movedAt = Date.now();
+        const stepX = move.dx - now.lastX;
+        const stepY = move.dy - now.lastY;
+        now.lastX = move.dx;
+        now.lastY = move.dy;
+        if (latest.current.mode === "touch") {
+          const scale = wheel();
+          const at = pageAt(zoom.current, viewPoint(now.start.x, now.start.y));
+          latest.current.send(scroll(pointerAt(at, page), -stepX * scale, -stepY * scale));
+          return;
+        }
+        const scale = zoom.current.scale;
+        const speed = (Math.hypot(move.vx, move.vy) * 1000) / (size.width * scale);
+        pointer.current = movePointer(pointer.current, stepX / (size.width * scale), stepY / (size.height * scale), speed);
+        if (zoom.current.scale > 1) applyZoom(follow(zoom.current, pointer.current));
+        else draw();
+        latest.current.send(hover(pointerAt(pointer.current, page)));
+      },
+      onPanResponderRelease: (_, end) => {
+        const { frame: page } = latest.current;
+        if (!page) return;
+        const now = gesture.current;
+        const touch = latest.current.mode === "touch";
+        const scrolled = now.moved && (touch ? now.fingers === 1 : now.two?.kind === "pan");
+        if (scrolled) {
+          if (Date.now() - now.movedAt > FLICK_MS) return;
+          const scale = wheel() * 16;
+          const from = touch ? pageAt(zoom.current, viewPoint(now.start.x, now.start.y)) : pointer.current;
+          startGlide({ x: -end.vx * scale, y: -end.vy * scale }, pointerAt(from, page));
+          return;
+        }
+        if (now.moved || now.fingers > 1) return;
+        if (touch) {
+          pointer.current = pageAt(zoom.current, viewPoint(now.start.x, now.start.y));
+          draw();
+        }
+        tap(pointer.current);
+      },
+    });
+  }, []);
 
   useEffect(() => {
     if (!mine) keyboard.current?.blur();
@@ -385,10 +547,25 @@ export default function BrowserScreen() {
       </View>
       <View style={styles.stage} onLayout={(event) => setStage(event.nativeEvent.layout)}>
         {frame && shown ? (
-          <View style={{ width: shown.width, height: shown.height }} {...touches.panHandlers}>
-            <FrameView feed={feed} label={t`The page the bot's browser shows`} />
+          <View
+            ref={surface}
+            onLayout={measure}
+            style={{ width: shown.width, height: shown.height, overflow: "hidden" }}
+            {...touches.panHandlers}
+          >
+            <Animated.View
+              style={[
+                StyleSheet.absoluteFill,
+                {
+                  transformOrigin: [0, 0, 0],
+                  transform: [{ translateX: zoomShift.x }, { translateY: zoomShift.y }, { scale: zoomScale }],
+                },
+              ]}
+            >
+              <FrameView feed={feed} label={t`The page the bot's browser shows`} />
+            </Animated.View>
             {showStats ? <StatsView feed={feed} /> : null}
-            {mine ? (
+            {mine && mode === "trackpad" ? (
               <Animated.View
                 pointerEvents="none"
                 style={[styles.pointer, { transform: drawn.getTranslateTransform() }]}
@@ -434,9 +611,11 @@ export default function BrowserScreen() {
           onLongPress={() => setShowStats((on) => !on)}
           style={[styles.footnote, styles.note, { color: native.secondaryLabel }]}
         >
-          {mine
-            ? t`Drag to move the pointer, tap to click, and swipe with two fingers to scroll.`
-            : controlLine(live.controller)}
+          {!mine
+            ? controlLine(live.controller)
+            : mode === "trackpad"
+              ? t`Drag to move the pointer, tap to click, swipe with two fingers to scroll, and pinch to zoom.`
+              : t`Tap to click, swipe to scroll, and pinch or drag with two fingers to zoom.`}
         </Text>
       )}
       {mine && keyboardShown ? (
@@ -460,6 +639,11 @@ export default function BrowserScreen() {
           void act({ type: "forward" }).catch(failed),
         )}
         {tool("doc.on.clipboard", "clipboard-outline", t`Paste`, () => void paste())}
+        {mode === "trackpad"
+          ? tool("cursorarrow", "navigate-outline", t`Trackpad mode: switch to touch`, () => setMode("touch"))
+          : tool("hand.point.up.left", "hand-left-outline", t`Touch mode: switch to trackpad`, () =>
+              setMode("trackpad"),
+            )}
         {tool(
           keyboardShown ? "keyboard.chevron.compact.down" : "keyboard",
           "keypad-outline",
