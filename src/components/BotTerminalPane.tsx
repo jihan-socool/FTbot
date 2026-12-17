@@ -64,6 +64,7 @@ export function BotTerminalPane({ botId, botName }: { botId: string; botName: st
     let disposed = false;
     let seq = 0;
     let opened = false;
+    let replaying = false;
     const pending: { data: string; seq: number }[] = [];
     let writes = Promise.resolve();
     const send = (data: string) => {
@@ -82,7 +83,9 @@ export function BotTerminalPane({ botId, botName }: { botId: string; botName: st
     const stopExit = bridge.onExit((exit) => {
       if (exit.botId === botId && !disposed) setStatus({ kind: "exited", code: exit.exitCode });
     });
-    const input = terminal.onData(send);
+    const input = terminal.onData((data) => {
+      if (!replaying) send(data);
+    });
     const resize = terminal.onResize((size) => {
       if (opened) void bridge.resize(botId, size).catch(() => undefined);
     });
@@ -98,7 +101,8 @@ export function BotTerminalPane({ botId, botName }: { botId: string; botName: st
       opened = true;
       setCwd(snapshot.cwd);
       terminal.reset();
-      terminal.write(snapshot.data);
+      replaying = true;
+      terminal.write(snapshot.data, () => { replaying = false; });
       seq = snapshot.seq;
       for (const output of pending.splice(0)) show(output);
       setStatus(snapshot.running ? { kind: "running" } : { kind: "exited", code: 0 });

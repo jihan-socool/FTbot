@@ -18,7 +18,11 @@ vi.mock("@xterm/xterm", () => ({
     open() {}
     focus() {}
     reset() { this.state.resets += 1; this.state.written = []; }
-    write(data: string) { this.state.written.push(data); }
+    write(data: string, done?: () => void) {
+      this.state.written.push(data);
+      if (data.includes("\x1b[c")) this.state.input?.("\x1b[?1;2c");
+      done?.();
+    }
     onData(cb: (data: string) => void) { this.state.input = cb; return { dispose: () => {} }; }
     onResize() { return { dispose: () => {} }; }
     dispose() { this.state.disposed = true; }
@@ -86,6 +90,16 @@ describe("bot terminal pane", () => {
     terminal.input?.("ls\r");
     await act(async () => {});
     expect(bridge.write).toHaveBeenCalledWith("scout", "ls\r");
+  });
+
+  it("does not send the terminal's answers to queries in replayed scrollback", async () => {
+    bridge.open.mockResolvedValue({ botId: "scout", cwd: "~", data: "\x1b[c", seq: 1, running: true });
+    await render();
+    await act(async () => {});
+    expect(bridge.write).not.toHaveBeenCalled();
+    xterm.terminals[0]!.input?.("a");
+    await act(async () => {});
+    expect(bridge.write).toHaveBeenCalledWith("scout", "a");
   });
 
   it("offers a restart when the shell exits", async () => {
