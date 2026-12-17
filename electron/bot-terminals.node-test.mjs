@@ -99,15 +99,17 @@ test("an exited shell reports its code and the next open starts a new one", asyn
   await terminals.dispose();
 });
 
-test("a deleted bot's shell ends at the next open, and dispose ends every shell", async (t) => {
+test("a deleted bot's shell ends at the next open of any terminal, and dispose ends every shell", async (t) => {
   const { terminals, spawned, list, cleanup } = setup();
   t.after(cleanup);
   await terminals.open({ botId: "scout", cols: 80, rows: 24 });
   await terminals.open({ botId: "atlas", cols: 80, rows: 24 });
   list.bots = [{ id: "atlas" }, { id: "nova" }];
-  await terminals.open({ botId: "nova", cols: 80, rows: 24 });
+  await terminals.open({ botId: "atlas", cols: 80, rows: 24 });
   await new Promise((resolve) => setImmediate(resolve));
   assert.deepEqual(spawned[0].killed, ["SIGHUP"]);
+  assert.equal(spawned.length, 2);
+  await terminals.open({ botId: "nova", cols: 80, rows: 24 });
   await terminals.dispose();
   assert.deepEqual(spawned[1].killed, ["SIGHUP"]);
   assert.deepEqual(spawned[2].killed, ["SIGHUP"]);

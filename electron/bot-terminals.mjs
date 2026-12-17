@@ -200,14 +200,20 @@ export function createBotTerminals({ loadPty, bots, dataDir, platform = process.
   };
 
   const open = async ({ botId, cols, rows }) => {
+    const list = await bots().catch((error) => {
+      log(`bots could not be listed: ${error?.message ?? error}`);
+      return null;
+    });
+    if (list) {
+      const present = new Set(list.map((bot) => bot.id));
+      for (const id of shells.keys()) if (!present.has(id)) void close(id);
+    }
     const running = shells.get(botId);
     if (running?.running) {
       running.pty.resize(cols, rows);
       return snapshot(botId, running);
     }
-    const list = await bots();
-    const present = new Set(list.map((bot) => bot.id));
-    for (const id of shells.keys()) if (!present.has(id)) void close(id);
+    if (!list) throw new BotTerminalError("failed");
     const bot = list.find((candidate) => candidate.id === botId);
     if (!bot) throw new BotTerminalError("no-folder");
     const cwd = await folderOf(bot);
