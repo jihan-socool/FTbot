@@ -36,6 +36,13 @@ export function isNewerVersion(candidate, base) {
   return a.pre.localeCompare(b.pre, "en", { numeric: true }) > 0;
 }
 
+/** electron-updater's GitHub provider on a feed with no release: an empty releases.atom fails its XML read with this
+ * message, and a feed whose entries hold no usable release has its own code. */
+export function noReleaseYet(error) {
+  return error?.code === "ERR_UPDATER_NO_PUBLISHED_VERSIONS"
+    || (error?.code === "ERR_XML_MISSED_ELEMENT" && String(error?.message).startsWith("No published versions on GitHub"));
+}
+
 /** Three consecutive hourly failures: the app has gone about three hours without seeing the release feed. */
 export const QUIET_FAILURES_BEFORE_NOTICE = 3;
 
@@ -65,6 +72,15 @@ export function createUpdaterCoordinator(
 
   const routeError = (manual, error) => {
     if (recoveryRequired) return;
+    // The release feed answered but has no release yet (FTbot before its first one): nothing to update to, so it is
+    // up to date, like update-not-available. Counting it as a failure would show every copy a notice within hours.
+    if (noReleaseYet(error) && !downloadOperation && !installOperation && !nativeStagingStarted) {
+      if (error instanceof Error) routedErrors.add(error);
+      if (checkOperation) checkOperation.failed = true;
+      quietFailures = 0;
+      if (checkOwnsState()) setState({ status: "idle" });
+      return;
+    }
     const shown = manual || updateErrorNeedsPerson(error);
     actionOwnsState = shown;
     if (error instanceof Error) routedErrors.add(error);

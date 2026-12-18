@@ -45,4 +45,26 @@ describe("Build FTbot for Mac", () => {
     const summary = macSteps.find((step) => step.name === "Name the build in the run's summary")?.run ?? "";
     for (const part of ["$FTBOT_BUILD_ID", "$FTBOT_BUILD_SHORT", "$FTBOT_BUILD_COMMIT", "basename \"$dmg\"", "shasum -a 256"]) expect(summary).toContain(part);
   });
+
+  it("publishes a release only when asked to, after the Mac build passed, from a GitHub-hosted job", () => {
+    const release = workflow.jobs.release;
+    expect(release.needs).toBe("mac");
+    expect(release["runs-on"]).toBe("ubuntu-24.04");
+    expect(release.permissions).toEqual({ contents: "write" });
+    expect(workflow.jobs.mac.permissions).toBeUndefined();
+    for (const input of [true, false]) for (const result of ["success", "failure", "cancelled", "skipped"]) {
+      const condition = release.if.replace("needs.mac.result", `'${result}'`);
+      expect(interpolate(`\${{ ${condition} }}`, { inputs: { release: input } }), `release=${input} mac=${result}`).toBe(input && result === "success");
+    }
+  });
+
+  it("refuses to release a build that installed copies could not update to", () => {
+    const check = macSteps.find((step) => step.name === "Check a release is signed with Developer ID")!;
+    expect(check.if).toBe("inputs.release");
+    expect(check.run).toContain("Authority=Developer ID Application:");
+    expect(check.run).toContain("latest-mac.yml");
+    const publish = (workflow.jobs.release.steps as Step[]).find((step) => step.name === "Publish")?.run ?? "";
+    expect(publish).toContain('gh release view "v$v"');
+    for (const asset of ["release/*.dmg", "release/*.zip", "release/*.blockmap", "release/latest-mac.yml"]) expect(publish).toContain(asset);
+  });
 });

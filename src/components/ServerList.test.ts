@@ -119,7 +119,7 @@ it("each server saved by hand has the one lend switch: one tap on, one tap off, 
   await act(async () => { await Promise.resolve(); await Promise.resolve(); });
   const lend = row("vps").querySelector("[data-lend-switch]")!;
   expect(lend.textContent).toContain("Let hetzner-1’s bots use this computer");
-  expect(lend.textContent).toContain("Its bots can then see and use the apps on your screen while MausBot is open here.");
+  expect(lend.textContent).toContain("Its bots can then see and use the apps on your screen while FTbot is open here.");
   expect(row("cloud").querySelector("[data-lend-switch], [data-lend-reason]"), "My Cloud lends by its own rules").toBeNull();
   expect(row("mini").querySelector("[data-lend-reason]")?.textContent).toBe("Bots on office-mini can’t use this computer: other people sign in to it too.");
   expect(row("mac").querySelector("[data-lend-reason]")?.textContent).toBe("Bots on Mac at home can’t use this computer: this app isn’t paired with it as its owner.");
@@ -128,7 +128,7 @@ it("each server saved by hand has the one lend switch: one tap on, one tap off, 
   await click(lend.querySelector("[role=switch]"));
   expect(lendComputer.set).toHaveBeenCalledWith("vps", true);
   expect(row("vps").querySelector("[role=switch]")?.getAttribute("aria-checked")).toBe("true");
-  expect(row("vps").querySelector("[data-lend-line]")?.textContent).toBe("On: hetzner-1’s bots can use the apps on your screen while MausBot is open here.");
+  expect(row("vps").querySelector("[data-lend-line]")?.textContent).toBe("On: hetzner-1’s bots can use the apps on your screen while FTbot is open here.");
   await click(buttonIn(row("vps"), "Choose what it can use"));
   expect(props.onComputerAccess).toHaveBeenCalledWith("vps");
   await click(row("vps").querySelector("[role=switch]"));
