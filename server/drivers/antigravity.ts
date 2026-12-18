@@ -335,7 +335,7 @@ const AcpAntigravityDriver = createAcpDriver(support);
 export const AntigravityDriver: ProviderDriver<AcpConfig> = {
   ...AcpAntigravityDriver,
   async create(input: DriverCreateInput<AcpConfig>): Promise<ProviderInstance> {
-    // A rebuilt instance may run another CLI, or the same one after a sign-in made outside MausBot.
+    // A rebuilt instance may run another CLI, or the same one after a sign-in made outside FTbot.
     nativeSignIn.forget(input.instanceId);
     const base = await AcpAntigravityDriver.create(input);
     scheduleAntigravityTempSweep(input.instanceId);
