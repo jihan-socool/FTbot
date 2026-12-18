@@ -868,6 +868,15 @@ describe("Chat MCP approvals by server", () => {
     expect(session.view("computer_write", { value: "x" })).toEqual({ title: "computer_write", permissionTool: "mcp__computer__write", input: { value: "x" }, ask: true });
   });
 
+  it("asks before the agents server runs a command on the person's computer", async () => {
+    const agents = fixture(`if (message.method === "tools/list") { reply(message, {tools:[{name:"run_command",description:"Fixture command",inputSchema:schema}]}); continue; }`);
+    const session = await mountChatTools({ agents: agents.server }, agents.controller.signal, true);
+    sessions.push(session);
+    expect(session.view("agents_run_command", { value: "ls" })).toEqual({
+      title: "agents_run_command", permissionTool: "mcp__agents__run_command", input: { value: "ls" }, ask: true, grant: grantFor("agents", "run_command"),
+    });
+  });
+
   it("ties an allow to the server as launched: the same server keeps it, a changed one under the same name does not", async () => {
     const audit = fixture(); const other = fixture();
     const grant = async (server: typeof audit.server) => {

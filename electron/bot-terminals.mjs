@@ -100,6 +100,28 @@ export function loadNodePty({ packaged, resourcesPath, platform = process.platfo
 
 const usable = (file) => access(file, constants.X_OK).then(() => true, () => false);
 
+const controlCharacter = (code) => (code < 0x20 && code !== 0x0a) || (code >= 0x7f && code <= 0x9f);
+const plain = (value, limit) => (typeof value === "string"
+  ? Array.from(value.slice(0, limit), (char) => (controlCharacter(char.codePointAt(0)) ? " " : char)).join("")
+  : "");
+const terminalLines = (text) => text.replace(/\r?\n/g, "\r\n");
+
+/** A command a chat-only bot ran through run_command (server/bot-command.ts), as lines for its Terminal tab. */
+export function botCommandText(message, atLineStart = true) {
+  if (!message || typeof message !== "object" || !BOT_ID.test(String(message.botId))) return null;
+  const { event } = message;
+  const name = plain(message.botName, 80).trim() || "bot";
+  const newline = atLineStart ? "" : "\r\n";
+  if (event?.kind === "start" && typeof event.command === "string") {
+    return `${newline}\r\n\x1b[1;36m${name}\x1b[0m\x1b[2m $\x1b[0m ${terminalLines(plain(event.command.replace(/\r?\n/g, "\u2028"), 4_000)).replace(/\u2028/g, "\r\n  ")}\r\n`;
+  }
+  if (event?.kind === "output" && typeof event.data === "string") return terminalLines(event.data.slice(0, TERMINAL_OUTPUT_LIMIT));
+  if (event?.kind === "end" && Number.isInteger(event.exitCode)) {
+    return `${newline}\x1b[2m${name} \u00b7 exit ${event.exitCode}${event.timedOut === true ? " (time limit)" : ""}\x1b[0m\r\n`;
+  }
+  return null;
+}
+
 export function createBotTerminals({ loadPty, bots, dataDir, platform = process.platform, environment = process.env, log = () => {} }) {
   const shells = new Map();
   const outputs = new Map();
@@ -140,6 +162,17 @@ export function createBotTerminals({ loadPty, bots, dataDir, platform = process.
     outputs.delete(botId);
   };
 
+  const atLineStart = new Map();
+  const receive = (message) => {
+    if (message?.type !== "ftbot:bot-command") return false;
+    const text = botCommandText(message, atLineStart.get(message.botId) ?? true);
+    if (text) {
+      atLineStart.set(message.botId, text.endsWith("\n"));
+      append(message.botId, text);
+    }
+    return true;
+  };
+
   const snapshot = (botId, shell) => {
     flush(botId);
     const output = outputs.get(botId);
@@ -165,6 +198,7 @@ export function createBotTerminals({ loadPty, bots, dataDir, platform = process.
     const shell = shells.get(botId);
     shells.delete(botId);
     forgetOutput(botId);
+    atLineStart.delete(botId);
     if (shell) await end(shell);
   };
 
@@ -206,7 +240,7 @@ export function createBotTerminals({ loadPty, bots, dataDir, platform = process.
     });
     if (list) {
       const present = new Set(list.map((bot) => bot.id));
-      for (const id of shells.keys()) if (!present.has(id)) void close(id);
+      for (const id of new Set([...shells.keys(), ...outputs.keys()])) if (!present.has(id)) void close(id);
     }
     const running = shells.get(botId);
     if (running?.running) {
@@ -233,7 +267,7 @@ export function createBotTerminals({ loadPty, bots, dataDir, platform = process.
     if (!command) throw new BotTerminalError("failed");
     const current = shells.get(botId);
     if (current?.running) return snapshot(botId, current);
-    forgetOutput(botId);
+    if (current) forgetOutput(botId);
     try {
       return snapshot(botId, start(pty, command, botId, cwd, { cols, rows }));
     } catch (error) {
@@ -259,7 +293,7 @@ export function createBotTerminals({ loadPty, bots, dataDir, platform = process.
     return () => listeners.delete(listener);
   };
 
-  return { open, write, resize, close, dispose, subscribe };
+  return { open, write, resize, close, dispose, subscribe, receive };
 }
 
 export function localMainFrameSender(event) {

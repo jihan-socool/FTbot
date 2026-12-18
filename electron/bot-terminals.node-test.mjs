@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
 import {
-  TERMINAL_INPUT_LIMIT, createBotTerminals, decodeSize, decodeWrite, homeRelative, registerBotTerminalIpc, scrollbackTail, shellCandidates, shellEnvironment,
+  TERMINAL_INPUT_LIMIT, botCommandText, createBotTerminals, decodeSize, decodeWrite, homeRelative, registerBotTerminalIpc, scrollbackTail, shellCandidates, shellEnvironment,
 } from "./bot-terminals.mjs";
 
 const POSIX_SHELL = { skip: process.platform === "win32" && "the fake shell is /bin/sh, which a Windows host does not have" };
@@ -164,4 +164,32 @@ test("only an allowed sender reaches the shell, and output goes to the pages tha
   listener("output", { botId: "scout", data: "x", seq: 1 });
   assert.deepEqual(calls, [["open", { botId: "scout", cols: 80, rows: 24 }], ["write", { botId: "scout", data: "pwd\r" }]]);
   assert.deepEqual(sent, [["bot-terminal:output", { botId: "scout", data: "x", seq: 1 }]]);
+});
+
+test("a bot's run_command shows in its own Terminal tab, without a shell and apart from other bots", async (t) => {
+  const { terminals, spawned, events, cleanup } = setup();
+  t.after(cleanup);
+  const command = (event) => terminals.receive({ type: "ftbot:bot-command", botId: "scout", botName: "Scout", event });
+  assert.equal(command({ kind: "start", command: "ls\n\u001b[2Jpwd" }), true);
+  command({ kind: "output", data: "a.txt\nb.txt" });
+  command({ kind: "end", exitCode: 0, timedOut: false });
+  assert.equal(terminals.receive({ type: "other" }), false);
+  await new Promise((resolve) => setTimeout(resolve, 40));
+  assert.equal(spawned.length, 0);
+  const shown = events.map(([, payload]) => payload.data).join("");
+  assert.equal(shown, "\r\n\u001b[1;36mScout\u001b[0m\u001b[2m $\u001b[0m ls\r\n   [2Jpwd\r\na.txt\r\nb.txt\r\n\u001b[2mScout \u00b7 exit 0\u001b[0m\r\n");
+  assert.ok(events.every(([, payload]) => payload.botId === "scout"));
+  const opened = await terminals.open({ botId: "scout", cols: 80, rows: 24 });
+  assert.equal(opened.data, shown);
+  assert.equal(spawned.length, 1);
+  assert.deepEqual(spawned[0].written, []);
+  const other = await terminals.open({ botId: "atlas", cols: 80, rows: 24 });
+  assert.equal(other.data, "");
+  await terminals.dispose();
+});
+
+test("run_command messages for an unknown bot id or event are dropped", () => {
+  assert.equal(botCommandText({ botId: "../x", event: { kind: "output", data: "x" } }), null);
+  assert.equal(botCommandText({ botId: "scout", event: { kind: "end", exitCode: "0" } }), null);
+  assert.equal(botCommandText({ botId: "scout", botName: "S", event: { kind: "end", exitCode: 124, timedOut: true } }, false), "\r\n\u001b[2mS \u00b7 exit 124 (time limit)\u001b[0m\r\n");
 });

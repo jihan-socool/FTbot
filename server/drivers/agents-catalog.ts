@@ -335,6 +335,20 @@ const TOOL_DEFINITIONS = [
     },
   },
   {
+    name: "run_command",
+    description:
+      "Run a shell command on the person's own computer, in your working folder, and get its exit code, stdout and stderr back as text. The person sees each command and its output in your Terminal tab. Use it for command-line work: listing or searching files, running a script, git, installing a package. It runs non-interactively in a login shell, so a command that waits for input or never ends is stopped at its time limit; start a long job detached (`nohup <command> > job.log 2>&1 &`) and check its log later.",
+    inputSchema: {
+      type: "object",
+      additionalProperties: false,
+      properties: {
+        command: { type: "string", description: "The shell command to run, for example: ls -la && git status" },
+        timeout_seconds: { type: "integer", description: "How long it may run before it is stopped. Default 60, at most 300." },
+      },
+      required: ["command"],
+    },
+  },
+  {
     name: "attach_file",
     description:
       `Attach a finished file to the chat so the user can preview and download it: an image, video, audio clip, PDF, spreadsheet, slide deck or other document you made. Pass its path: a path inside your computer's /home/cua/workspace (for example /home/cua/workspace/report.pdf), or a file in your working folder. Do this instead of pasting a VM path as a link; a path inside a VM cannot be opened from chat. Supported: images (png, jpg, gif, webp), video (mp4, webm, mov), audio (mp3, m4a, aac, wav, ogg, opus, flac), pdf, Word/Excel/PowerPoint and OpenDocument files, csv, tsv, txt, md, json, rtf, and archives (zip, rar, 7z, tar, gz, tgz, bz2, xz). Up to ${limitMegabytes(FILE_MAX_BYTES)} MB (images 10 MB). Finish writing the file first, then call this directly: it reports an error if the file is missing, so you do not need to list or open the folder to check.`,
@@ -851,8 +865,11 @@ const NO_LOCAL_VM_SURFACE = {
   description: "auto = suitable configured computer, cloud = the bot's cloud computer or self-hosted VPS, local = user's own desktop, browser = built-in browser. Omit to list. This server cannot give a bot a Local VM, so vm is not a place here.",
 };
 
+const THIS_COMPUTER_SHELL_TOOL_NAMES = new Set(["run_command"]);
+
 export function availableTools(profile: CatalogProfile) {
-  const tools = withoutToolsOff(catalogTools(profile), profile.toolsOff ?? []);
+  const tools = withoutToolsOff(catalogTools(profile), profile.toolsOff ?? [])
+    .filter((tool) => profile.thisComputerShell === true || !THIS_COMPUTER_SHELL_TOOL_NAMES.has(tool.name));
   const placed = profile.cloudHome
     ? tools.filter(tool => !LOCAL_VM_TOOL_NAMES.has(tool.name)).map(tool => tool.name === "select_computer"
       ? { ...tool, inputSchema: { ...tool.inputSchema, properties: { surface: CLOUD_HOME_SURFACE } } }
