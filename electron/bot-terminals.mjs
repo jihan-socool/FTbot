@@ -105,6 +105,15 @@ const plain = (value, limit) => (typeof value === "string"
   ? Array.from(value.slice(0, limit), (char) => (controlCharacter(char.codePointAt(0)) ? " " : char)).join("")
   : "");
 const terminalLines = (text) => text.replace(/\r?\n/g, "\r\n");
+// Security: a bot's command output shares the Terminal tab with the person's own shell. xterm answers a query
+// (cursor position, device attributes, DECRQSS, colours) by typing into that shell, and other sequences move the cursor
+// over its prompt, switch character sets or reach the clipboard. Only colour (SGR) and line control stay; a sequence cut
+// off at a chunk's end is dropped or, past its ESC, shows as text.
+const ESCAPE_SEQUENCE = /\u001b\[[0-?]*[ -/]*[@-~]|\u009b[0-?]*[ -/]*[@-~]|(?:\u001b[\]PX^_]|[\u0090\u0098\u009d-\u009f])[\s\S]*?(?:\u0007|\u001b\\|\u009c)|\u001b[ -/]*[0-~]/g;
+const COLOUR = /^\u001b\[[0-9;:]*m$/;
+const OUTPUT_CONTROL = /[\u0000-\u0007\u000b\u000c\u000e-\u001f\u007f-\u009f]/g;
+const outputText = (data) => data.replace(ESCAPE_SEQUENCE, (sequence) => (COLOUR.test(sequence) ? sequence : ""))
+  .replace(/\u001b(?!\[[0-9;:]*m)/g, "").replace(OUTPUT_CONTROL, (char) => (char === "\u001b" ? char : ""));
 
 /** A command a chat-only bot ran through run_command (server/bot-command.ts), as lines for its Terminal tab. */
 export function botCommandText(message, atLineStart = true) {
@@ -115,7 +124,7 @@ export function botCommandText(message, atLineStart = true) {
   if (event?.kind === "start" && typeof event.command === "string") {
     return `${newline}\r\n\x1b[1;36m${name}\x1b[0m\x1b[2m $\x1b[0m ${terminalLines(plain(event.command.replace(/\r?\n/g, "\u2028"), 4_000)).replace(/\u2028/g, "\r\n  ")}\r\n`;
   }
-  if (event?.kind === "output" && typeof event.data === "string") return terminalLines(event.data.slice(0, TERMINAL_OUTPUT_LIMIT));
+  if (event?.kind === "output" && typeof event.data === "string") return terminalLines(outputText(event.data.slice(0, TERMINAL_OUTPUT_LIMIT)));
   if (event?.kind === "end" && Number.isInteger(event.exitCode)) {
     return `${newline}\x1b[2m${name} \u00b7 exit ${event.exitCode}${event.timedOut === true ? " (time limit)" : ""}\x1b[0m\r\n`;
   }

@@ -193,3 +193,14 @@ test("run_command messages for an unknown bot id or event are dropped", () => {
   assert.equal(botCommandText({ botId: "scout", event: { kind: "end", exitCode: "0" } }), null);
   assert.equal(botCommandText({ botId: "scout", botName: "S", event: { kind: "end", exitCode: 124, timedOut: true } }, false), "\r\n\u001b[2mS \u00b7 exit 124 (time limit)\u001b[0m\r\n");
 });
+
+test("a bot command's output shows as text and colour only: nothing in it can query the terminal, move the cursor or reach the clipboard", () => {
+  const shown = (data) => botCommandText({ botId: "scout", event: { kind: "output", data } });
+  // Queries xterm would answer into the person's shell: cursor position, device attributes, DECRQSS, a colour query.
+  assert.equal(shown("a\u001b[6nb\u001b[cc\u001b[>0cd\u001bP$qm\u001b\\e\u001b]11;?\u0007f"), "abcdef");
+  // Cursor moves, clearing, the alternate screen, a window title, OSC 52 clipboard and 8-bit CSI.
+  assert.equal(shown("x\u001b[2J\u001b[H\u001b[?1049h\u001b]0;title\u0007\u001b]52;c;aGk=\u001b\\\u009b6ny"), "xy");
+  // Shift-out (another character set), a bell, and a sequence cut off at the end of a chunk.
+  assert.equal(shown("p\u000eq\u0007r\u001b["), "pqr");
+  assert.equal(shown("\u001b[1;31mred\u001b[0m\tdone\r\n50%\r100%\b"), "\u001b[1;31mred\u001b[0m\tdone\r\n50%\r100%\b");
+});
