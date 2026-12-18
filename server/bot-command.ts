@@ -91,7 +91,7 @@ export async function runBotCommand(input: {
     if (child.exitCode !== null || child.signalCode !== null || killTimer) return;
     const group = (signal: NodeJS.Signals) => { try { process.kill(-child.pid!, signal); } catch { child.kill(signal); } };
     group("SIGTERM");
-    killTimer = setTimeout(() => group("SIGKILL"), KILL_GRACE_MS);
+    killTimer = setTimeout(() => group("SIGKILL"), KILL_GRACE_MS).unref();
   };
   const deadline = setTimeout(() => { timedOut = true; stop(); }, seconds * 1000);
   input.signal?.addEventListener("abort", stop, { once: true });
@@ -110,7 +110,6 @@ export async function runBotCommand(input: {
     return { exitCode, stdout: clipExecOutput(captured.stdout), stderr: clipExecOutput(captured.stderr), timedOut };
   } finally {
     clearTimeout(deadline);
-    if (killTimer) clearTimeout(killTimer);
     if (outputGrace) clearTimeout(outputGrace);
     input.signal?.removeEventListener("abort", stop);
   }

@@ -1,4 +1,4 @@
-import { mkdtempSync, realpathSync, rmSync } from "node:fs";
+import { mkdtempSync, readFileSync, realpathSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
@@ -66,6 +66,15 @@ describe("a bot's run_command", () => {
     const result = await runBotCommand({ command: "yes 中文 | head -n 30000", cwd: temp(), env });
     expect(result.stdout).not.toContain("\uFFFD");
     expect(result.stdout.startsWith("中文\n中文\n")).toBe(true);
+  });
+
+  posix("still kills a stopped command's child that ignores the stop signal", async () => {
+    const cwd = temp();
+    const result = await runBotCommand({ command: "sh -c 'trap \"\" TERM; echo $$ > child.pid; while :; do sleep 0.1; done' & wait", cwd, env, timeoutSeconds: 1 });
+    expect(result.timedOut).toBe(true);
+    const pid = Number(readFileSync(join(cwd, "child.pid"), "utf8"));
+    await new Promise((resolve) => setTimeout(resolve, 3_000));
+    expect(() => process.kill(pid, 0)).toThrow();
   });
 
   posix("stops when the turn stops", async () => {
