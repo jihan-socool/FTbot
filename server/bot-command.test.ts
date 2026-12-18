@@ -55,6 +55,19 @@ describe("a bot's run_command", () => {
     expect(Date.now() - started).toBeLessThan(10_000);
   });
 
+  posix("returns once the shell exits, even when a background job still holds the output", async () => {
+    const started = Date.now();
+    const result = await runBotCommand({ command: "sleep 30 & echo started", cwd: temp(), env, timeoutSeconds: 20 });
+    expect(result).toMatchObject({ exitCode: 0, stdout: "started\n", timedOut: false });
+    expect(Date.now() - started).toBeLessThan(5_000);
+  });
+
+  posix("keeps a character whole when it is split across output chunks", async () => {
+    const result = await runBotCommand({ command: "yes 中文 | head -n 30000", cwd: temp(), env });
+    expect(result.stdout).not.toContain("\uFFFD");
+    expect(result.stdout.startsWith("中文\n中文\n")).toBe(true);
+  });
+
   posix("stops when the turn stops", async () => {
     const stop = new AbortController();
     const running = runBotCommand({ command: "sleep 30", cwd: temp(), env, signal: stop.signal });

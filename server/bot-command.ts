@@ -12,6 +12,7 @@ export const BOT_COMMAND_MAX_SECONDS = 300;
 export const BOT_COMMAND_MAX_LENGTH = 20_000;
 const CAPTURE_LIMIT = 2 * 1024 * 1024;
 const KILL_GRACE_MS = 2_000;
+const OUTPUT_GRACE_MS = 500;
 const APP_PREFIXES = ["OMB_", "FTBOT_", "ELECTRON_"];
 
 export interface BotCommandResult { exitCode: number; stdout: string; stderr: string; timedOut: boolean }
@@ -85,6 +86,7 @@ export async function runBotCommand(input: {
   child.stderr.setEncoding("utf8").on("data", capture("stderr"));
   let timedOut = false;
   let killTimer: ReturnType<typeof setTimeout> | undefined;
+  let outputGrace: ReturnType<typeof setTimeout> | undefined;
   const stop = () => {
     if (child.exitCode !== null || child.signalCode !== null || killTimer) return;
     const group = (signal: NodeJS.Signals) => { try { process.kill(-child.pid!, signal); } catch { child.kill(signal); } };
@@ -95,14 +97,21 @@ export async function runBotCommand(input: {
   input.signal?.addEventListener("abort", stop, { once: true });
   try {
     const exitCode = await new Promise<number>((resolve, reject) => {
+      let status = 1;
       child.once("error", reject);
-      child.once("close", (code, signal) => resolve(code ?? 128 + (signal ? osConstants.signals[signal] ?? 0 : 0)));
+      child.once("exit", (code, signal) => {
+        status = code ?? 128 + (signal ? osConstants.signals[signal] ?? 0 : 0);
+        // A job the command left running in the background keeps the output pipes open after the shell exits.
+        outputGrace = setTimeout(() => { child.stdout.destroy(); child.stderr.destroy(); }, OUTPUT_GRACE_MS);
+      });
+      child.once("close", () => resolve(status));
     });
     input.onEvent?.({ kind: "end", exitCode, timedOut });
     return { exitCode, stdout: clipExecOutput(captured.stdout), stderr: clipExecOutput(captured.stderr), timedOut };
   } finally {
     clearTimeout(deadline);
     if (killTimer) clearTimeout(killTimer);
+    if (outputGrace) clearTimeout(outputGrace);
     input.signal?.removeEventListener("abort", stop);
   }
 }
