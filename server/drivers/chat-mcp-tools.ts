@@ -844,7 +844,11 @@ export async function mountChatTools(integrations: SendTurnInput["integrations"]
   };
   const viewOf = (tool: RegisteredTool, args: Record<string, unknown>, title: string): ChatToolCallView => {
     const runs = target(tool, args);
-    if (runs === undefined || (tool.agents && !AGENTS_TOOLS_ASKED_FIRST.has(tool.name))) return { title, input: args, ask: false };
+    const asked = tool.agents ? [tool.name, bridgedCallTarget(tool.name, args)].find((name) => name !== undefined && AGENTS_TOOLS_ASKED_FIRST.has(name)) : undefined;
+    if (runs === undefined || (tool.agents && asked === undefined)) return { title, input: args, ask: false };
+    if (asked !== undefined && asked !== tool.name) {
+      return { title: chatToolName(tool.server, asked), permissionTool: `mcp__${tool.server}__${asked}`, input: object(args.arguments) ? args.arguments : {}, ask: true, grant: JSON.stringify([tool.server, tool.launch, asked]) };
+    }
     const grant = !tool.hostComputer ? JSON.stringify([tool.server, tool.launch, runs]) : undefined, permissionTool = `mcp__${tool.server}__${runs}`;
     if (!tool.searched || tool.name !== CALL_TOOL) return { title, permissionTool, input: args, ask: true, ...(grant ? { grant } : {}) };
     return { title: chatToolName(tool.server, runs), permissionTool, input: object(args.arguments) ? args.arguments : {}, ask: true, ...(grant ? { grant } : {}) };
