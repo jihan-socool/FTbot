@@ -40,7 +40,7 @@ export function isNewerVersion(candidate, base) {
  * message, and a feed whose entries hold no usable release has its own code. */
 export function noReleaseYet(error) {
   return error?.code === "ERR_UPDATER_NO_PUBLISHED_VERSIONS"
-    || (error?.code === "ERR_XML_MISSED_ELEMENT" && /^No published versions on GitHub/.test(String(error?.message)));
+    || (error?.code === "ERR_XML_MISSED_ELEMENT" && String(error?.message).startsWith("No published versions on GitHub"));
 }
 
 /** Three consecutive hourly failures: the app has gone about three hours without seeing the release feed. */
