@@ -77,13 +77,12 @@ export async function runBotCommand(input: {
   const child = spawn(shell, ["-lc", command], { cwd: input.cwd, env, detached: true, stdio: ["ignore", "pipe", "pipe"] });
   input.onEvent?.({ kind: "start", command });
   const captured = { stdout: "", stderr: "" };
-  const capture = (stream: "stdout" | "stderr") => (chunk: Buffer) => {
-    const text = chunk.toString("utf8");
+  const capture = (stream: "stdout" | "stderr") => (text: string) => {
     if (captured[stream].length < CAPTURE_LIMIT) captured[stream] += text;
     input.onEvent?.({ kind: "output", data: text });
   };
-  child.stdout.on("data", capture("stdout"));
-  child.stderr.on("data", capture("stderr"));
+  child.stdout.setEncoding("utf8").on("data", capture("stdout"));
+  child.stderr.setEncoding("utf8").on("data", capture("stderr"));
   let timedOut = false;
   let killTimer: ReturnType<typeof setTimeout> | undefined;
   const stop = () => {
