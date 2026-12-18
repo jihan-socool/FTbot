@@ -90,20 +90,19 @@ describe("what a CI run proves", () => {
     expect(judgeRun(green())).toBe("green");
     expect(judgeRun(scoped())).toBe("scoped");
     expect(judgeRun([gate("success")])).toBe("scoped");
-    expect(judgeRun([gate("success"), vitest("ubuntu-latest", "success"), vitest("windows-latest", "skipped")])).toBe("scoped");
+    expect(judgeRun([gate("success"), vitest("ubuntu-latest", "success"), vitest("macos-latest", "skipped")])).toBe("scoped");
   });
 
   it("is partial when only some platforms' shards ran, as on a push to main or in a merge group", () => {
     expect(judgeRun(mainLane())).toBe("partial");
     expect(judgeRun(green().filter((job) => job.name !== "vitest (macos-latest, shard 5/5)"))).toBe("partial");
-    expect(judgeRun([...mainLane(), ...shards("windows-latest")])).toBe("partial");
   });
 
   it("tells a runner that never came from a test that failed", () => {
     expect(judgeRun(runnerLost())).toBe("runner-lost");
     expect(judgeRun(red())).toBe("red");
     // one lost runner does not excuse a real failure next to it
-    expect(judgeRun([...runnerLost(), vitest("windows-latest", "failure")])).toBe("red");
+    expect(judgeRun([...runnerLost(), vitest("ubuntu-latest", "failure")])).toBe("red");
     // a job that failed in "Set up job" did get a runner
     expect(judgeRun([gate("failure"), vitest("macos-latest", "failure", [{ status: "completed", conclusion: "failure" }])])).toBe("red");
     // the gate alone failing (a static check) is red
