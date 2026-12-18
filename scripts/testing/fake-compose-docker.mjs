@@ -5,6 +5,9 @@ import { spawnSync } from "node:child_process";
 import { appendFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
+// FAKE_DOCKER_DELAY_MS: how long each call takes to start, as a busy machine's docker CLI does.
+const delay = Number(process.env.FAKE_DOCKER_DELAY_MS ?? 0);
+if (delay > 0) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, delay);
 const dir = process.env.FAKE_DOCKER_DIR;
 const stateFile = join(dir, "state.json");
 const state = JSON.parse(readFileSync(stateFile, "utf8"));
