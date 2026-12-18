@@ -34,7 +34,7 @@ test("checks a folder before sharing: too broad, private, FTbot's own, or alread
   const s = setup(t);
   mkdirSync(join(s.home, ".ssh"), { recursive: true });
   mkdirSync(join(s.home, ".ftbot", "files"), { recursive: true });
-  mkdirSync(join(s.home, "Documents", "FTbot"), { recursive: true });
+  mkdirSync(join(s.home, "Documents", "MausBot"), { recursive: true });
   assert.equal((await s.service.check(s.home)).refusal, "too-broad");
   assert.equal((await s.service.check(join(s.home, ".ssh"))).refusal, "private");
   for (const cli of [".claude", ".codex", ".gemini", ".grok"]) {
@@ -94,7 +94,7 @@ test("repeated output failures reach the Files state and clear after a successfu
   s.cloud.client.download = download;
   await s.service.pass();
   assert.equal(s.service.state().outputs.problem, null);
-  assert.equal(readFileSync(join(s.home, "Documents", "FTbot", "Owl", "Report", "report.md"), "utf8"), "the report");
+  assert.equal(readFileSync(join(s.home, "Documents", "MausBot", "Owl", "Report", "report.md"), "utf8"), "the report");
 });
 
 test("only a folder this computer shared is ever synced: one My Cloud names for it is never read or written", async (t) => {
@@ -183,7 +183,7 @@ test("bots' work from now on comes to Documents/MausBot/<bot>/<conversation>; ol
   s.cloud.put(recent.id, "plan.md", "the plan");
   s.cloud.put(old.id, "old.md", "old work");
   await s.service.pass();
-  const owl = join(s.home, "Documents", "FTbot", "Owl");
+  const owl = join(s.home, "Documents", "MausBot", "Owl");
   assert.deepEqual(readdirSync(owl), ["Q3- plan-"]);
   assert.equal(readFileSync(join(owl, "Q3- plan-", "plan.md"), "utf8"), "the plan");
   assert.equal(s.service.state().outputs.folders, 1);

@@ -10,8 +10,8 @@ import { locales } from "./index";
 
 const RETIRED: ReadonlyArray<readonly [string, RegExp, string]> = [
   ["OMB Cloud", /OMB Cloud/i, "FTbot Cloud"],
-  ["FTbot Cloud", /FTbot Cloud/i, "FTbot Cloud"],
-  ["FTbot Pro", /MausBot Pro\b/, "FTbot Cloud"],
+  ["MausBot Cloud", /MausBot Cloud/, "FTbot Cloud"],
+  ["FTbot Pro", /(?:MausBot|FTbot) Pro\b/, "FTbot Cloud"],
   // \b before "_" fails, so environment names such as OMB_PUBLIC_IPV4 pass.
   ["OMB", /\bOMB\b/, "FTbot"],
   ["Cloud box", /Cloud box/i, "cloud desktop"],
@@ -118,7 +118,7 @@ describe("one name per thing", () => {
       Object.entries(pack)
         .filter(([key]) => !PENDING_KEY_PREFIXES.some((prefix) => key.startsWith(prefix)))
         .filter(([key, value]) => /\bOMB\b|\bT3\b/.test(value!) || productNames.some(([, pattern]) => pattern.test(value!))
-          || (/MausBot Cloud/.test((en as Record<string, string>)[key]!) && !/MausBot Cloud/.test(value!))
+          || (/FTbot Cloud/.test((en as Record<string, string>)[key]!) && !/FTbot Cloud/.test(value!))
           || (/boat/i.test(value!) && !/\bboats?\b/i.test((en as Record<string, string>)[key]!)))
         .map(([key]) => `${code}: ${key}`));
     expect([...new Set(offending)]).toEqual([]);
@@ -138,7 +138,7 @@ describe("one name per thing", () => {
   });
 
   it("the public docs name FTbot Cloud and the Cloud as the app does", () => {
-    const names = new Set(["OMB Cloud", "FTbot Cloud", "FTbot Pro", "Connect to my Cloud", "your Cloud", "my Cloud"]);
+    const names = new Set(["OMB Cloud", "MausBot Cloud", "FTbot Pro", "Connect to my Cloud", "your Cloud", "my Cloud"]);
     const cloudNames = RETIRED.filter(([word]) => names.has(word));
     const pages = (dir: string): string[] => readdirSync(dir).flatMap((name) => {
       const path = join(dir, name);
@@ -185,7 +185,7 @@ describe("one name per thing", () => {
 
   it("the check catches each retired word, and lets own-key Boat and env names through", () => {
     for (const bad of [
-      "Sign in to OMB Cloud", "Sign in to FTbot Cloud", "Get FTbot Pro", "FTbot Pro plans",
+      "Sign in to OMB Cloud", "Sign in to MausBot Cloud", "Get FTbot Pro", "FTbot Pro plans",
       "restart OMB", "Cloud box", "Hosted desktop", "Run it in its cloud VM", "Boat cloud runner",
       "Open your Cloud dashboard", "Connect to my Cloud", "Your Cloud is ready", "Let my Cloud use this Mac",
       "Local (this computer)", "Choose Cloud to wake", "Auto, Cloud or Browser", "including one from T3",
