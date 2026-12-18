@@ -30,3 +30,13 @@ describe("the Local VM's tools", () => {
     expect(surfaces({ ...PROFILE, localVm: true })).toContain("vm");
   });
 });
+
+describe("run_command on this computer", () => {
+  const names = (profile: CatalogProfile) => availableTools(profile).map((tool) => tool.name);
+
+  it("is listed only when the desktop app says the engine has no shell of its own", () => {
+    expect(names({ ...PROFILE, thisComputerShell: true })).toContain("run_command");
+    expect(names({ ...PROFILE, thisComputerShell: false })).not.toContain("run_command");
+    expect(names(PROFILE)).not.toContain("run_command");
+  });
+});

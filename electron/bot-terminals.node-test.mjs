@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
 import {
-  TERMINAL_INPUT_LIMIT, createBotTerminals, decodeSize, decodeWrite, homeRelative, registerBotTerminalIpc, scrollbackTail, shellCandidates, shellEnvironment,
+  TERMINAL_INPUT_LIMIT, botCommandText, createBotTerminals, decodeSize, decodeWrite, homeRelative, registerBotTerminalIpc, scrollbackTail, shellCandidates, shellEnvironment,
 } from "./bot-terminals.mjs";
 
 const POSIX_SHELL = { skip: process.platform === "win32" && "the fake shell is /bin/sh, which a Windows host does not have" };
@@ -164,4 +164,51 @@ test("only an allowed sender reaches the shell, and output goes to the pages tha
   listener("output", { botId: "scout", data: "x", seq: 1 });
   assert.deepEqual(calls, [["open", { botId: "scout", cols: 80, rows: 24 }], ["write", { botId: "scout", data: "pwd\r" }]]);
   assert.deepEqual(sent, [["bot-terminal:output", { botId: "scout", data: "x", seq: 1 }]]);
+});
+
+test("a bot's run_command shows in its own Terminal tab, without a shell and apart from other bots", async (t) => {
+  const { terminals, spawned, events, cleanup } = setup();
+  t.after(cleanup);
+  const command = (event) => terminals.receive({ type: "ftbot:bot-command", botId: "scout", botName: "Scout", event });
+  assert.equal(command({ kind: "start", command: "ls\n\u001b[2Jpwd" }), true);
+  command({ kind: "output", data: "a.txt\nb.txt" });
+  command({ kind: "end", exitCode: 0, timedOut: false });
+  assert.equal(terminals.receive({ type: "other" }), false);
+  await new Promise((resolve) => setTimeout(resolve, 40));
+  assert.equal(spawned.length, 0);
+  const shown = events.map(([, payload]) => payload.data).join("");
+  assert.equal(shown, "\r\n\u001b[1;36mScout\u001b[0m\u001b[2m $\u001b[0m ls\r\n   [2Jpwd\r\na.txt\r\nb.txt\r\n\u001b[2mScout \u00b7 exit 0\u001b[0m\r\n");
+  assert.ok(events.every(([, payload]) => payload.botId === "scout"));
+  const opened = await terminals.open({ botId: "scout", cols: 80, rows: 24 });
+  assert.equal(opened.data, shown);
+  assert.equal(spawned.length, 1);
+  assert.deepEqual(spawned[0].written, []);
+  const other = await terminals.open({ botId: "atlas", cols: 80, rows: 24 });
+  assert.equal(other.data, "");
+  await terminals.dispose();
+});
+
+test("run_command messages for an unknown bot id or event are dropped", () => {
+  assert.equal(botCommandText({ botId: "../x", event: { kind: "output", data: "x" } }), null);
+  assert.equal(botCommandText({ botId: "scout", event: { kind: "end", exitCode: "0" } }), null);
+  assert.equal(botCommandText({ botId: "scout", botName: "S", event: { kind: "end", exitCode: 124, timedOut: true } }, false), "\r\n\u001b[2mS \u00b7 exit 124 (time limit)\u001b[0m\r\n");
+});
+
+test("a bot command's output shows as text and colour only: nothing in it can query the terminal, move the cursor or reach the clipboard", () => {
+  const shown = (data) => botCommandText({ botId: "scout", event: { kind: "output", data } });
+  // Queries xterm would answer into the person's shell: cursor position, device attributes, DECRQSS, a colour query.
+  assert.equal(shown("a\u001b[6nb\u001b[cc\u001b[>0cd\u001bP$qm\u001b\\e\u001b]11;?\u0007f"), "abcdef");
+  // Cursor moves, clearing, the alternate screen, a window title, OSC 52 clipboard and 8-bit CSI.
+  assert.equal(shown("x\u001b[2J\u001b[H\u001b[?1049h\u001b]0;title\u0007\u001b]52;c;aGk=\u001b\\\u009b6ny"), "xy");
+  // Shift-out (another character set), a bell, and a sequence cut off at the end of a chunk.
+  assert.equal(shown("p\u000eq\u0007r\u001b["), "pqr");
+  assert.equal(shown("\u001b[1;31mred\u001b[0m\tdone\r\n50%\r100%\b"), "\u001b[1;31mred\u001b[0m\tdone\r\n50%\r100%\b");
+});
+
+test("output full of unclosed OSC sequences is filtered in linear time", () => {
+  const data = "\u001b]0;".repeat(65536);
+  const started = performance.now();
+  const shown = botCommandText({ botId: "scout", event: { kind: "output", data } });
+  assert.ok(performance.now() - started < 1000);
+  assert.equal(shown, "0;".repeat(65536));
 });
