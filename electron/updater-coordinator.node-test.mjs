@@ -3,6 +3,7 @@ import test from "node:test";
 
 import { deferred, downloadInto, elevatedHarness, errorStates, found, harness, settle, SUM } from "./updater-test-fixture.mjs";
 import { installDetail } from "./update-words.mjs";
+import { noReleaseYet, QUIET_FAILURES_BEFORE_NOTICE } from "./updater-coordinator.mjs";
 
 test("elevated-install wording survives terminal handoff and its staged card", async () => {
   const { h } = elevatedHarness(async () => ({ ok: false, reason: "refused", ...installDetail("native.update.noAdmin") }));
@@ -925,4 +926,50 @@ test("the check-failure notice stays up while the next hourly check runs, and a 
   };
   await h.coordinator.check(true);
   assert.deepEqual(h.states.slice(before).map((entry) => entry.status), ["checking", "idle"]);
+});
+
+/** electron-updater's failed check: it emits `error`, then rejects with the same error. */
+function failingCheck(h, error) {
+  h.updater.checkForUpdates = () => {
+    h.updater.emit("checking-for-update");
+    h.updater.emit("error", error);
+    return Promise.reject(error);
+  };
+}
+const codedError = (message, code) => Object.assign(new Error(message), { code });
+
+test("hourly checks that keep failing show a notice on the third, and the first that reaches the feed clears it", async () => {
+  const h = harness();
+  failingCheck(h, codedError("net::ERR_INTERNET_DISCONNECTED", "ERR_NETWORK"));
+  for (let i = 1; i < QUIET_FAILURES_BEFORE_NOTICE; i++) {
+    await h.coordinator.check();
+    assert.equal(h.getState().status, "idle", `failure ${i} stays quiet`);
+  }
+  await h.coordinator.check();
+  assert.equal(h.getState().status, "error");
+  h.updater.checkForUpdates = async () => { h.updater.emit("checking-for-update"); h.updater.emit("update-not-available", {}); };
+  await h.coordinator.check();
+  assert.equal(h.getState().status, "idle");
+});
+
+// The errors electron-updater's GitHub provider raises for FTbot's releases.atom before its first release (no entries),
+// and for a feed whose entries hold no usable release.
+for (const [code, label] of [["ERR_XML_MISSED_ELEMENT", "an empty feed"], ["ERR_UPDATER_NO_PUBLISHED_VERSIONS", "a feed with no usable release"]]) test(`${label} is up to date, never a failure, hourly or when asked`, async () => {
+  const h = harness();
+  failingCheck(h, codedError("No published versions on GitHub", code));
+  for (let i = 0; i < QUIET_FAILURES_BEFORE_NOTICE * 2; i++) await h.coordinator.check();
+  assert.equal(h.states.some((state) => state.status === "error"), false);
+  assert.equal(h.getState().status, "idle");
+  await h.coordinator.check(true);
+  assert.equal(h.getState().status, "idle");
+  // Real failures after it still count from zero.
+  failingCheck(h, codedError("net::ERR_INTERNET_DISCONNECTED", "ERR_NETWORK"));
+  for (let i = 1; i < QUIET_FAILURES_BEFORE_NOTICE; i++) await h.coordinator.check();
+  assert.equal(h.getState().status, "idle");
+});
+
+test("only the no-release errors count as up to date", () => {
+  assert.equal(noReleaseYet(codedError("No element \"entry\"", "ERR_XML_MISSED_ELEMENT")), false);
+  assert.equal(noReleaseYet(codedError("HttpError: 404", "ERR_UPDATER_LATEST_VERSION_NOT_FOUND")), false);
+  assert.equal(noReleaseYet(new Error("No published versions on GitHub")), false);
 });
