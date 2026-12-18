@@ -18,12 +18,12 @@ afterAll(() => vi.unstubAllGlobals());
 describe("Mac local computer status", () => {
   it("shows the recorded Accessibility failure as its own row, apart from Screen Recording", () => {
     const markup = renderToStaticMarkup(createElement(MacLocalControl));
-    expect(markup).toContain("Accessibility is required for MausBot");
+    expect(markup).toContain("Accessibility is required for FTbot");
     expect(markup).toMatch(/data-permission="accessibility" data-state="missing"/);
     expect(markup).toMatch(/data-permission="screen" data-state="allowed"/);
     expect(markup).toContain('aria-label="Allow Accessibility"');
     expect(markup).not.toContain('aria-label="Allow Screen Recording"');
-    expect(markup).not.toContain("Relaunch MausBot");
+    expect(markup).not.toContain("Relaunch FTbot");
     expect(markup).toContain("Driver detail");
     expect(markup).toContain(">Not now</button>");
   });
@@ -43,7 +43,7 @@ describe("Mac local computer status", () => {
     const markup = renderToStaticMarkup(createElement(MacLocalControl));
     expect(markup).toContain("Local computer control is not ready");
     expect(markup).not.toContain("Accessibility is required");
-    expect(markup).not.toContain("Relaunch MausBot</button>");
+    expect(markup).not.toContain("Relaunch FTbot</button>");
   });
 
   it("offers no permission repair on a Mac too old for the driver", () => {
