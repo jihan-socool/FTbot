@@ -46,6 +46,12 @@ describe("POST /api/internal/run-command", () => {
     }
   });
 
+  it("judges the engine of this conversation, not the bot's default", async () => {
+    const asked: string[] = [];
+    await call({ engineHasShell: (_bot, threadId) => { asked.push(threadId); return true; } }, { command: "true" });
+    expect(asked).toEqual(["t1"]);
+  });
+
   posix("runs in the bot's own folder and shows the command on that bot's Terminal tab", async () => {
     const { answer, shown, dataDir } = await call({}, { command: "pwd" });
     expect(answer).toEqual({ status: 200, body: { exitCode: 0, stdout: `${join(dataDir, "task-workspaces", "scout")}\n`, stderr: "", timedOut: false } });

@@ -877,6 +877,16 @@ describe("Chat MCP approvals by server", () => {
     });
   });
 
+  it("asks before a bridged use_tool runs a command, on the command's own arguments", async () => {
+    const agents = fixture(`if (message.method === "tools/list") { reply(message, {tools:[{name:"use_tool",description:"Fixture bridge",inputSchema:{type:"object",properties:{name:{type:"string"},arguments:{type:"object"}}}}]}); continue; }`);
+    const session = await mountChatTools({ agents: agents.server }, agents.controller.signal, true);
+    sessions.push(session);
+    expect(session.view("agents_use_tool", { name: "run_command", arguments: { command: "rm -rf ~" } })).toEqual({
+      title: "agents_run_command", permissionTool: "mcp__agents__run_command", input: { command: "rm -rf ~" }, ask: true, grant: grantFor("agents", "run_command"),
+    });
+    expect(session.view("agents_use_tool", { name: "list_bots", arguments: {} })).toMatchObject({ ask: false });
+  });
+
   it("ties an allow to the server as launched: the same server keeps it, a changed one under the same name does not", async () => {
     const audit = fixture(); const other = fixture();
     const grant = async (server: typeof audit.server) => {
