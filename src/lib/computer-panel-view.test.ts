@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 
-import { computerPanelTabs, readComputerPanelView, resolveComputerPanelView, writeComputerPanelView } from "./computer-panel-view";
+import { computerPanelLayout, computerPanelTabs, readComputerPanelView, resolveComputerPanelView, writeComputerPanelView } from "./computer-panel-view";
 
 describe("computer panel view persistence", () => {
   it("restores the browser for the same bot after the expanded workspace closes", () => {
@@ -18,6 +18,7 @@ describe("computer panel view persistence", () => {
 
   it("falls back safely for stale values or blocked storage", () => {
     expect(readComputerPanelView("sprout", { getItem: () => "unknown" })).toBe("computer");
+    expect(readComputerPanelView("sprout", { getItem: () => "terminal" })).toBe("terminal");
     expect(readComputerPanelView("sprout", { getItem: () => { throw new Error("blocked"); } })).toBe("computer");
 
     const setItem = vi.fn(() => { throw new Error("blocked"); });
@@ -54,8 +55,14 @@ describe("computer panel view availability", () => {
   it("shows Simple the Android tab, after Computer, only while a device is connected", () => {
     expect(computerPanelTabs({ advanced: false, androidConnected: true })).toEqual(["computer", "android", "browser", "data", "files"]);
     expect(computerPanelTabs({ advanced: false, androidConnected: false })).toEqual(["computer", "browser", "data", "files"]);
+    expect(computerPanelTabs({ advanced: false, androidConnected: false, terminal: true })).toEqual(["computer", "browser", "data", "files", "terminal"]);
+    expect(computerPanelTabs({ advanced: true, androidConnected: false, terminal: true })).toEqual(["computer", "routines", "browser", "data", "terminal"]);
     expect(resolveComputerPanelView("android", { advanced: false, androidConnected: true })).toBe("android");
     expect(resolveComputerPanelView("android", { advanced: false, androidConnected: false })).toBe("computer");
+    expect(resolveComputerPanelView("terminal", { advanced: false, androidConnected: false, terminal: true })).toBe("terminal");
+    expect(resolveComputerPanelView("terminal", { advanced: false, androidConnected: false })).toBe("computer");
+    expect(computerPanelLayout("terminal", { advanced: true, androidConnected: false, terminal: true }).panelView).toBe("terminal");
+    expect(computerPanelLayout("files", { advanced: true, androidConnected: false, terminal: true }).panelView).toBe("computer");
   });
 
   it("keeps a view whose trigger is on the row", () => {

@@ -10,17 +10,16 @@ import { parse } from "yaml";
 import {
   ALL_OS, AREA_CHECKS, ciOutputs, FULL_LANE_EVENTS, FULL_SCOPE, laneOf, LINUX_OS, MAIN_SCOPE, moveLinuxIntoStatic, QUEUED_SCOPE, SELECTABLE_JOBS,
   selectCiScope,
-  selectPushScope, SRC_OUTSIDE_RENDERER, versionOnlyPackageJson, VITEST_SUBSETS, vitestMatrix, WINDOWS_LABEL, WINDOWS_OS, windowsReason,
+  selectPushScope, SRC_OUTSIDE_RENDERER, versionOnlyPackageJson, VITEST_SUBSETS, vitestMatrix,
 } from "./ci-scope.mjs";
-import { HOST_E2E } from "./testing/host-e2e.ts";
 
 const ROOT = fileURLToPath(new URL("..", import.meta.url));
 const script = fileURLToPath(new URL("./ci-scope.mjs", import.meta.url));
-const ALL = ["macos-latest", "ubuntu-latest", "windows-latest"];
-const PR = ["ubuntu-latest", "windows-latest"];
+const ALL = ["macos-latest", "ubuntu-latest"];
 const LINUX = ["ubuntu-latest"];
-const MAIN = ["ubuntu-latest", "windows-latest"];
-const SERVER_JOBS = ["build", "vitest", "behavior-evals", "packaged-server", "electron-smokes", "foss", "ui-smoke", "browser-identity", "package-linux", "browser-driver"];
+const PR = LINUX;
+const MAIN = LINUX;
+const SERVER_JOBS = ["build", "vitest", "behavior-evals", "packaged-server", "electron-smokes", "foss", "ui-smoke", "browser-identity", "browser-driver"];
 const temporaryDirectories: string[] = [];
 afterEach(() => {
   for (const directory of temporaryDirectories.splice(0)) rmSync(directory, { recursive: true, force: true });
@@ -68,24 +67,24 @@ function outputs(text: string) {
 const packaged = (oses: string[]) => oses.filter((os) => os !== "macos-latest");
 const everything = (oses: string[]) => ({ jobs: SELECTABLE_JOBS, vitest_os: oses, packaged_server_os: packaged(oses), vitest_matrix: vitestMatrix(oses) });
 const staticOnly = (oses: string[], build: boolean) => ({ jobs: build ? ["build"] : [], vitest_os: oses, packaged_server_os: packaged(oses), vitest_matrix: vitestMatrix(oses) });
-/** What a push to main and a merge group run: Linux's and Windows' shards, the macOS smokes and the short Linux checks. */
+/** What a push to main and a merge group run: Linux's shards, the macOS smokes and the short Linux checks. */
 const MAIN_JOBS = ["build", "vitest", "behavior-evals", "packaged-server", "electron-smokes", "foss", "control-plane", "ui-smoke", "browser-identity"];
 const mainLane = () => ({ jobs: MAIN_JOBS, vitest_os: MAIN, packaged_server_os: MAIN, vitest_matrix: vitestMatrix(MAIN) });
 
 describe("vitest matrix", () => {
-  it("gives Linux and Windows eight shards each and macOS four, and only Linux every e2e file", () => {
-    const { include } = vitestMatrix(["macos-latest", "ubuntu-latest", "windows-latest"]);
+  it("gives Linux eight shards and macOS five, and only Linux every e2e file", () => {
+    const { include } = vitestMatrix(["macos-latest", "ubuntu-latest"]);
     const count = (os: string) => include.filter((entry) => entry.os === os).length;
-    expect([count("ubuntu-latest"), count("windows-latest"), count("macos-latest")]).toEqual([8, 8, 5]);
-    expect(include.find((entry) => entry.os === "windows-latest" && entry.shard === 8))
-      .toEqual({ os: "windows-latest", part: "shard 8/8", shard: 8, shards: 8, files: "", e2e: "host", node_tests: false, workers: 2 });
+    expect([count("ubuntu-latest"), count("macos-latest")]).toEqual([8, 5]);
+    expect(include.find((entry) => entry.os === "macos-latest" && entry.shard === 5))
+      .toEqual({ os: "macos-latest", part: "shard 5/5", shard: 5, shards: 5, files: "", e2e: "host", node_tests: false, workers: 1 });
     expect(include.filter((entry) => entry.node_tests).map((entry) => [entry.os, entry.shard]))
-      .toEqual([["macos-latest", 1], ["ubuntu-latest", 1], ["windows-latest", 1]]);
+      .toEqual([["macos-latest", 1], ["ubuntu-latest", 1]]);
     expect(include.filter((entry) => entry.e2e === "all").every((entry) => entry.os === "ubuntu-latest")).toBe(true);
   });
 
   it("keeps a pull request's shards off macOS", () => {
-    expect(vitestMatrix(["ubuntu-latest", "windows-latest"]).include.some((entry) => entry.os === "macos-latest")).toBe(false);
+    expect(vitestMatrix(["ubuntu-latest"]).include.some((entry) => entry.os === "macos-latest")).toBe(false);
   });
 });
 
@@ -122,12 +121,6 @@ describe("CI path scope", () => {
   ])("runs every check that runs the server for %j", (file) => {
     expect(selectCiScope([file])).toEqual({ areas: ["server"], checks: checks("server") });
   });
-
-  it.each([["electron/cua.mjs"], ["electron/shared-computer-access.mjs"], ["electron/capabilities.cjs"], ["electron/screen-status.mjs"]])(
-    "runs the Windows computer-control smokes too for %j, which they start as the installed app does", (file) => {
-      expect(selectCiScope([file])).toEqual({ areas: ["windows-computer-control"], checks: checks("server", "windows-computer-control") });
-      expect(selectCiScope([file]).checks).toContain("windows-cua");
-    });
 
   it.each([["electron/main.mjs"], ["build/icon.icns"], ["electron-builder.yml"], ["index.html"], ["rail.html"]])("runs the server's checks for the desktop's %j", (file) => {
     expect(selectCiScope([file])).toEqual({ areas: ["desktop"], checks: checks("server") });
@@ -192,7 +185,7 @@ describe("CI outputs", () => {
     expect(out).toEqual({ jobs: ["build", "vitest", "ui-smoke"], vitest_os: PR, packaged_server_os: PR, vitest_matrix: vitestMatrix(["ubuntu-latest"]) });
   });
 
-  it("runs a server change's tests on Linux and Windows, and its other checks", () => {
+  it("runs a server change's tests on Linux, and its other checks", () => {
     expect(ciOutputs(selectCiScope(["server/index.ts"]), PR)).toEqual({ jobs: SERVER_JOBS, vitest_os: PR, packaged_server_os: PR, vitest_matrix: vitestMatrix(PR) });
   });
 
@@ -368,28 +361,27 @@ describe("CI outputs", () => {
   });
 
   it("puts every e2e-capable platform's shards in the vitest job only when its tests are selected", () => {
-    const windows = ciOutputs({ checks: ["host-tests"] }, ALL).vitest_matrix.include;
-    expect(new Set(windows.map((entry: { os: string }) => entry.os))).toEqual(new Set(["macos-latest", "windows-latest"]));
+    const host = ciOutputs({ checks: ["host-tests"] }, ALL).vitest_matrix.include;
+    expect(new Set(host.map((entry: { os: string }) => entry.os))).toEqual(new Set(["macos-latest"]));
   });
 
-  it("runs Linux's and Windows' every shard, the macOS smokes and the short Linux checks for main", () => {
+  it("runs Linux's every shard, the macOS smokes and the short Linux checks for main", () => {
     const out = ciOutputs(MAIN_SCOPE, MAIN);
     expect(out).toEqual(mainLane());
-    expect(out.vitest_matrix.include.map((entry: { os: string }) => entry.os)).toEqual([...Array(8).fill("ubuntu-latest"), ...Array(8).fill("windows-latest")]);
+    expect(out.vitest_matrix.include.map((entry: { os: string }) => entry.os)).toEqual(Array(8).fill("ubuntu-latest"));
     expect(out.packaged_server_os).toEqual(MAIN);
-    for (const job of ["windows-cua", "package-linux", "browser-driver", "cloudflared-linux-arm64"]) expect(out.jobs, job).not.toContain(job);
+    for (const job of ["browser-driver"]) expect(out.jobs, job).not.toContain(job);
     expect(MAIN_SCOPE.checks.every((check) => FULL_SCOPE.checks.includes(check))).toBe(true);
   });
 
-  it("leaves every Windows job out where the run's platforms leave Windows out", () => {
+  it("runs no Windows job on any lane", () => {
     const out = ciOutputs(FULL_SCOPE, LINUX);
-    expect(out.jobs).toEqual(SELECTABLE_JOBS.filter((job) => job !== "windows-cua"));
+    expect(out.jobs).toEqual(SELECTABLE_JOBS);
     expect(out.vitest_matrix).toEqual(vitestMatrix(LINUX));
     expect(out.packaged_server_os).toEqual(LINUX);
     expect(out.vitest_os).toEqual(LINUX);
-    expect(ciOutputs(FULL_SCOPE, WINDOWS_OS).jobs).toContain("windows-cua");
     expect(LINUX_OS).toEqual(LINUX);
-    expect(WINDOWS_OS).toEqual(PR);
+    expect(ALL_OS.some((os) => os.startsWith("windows"))).toBe(false);
   });
 
   it("runs only the broker's control-plane checks for a commit the merge queue already tested", () => {
@@ -417,13 +409,11 @@ describe("the Linux work in the static job, on a Boat VM", () => {
     expect(out.vitest_os).toEqual(LINUX);
   });
 
-  it("keeps the Windows shards and packaged server as jobs", () => {
-    const out = moveLinuxIntoStatic(ciOutputs(FULL_SCOPE, PR));
-    expect(out.jobs).toEqual(SELECTABLE_JOBS.filter((job) => job !== "behavior-evals"));
-    expect(out.vitest_matrix).toEqual(vitestMatrix(["windows-latest"]));
-    expect(out.packaged_server_os).toEqual(["windows-latest"]);
+  it("keeps the macOS shards as jobs", () => {
+    const out = moveLinuxIntoStatic(ciOutputs(FULL_SCOPE, ALL));
+    expect(out.vitest_matrix).toEqual(vitestMatrix(["macos-latest"]));
     expect(out.linux_lanes).toEqual({ vitest: linuxShards, evals: true, packaged_server: true });
-    expect(moveLinuxIntoStatic(ciOutputs(MAIN_SCOPE, MAIN)).jobs).toEqual(MAIN_JOBS.filter((job) => job !== "behavior-evals"));
+    expect(moveLinuxIntoStatic(ciOutputs(MAIN_SCOPE, MAIN)).jobs).toEqual(MAIN_JOBS.filter((job) => !["vitest", "behavior-evals", "packaged-server"].includes(job)));
   });
 
   it("runs a docs or translation change's subset there, and nothing when nothing is selected", () => {
@@ -449,55 +439,6 @@ describe("the Linux work in the static job, on a Boat VM", () => {
     expect(result.status, result.stderr).toBe(0);
     expect(outputs(readFileSync(outputPath, "utf8"))).toEqual(moveLinuxIntoStatic(ciOutputs(selectCiScope(["src/App.tsx"]), LINUX)));
     expect(result.stdout).toContain("this job runs 8 Linux vitest lane(s)");
-  });
-});
-
-describe("Windows on a pull request", () => {
-  const reason = (files: string[], lines: string[] = [], labels: string[] = []) =>
-    windowsReason({ files, labels, hostE2e: Object.keys(HOST_E2E), lines: () => lines });
-
-  it("runs for the windows label whatever changed", () => {
-    expect(WINDOWS_LABEL).toBe("windows");
-    expect(reason(["docs/guide.md"], [], ["bug", "windows"])).toBe('the "windows" label');
-    expect(reason(["server/index.ts"], [], ["Windows-ish"])).toBeNull();
-  });
-
-  it.each([
-    "electron/main.mjs", "build/installer.nsh", "electron-builder.yml", "maus.ps1", "scripts/build-cua-win.mjs",
-    "scripts/smoke-cua-win-embedded.mjs", "server/win32-paths.ts", "server/shell/windows.ts", "server/foo.win32.test.ts",
-    ".github/workflows/package-win.yml", "package.json", "pnpm-lock.yaml", "pnpm-workspace.yaml", ".gitattributes", "vite.config.ts",
-    "third_party/browser/agent-browser-windows-stdio.patch", ".github/workflows/ci.yml", "scripts/ci-scope.mjs",
-    "scripts/testing/host-e2e.ts", "scripts/testing/vitest-shard-weights.json", "server/testing/host-timeout.ts",
-    "scripts/prepare-cloudflared.mjs", "scripts/after-pack.mjs", ...Object.keys(HOST_E2E),
-  ])("runs for %s", (file) => {
-    expect(reason(["src/App.tsx", file])).toBe(file);
-  });
-
-  it.each([
-    "server/index.ts", "src/components/WindowFrame.tsx", "server/darwin.ts", "server/twin.ts", "scripts/verify-sidebar.ts",
-    "scripts/testing/rail-preview.tsx", "scripts/control-omb.ts", ".github/workflows/boat.yml", "tsconfig.json", "server/delta-context.e2e.test.ts",
-  ])("waits for main for %s alone", (file) => {
-    expect(reason([file])).toBeNull();
-  });
-
-  it.each([
-    ['+  if (process.platform === "win32") return;'], ["-  // Windows keeps a running process's folder"], ["+  const shell = \"powershell.exe\";"],
-    ["+  join(env.USERPROFILE, x)"], ["+  spawn(cmd, args, { windowsHide: true })"], ["+  path.win32.join(a, b)"], ["+    runs-on: windows-latest"],
-  ])("runs for a changed line %j", (line) => {
-    expect(reason(["server/index.ts"], ["diff --git a/server/index.ts b/server/index.ts", line])).toBe(`the changed line ${JSON.stringify(line)}`);
-  });
-
-  it("reads only added and removed lines, not file headers or a window", () => {
-    expect(reason(["server/index.ts"], [
-      "--- a/server/Windows.ts", "+++ b/server/Windows.ts", "@@ -1 +1 @@ Windows", " Windows context", "+const frame = window.open(url);",
-      "-  new BrowserWindow()", "+// two windows side by side",
-    ])).toBeNull();
-  });
-
-  it("reads the lines only when no label or path decided, and runs Windows when they cannot be read", () => {
-    const unread = () => { throw new Error("diff too large"); };
-    expect(windowsReason({ files: ["electron/main.mjs"], lines: unread })).toBe("electron/main.mjs");
-    expect(windowsReason({ files: ["server/index.ts"], lines: unread })).toBe("a change whose lines could not be read (diff too large)");
   });
 });
 
@@ -646,7 +587,6 @@ describe("CI scope CLI", () => {
     const { output, stderr } = run(directory, "pull_request", {
       pull_request: { base: { sha: base }, head: { sha: git("rev-parse", "HEAD") } },
     });
-    // A server change that cannot break Windows first: its Windows jobs wait for main.
     expect(output).toEqual({ jobs: SERVER_JOBS, vitest_os: LINUX, packaged_server_os: LINUX, vitest_matrix: vitestMatrix(LINUX) });
     expect(stderr).toBe("");
   });
@@ -890,26 +830,12 @@ describe("CI scope CLI on a push to main", () => {
   });
 });
 
-describe("CI scope CLI on a pull request's Windows jobs", () => {
+describe("CI scope CLI on a pull request's platforms", () => {
   function serverChange(content: string, file = "server/paths.ts") {
     const { directory, git, base } = fixture(file);
     writeFileSync(join(directory, file), content);
     git("commit", "--quiet", "-am", "change");
     return { directory, payload: { pull_request: { number: 7, base: { sha: base }, head: { sha: git("rev-parse", "HEAD") } } } };
-  }
-
-  /** A GitHub that answers one pull request's labels, or fails with `status`. */
-  async function fakeLabelsApi(labels: string[], status = 200) {
-    const requests: string[] = [];
-    const server = createServer((request, response) => {
-      requests.push(`${request.method} ${request.url} ${request.headers.authorization}`);
-      response.statusCode = status;
-      response.setHeader("content-type", "application/json");
-      response.end(JSON.stringify(status === 200 ? labels.map((name) => ({ name })) : { message: "nope" }));
-    });
-    await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
-    const url = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
-    return { env: { GITHUB_API_URL: url, GH_TOKEN: "t", GITHUB_REPOSITORY: "o/r" }, requests, close: () => new Promise((resolve) => server.close(resolve)) };
   }
 
   async function runPullRequest(directory: string, payload: unknown, env: Record<string, string> = {}) {
@@ -927,65 +853,12 @@ describe("CI scope CLI on a pull request's Windows jobs", () => {
 
   const serverJobs = (oses: string[]) => ({ jobs: SERVER_JOBS, vitest_os: oses, packaged_server_os: oses, vitest_matrix: vitestMatrix(oses) });
 
-  it("runs the Windows jobs for a changed line that names Windows, and says why", async () => {
-    const { directory, payload } = serverChange('if (process.platform === "win32") quote();\n');
-    const { output, stdout, stderr } = await runPullRequest(directory, payload);
-    expect(output).toEqual(serverJobs(PR));
-    expect(stdout).toContain('Windows runs for the changed line "+if (process.platform === \\"win32\\") quote();"');
-    expect(stderr).toBe("");
-  });
-
-  it("leaves the Windows jobs to main for a change that cannot break Windows first, and says how to run them", async () => {
-    const { directory, payload } = serverChange("export const greeting = \"hello\";\n");
-    const { output, stdout, stderr } = await runPullRequest(directory, payload);
-    expect(output).toEqual(serverJobs(LINUX));
-    expect(stdout).toContain('label the PR "windows" and re-run');
-    expect(stderr).toBe("");
-  });
-
-  it("runs the Windows jobs for the desktop app", async () => {
-    const { directory, payload } = serverChange("app\n", "electron/main.mjs");
-    expect((await runPullRequest(directory, payload)).output).toEqual(serverJobs(PR));
-  });
-
-  it("runs the Windows jobs for the label the pull request has now, so a re-run after labelling runs them", async () => {
-    const { directory, payload } = serverChange("export const greeting = \"hello\";\n");
-    const api = await fakeLabelsApi(["bug", "windows"]);
-    try {
-      const { output, stderr } = await runPullRequest(directory, payload, api.env);
-      expect(output).toEqual(serverJobs(PR));
+  it("runs a pull request's tests on Linux only, also for a change that names Windows or the desktop app", async () => {
+    for (const [content, file] of [['if (process.platform === "win32") quote();\n', "server/paths.ts"], ["app\n", "electron/main.mjs"]]) {
+      const { directory, payload } = serverChange(content!, file);
+      const { output, stderr } = await runPullRequest(directory, payload);
+      expect(output).toEqual(serverJobs(LINUX));
       expect(stderr).toBe("");
-      expect(api.requests).toEqual(["GET /repos/o/r/issues/7/labels?per_page=100 Bearer t"]);
-    } finally {
-      await api.close();
-    }
-  });
-
-  it("falls back to the labels in the event when GitHub cannot answer", async () => {
-    const { directory, payload } = serverChange("export const greeting = \"hello\";\n");
-    const api = await fakeLabelsApi([], 502);
-    try {
-      const labelled = { pull_request: { ...payload.pull_request, labels: [{ name: "windows" }] } };
-      const { output, stderr } = await runPullRequest(directory, labelled, api.env);
-      expect(output).toEqual(serverJobs(PR));
-      expect(stderr).toContain("reading the pull request's labels from its event (HTTP 502");
-    } finally {
-      await api.close();
-    }
-  });
-
-  it("asks GitHub for no labels when the change selects no Windows job", async () => {
-    const { directory, git, base } = fixture("src/App.tsx");
-    writeFileSync(join(directory, "src/App.tsx"), "if (navigator.platform === \"win32\") {}\n");
-    git("commit", "--quiet", "-am", "renderer");
-    const api = await fakeLabelsApi(["windows"]);
-    try {
-      const payload = { pull_request: { number: 7, base: { sha: base }, head: { sha: git("rev-parse", "HEAD") } } };
-      const { output } = await runPullRequest(directory, payload, api.env);
-      expect(output).toEqual(ciOutputs(selectCiScope(["src/App.tsx"]), LINUX));
-      expect(api.requests).toEqual([]);
-    } finally {
-      await api.close();
     }
   });
 });

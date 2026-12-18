@@ -380,6 +380,15 @@ const __APP_VERSION__: string;
         frame(serial: string): Promise<{ serial: string; dataUrl: string }>;
         input(serial: string, payload: AndroidDeviceInput): Promise<void>;
       };
+      /** This computer's page only: one shell per bot, started in the bot's working folder. Errors carry
+       * `bot-terminal:no-folder` or `bot-terminal:failed`. */
+      botTerminal?: {
+        open(botId: string, size: { cols: number; rows: number }): Promise<{ botId: string; cwd: string; data: string; seq: number; running: boolean }>;
+        write(botId: string, data: string): Promise<void>;
+        resize(botId: string, size: { cols: number; rows: number }): Promise<void>;
+        onOutput(cb: (output: { botId: string; data: string; seq: number }) => void): () => void;
+        onExit(cb: (exit: { botId: string; exitCode: number }) => void): () => void;
+      };
       /** Start native dictation. Call mode supplies endpointMs so silence
        * finalizes a turn; composer dictation omits it and remains manual. */
       speechStart(options?: { endpointMs?: number }): Promise<void>;
