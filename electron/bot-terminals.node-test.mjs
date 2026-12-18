@@ -204,3 +204,11 @@ test("a bot command's output shows as text and colour only: nothing in it can qu
   assert.equal(shown("p\u000eq\u0007r\u001b["), "pqr");
   assert.equal(shown("\u001b[1;31mred\u001b[0m\tdone\r\n50%\r100%\b"), "\u001b[1;31mred\u001b[0m\tdone\r\n50%\r100%\b");
 });
+
+test("output full of unclosed OSC sequences is filtered in linear time", () => {
+  const data = "\u001b]0;".repeat(65536);
+  const started = performance.now();
+  const shown = botCommandText({ botId: "scout", event: { kind: "output", data } });
+  assert.ok(performance.now() - started < 1000);
+  assert.equal(shown, "0;".repeat(65536));
+});

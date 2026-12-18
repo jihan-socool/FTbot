@@ -110,7 +110,7 @@ const terminalLines = (text) => text.replace(/\r?\n/g, "\r\n");
 // over its prompt, switch character sets or reach the clipboard. Only colour (SGR) and line control stay; a sequence cut
 // off at a chunk's end is dropped or, past its ESC, shows as text.
 // oxlint-disable-next-line no-control-regex -- these match terminal control sequences on purpose
-const ESCAPE_SEQUENCE = /\u001b\[[0-?]*[ -/]*[@-~]|\u009b[0-?]*[ -/]*[@-~]|(?:\u001b[\]PX^_]|[\u0090\u0098\u009d-\u009f])[\s\S]*?(?:\u0007|\u001b\\|\u009c)|\u001b[ -/]*[0-~]/g;
+const ESCAPE_SEQUENCE = /\u001b\[[0-?]*[ -/]*[@-~]|\u009b[0-?]*[ -/]*[@-~]|(?:\u001b[\]PX^_]|[\u0090\u0098\u009d-\u009f])[^\u0007\u001b\u009c]*(?:\u0007|\u001b\\|\u009c)|\u001b[ -/]*[0-~]/g;
 // oxlint-disable-next-line no-control-regex -- these match terminal control sequences on purpose
 const COLOUR = /^\u001b\[[0-9;:]*m$/;
 // oxlint-disable-next-line no-control-regex -- these match terminal control sequences on purpose
