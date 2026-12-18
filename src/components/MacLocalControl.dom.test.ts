@@ -50,7 +50,7 @@ describe("Mac control permissions", () => {
     await tick(0);
     expect(row("accessibility").dataset.state).toBe("missing");
     expect(row("screen").dataset.state).toBe("missing");
-    expect(host.textContent).not.toContain("Restart MausBot to finish");
+    expect(host.textContent).not.toContain("Restart FTbot to finish");
     const reads = ogb.permControlStatus.mock.calls.length;
 
     status = { accessibility: true, screen: false };
@@ -59,9 +59,9 @@ describe("Mac control permissions", () => {
     expect(row("accessibility").dataset.state).toBe("restart");
     expect(row("screen").dataset.state).toBe("missing");
     expect(ogb.localControl.retry).toHaveBeenCalledTimes(1);
-    expect(host.textContent).toContain("Restart MausBot to finish");
+    expect(host.textContent).toContain("Restart FTbot to finish");
 
-    const relaunch = [...host.querySelectorAll("button")].find((button) => button.textContent === "Relaunch MausBot")!;
+    const relaunch = [...host.querySelectorAll("button")].find((button) => button.textContent === "Relaunch FTbot")!;
     await act(async () => relaunch.click());
     expect(ogb.relaunch).toHaveBeenCalledTimes(1);
   });
@@ -71,8 +71,8 @@ describe("Mac control permissions", () => {
     await tick(0);
     await act(async () => row("screen").querySelector("button")!.click());
     expect(ogb.permOpenSettings.mock.calls).toEqual([["screen"]]);
-    expect(row("screen").textContent).toContain("macOS applies it after MausBot restarts");
-    expect(host.textContent).toContain("Restart MausBot to finish");
+    expect(row("screen").textContent).toContain("macOS applies it after FTbot restarts");
+    expect(host.textContent).toContain("Restart FTbot to finish");
   });
 
   it("stops checking once gone", async () => {
