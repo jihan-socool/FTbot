@@ -109,11 +109,16 @@ const terminalLines = (text) => text.replace(/\r?\n/g, "\r\n");
 // (cursor position, device attributes, DECRQSS, colours) by typing into that shell, and other sequences move the cursor
 // over its prompt, switch character sets or reach the clipboard. Only colour (SGR) and line control stay; a sequence cut
 // off at a chunk's end is dropped or, past its ESC, shows as text.
+// oxlint-disable-next-line no-control-regex -- these match terminal control sequences on purpose
 const ESCAPE_SEQUENCE = /\u001b\[[0-?]*[ -/]*[@-~]|\u009b[0-?]*[ -/]*[@-~]|(?:\u001b[\]PX^_]|[\u0090\u0098\u009d-\u009f])[\s\S]*?(?:\u0007|\u001b\\|\u009c)|\u001b[ -/]*[0-~]/g;
+// oxlint-disable-next-line no-control-regex -- these match terminal control sequences on purpose
 const COLOUR = /^\u001b\[[0-9;:]*m$/;
+// oxlint-disable-next-line no-control-regex -- these match terminal control sequences on purpose
 const OUTPUT_CONTROL = /[\u0000-\u0007\u000b\u000c\u000e-\u001f\u007f-\u009f]/g;
+// oxlint-disable-next-line no-control-regex -- these match terminal control sequences on purpose
+const LONE_ESCAPE = /\u001b(?!\[[0-9;:]*m)/g;
 const outputText = (data) => data.replace(ESCAPE_SEQUENCE, (sequence) => (COLOUR.test(sequence) ? sequence : ""))
-  .replace(/\u001b(?!\[[0-9;:]*m)/g, "").replace(OUTPUT_CONTROL, (char) => (char === "\u001b" ? char : ""));
+  .replace(LONE_ESCAPE, "").replace(OUTPUT_CONTROL, (char) => (char === "\u001b" ? char : ""));
 
 /** A command a chat-only bot ran through run_command (server/bot-command.ts), as lines for its Terminal tab. */
 export function botCommandText(message, atLineStart = true) {
