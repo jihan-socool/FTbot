@@ -1756,14 +1756,22 @@ describe("harness HTTP API", () => {
 
     try {
       const result = await new Promise<{ code: number | null; signal: NodeJS.Signals | null }>((resolve, reject) => {
-        // On Windows without wmic the lease reads the other server's start time through Windows PowerShell, whose first
-        // start on a CI runner takes several seconds.
-        const timer = setTimeout(() => reject(new Error("competing server did not exit")), process.platform === "win32" ? 30_000 : 5_000);
-        timer.unref?.();
-        contender.once("close", (code, signal) => {
+        // The lease is taken only once index.ts has loaded its whole module graph: about 2 s on an idle machine, 8 s with
+        // twice as many busy processes as cores, as a loaded CI shard has. A server that got the lease would serve on its
+        // port instead, and that fails at once.
+        const timer = setTimeout(() => finish(() => reject(new Error("competing server did not exit"))), 30_000);
+        const serving = setInterval(() => {
+          fetch(`http://127.0.0.1:${contenderPort}/api/health`).then(
+            () => finish(() => reject(new Error("competing server serves the shared data directory"))),
+            () => undefined,
+          );
+        }, 250);
+        const finish = (settle: () => void) => {
           clearTimeout(timer);
-          resolve({ code, signal });
-        });
+          clearInterval(serving);
+          settle();
+        };
+        contender.once("close", (code, signal) => finish(() => resolve({ code, signal })));
       });
       expect(result.code).not.toBe(0);
       expect(result.signal).toBeNull();
