@@ -4,19 +4,10 @@ name: Server installer
 # server: shellcheck, its checks against made-up servers, then the checks and a real install of the published image
 # (deploy/e2e/run.sh). It talks to no production service and needs no secret of its own: only the workflow's own
 # GITHUB_TOKEN, read-only, for the installer's lookup of the newest release (OMB_INSTALL_GITHUB_TOKEN).
+# Manual only: it starts upstream OpenMausBot server images (ghcr.io/milind-soni/openmausbot), which do not answer as
+# FTbot (/.well-known/ftbot/environment, FTbot's health), so on a pull request it could only fail. Run it from the Actions
+# tab once FTbot publishes its own server images, an old and a new one for the update and rollback checks.
 on:
-  pull_request:
-    paths:
-      - deploy/install.sh
-      - deploy/e2e/**
-      - deploy/box/**
-      - deploy/update.sh
-      - deploy/update-runner.sh
-      - connector/profiles/**
-      - deploy/Caddyfile
-      - deploy/docker-compose.yml
-      - scripts/server-installer.test.ts
-      - .github/workflows/server-installer.yml
   workflow_dispatch:
 
 permissions:
