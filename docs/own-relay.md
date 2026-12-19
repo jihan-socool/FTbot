@@ -107,11 +107,11 @@ Logs: `journalctl -t omb-relay -f` for the relay and `journalctl -t omb-relay-ca
    and choose **Open**.
 2. Quit FTbot and open it again, so it reads the relay you set up in step 2.
 3. Open **Settings → Phone & devices**. If no phone is paired yet, choose **How your phone reaches this computer**
-   to open the list. Turn on **Anywhere, through MausBot**. The app still uses the name MausBot in this label.
+   to open the list. Turn on **Anywhere, through FTbot**. The app still uses the name FTbot in this label.
 4. In the same list, open **Relay**. **Relay server** should show your domain, with *Your own relay*. Choose
    **Test connection**. It should say **Reached in** a number of milliseconds. If it shows a problem, see the table
    below.
-5. Choose **Pair a phone**. Under the QR code, the relay row (labelled **MausBot Relay**) should say
+5. Choose **Pair a phone**. Under the QR code, the relay row (labelled **FTbot Relay**) should say
    **from anywhere**. If it says *not available right now*, see the table below.
 
 ## 5. Pair the iPhone
@@ -136,7 +136,7 @@ paired Mac.
 | What you see | What to do |
 | --- | --- |
 | `curl https://relay.example.com/healthz` fails | Check `dig +short relay.example.com` shows the server, ports 80 and 443 are open in the provider's firewall and in `ufw status`, and `journalctl -t omb-relay-caddy` for a certificate error. |
-| The QR code's relay row says *not available right now* | Check that the `RELAY_TOKEN_KEYS` line in `relay.env` is exactly the one `node server/cli-own-relay.ts status` prints on this Mac, then `docker compose up -d` again. Quit and reopen FTbot. Check **Anywhere, through MausBot** is on. |
+| The QR code's relay row says *not available right now* | Check that the `RELAY_TOKEN_KEYS` line in `relay.env` is exactly the one `node server/cli-own-relay.ts status` prints on this Mac, then `docker compose up -d` again. Quit and reopen FTbot. Check **Anywhere, through FTbot** is on. |
 | **Test connection** says *This address doesn't resolve.* | The domain has no DNS record yet, or it has a typo. Check `dig +short relay.example.com`, and the domain in `node server/cli-own-relay.ts status`. If your Mac uses a proxy that answers every name with its own address (a "fake IP" mode), you see *The connection was refused* instead. |
 | **Test connection** says *The connection was refused, or the network can't reach it.* or *No answer in 6 seconds.* | Check that ports 80 and 443 are open in the provider's firewall and in `ufw status`, and that `docker compose ps` in `relay/deploy` shows the relay and Caddy running. |
 | **Test connection** says *The secure connection failed.* | Caddy has no certificate for the domain yet. Check `journalctl -t omb-relay-caddy` for a certificate error. |

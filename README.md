@@ -45,7 +45,7 @@ the whole computer and hands work to the others; you can let any other bot contr
 | Only the main bot may control the Mac unless you turn it on for another bot; the others hand those steps to it | Done in FTbot |
 | Main bot asks you before using the Mac for work another bot handed it | Done in FTbot |
 | New bots start in their own browser instead of on the Mac | Done in FTbot |
-| No MausBot Cloud plans, checkout, billing or sponsor offers | Done in FTbot |
+| No FTbot Cloud plans, checkout, billing or sponsor offers | Done in FTbot |
 | The app is called FTbot everywhere (links to the original project and its services keep their names) | Done in FTbot |
 | Bots that share one browser profile take turns and keep to their own tabs | Done in FTbot (own tabs need the new browser) |
 | Phones reach the Mac through a relay of your own, with no account (`ftbot relay use`) | Done in FTbot |
