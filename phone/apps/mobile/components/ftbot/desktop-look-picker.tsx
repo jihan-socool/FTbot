@@ -1,6 +1,6 @@
 import { ph } from "@lingui/core/macro";
 import { useLingui } from "@lingui/react/macro";
-import type { ReactNode } from "react";
+import { type ReactNode, useDeferredValue } from "react";
 import { Pressable, Text, View } from "react-native";
 import { EVERYDAY_BODY_IDS, pickedBody, shownBody, type BotBodyId } from "../../lib/ftbot/desktop-look/bot-body";
 import { MAUS_COLOR_NAMES, MAUS_COLORS, type MausColor } from "../../lib/ftbot/desktop-look/colors";
@@ -27,6 +27,7 @@ export function DesktopLookPicker({
   const { t } = useLingui();
   const tokens = useMobileTokens();
   const shown = shownBody(body, color);
+  const drawn = useDeferredValue(true, false);
   return (
     <View style={{ gap: 20 }}>
       <View>
@@ -40,7 +41,7 @@ export function DesktopLookPicker({
               selected={shown === id}
               onPress={() => onChange(color, pickedBody(id, color))}
             >
-              <DesktopMascot look={{ color, body: id }} size={40} />
+              {drawn ? <DesktopMascot look={{ color, body: id }} size={40} /> : <View style={{ width: 40, height: 40 }} />}
             </Choice>
           ))}
         </View>
