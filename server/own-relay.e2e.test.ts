@@ -55,6 +55,8 @@ beforeAll(async () => {
     OMB_PHONE_RELAY_URL: relay.url,
     // No account service: an empty override turns the control plane off.
     OMB_CONTROL_PLANE_URL: "",
+    // A relay elsewhere may hold a certificate from a test CA; the server's own environment leaves the CA out.
+    ...(EXTERNAL && process.env.NODE_EXTRA_CA_CERTS ? { NODE_EXTRA_CA_CERTS: process.env.NODE_EXTRA_CA_CERTS } : {}),
   };
   logPath = join(dataDir, "server.log");
   const fd = openSync(logPath, "a", 0o600);
@@ -70,13 +72,19 @@ afterAll(async () => {
   if (dataDir) await removeTempDir(dataDir);
 });
 
+/** Waits for the server's relay connection; on a timeout, says what the server logged about the relay. */
+const relayConnected = () => waitFor(async () => (await owner("/api/auth/pairing")).body.relay?.relay === "connected", 15_000).catch((error: unknown) => {
+  const lines = readFileSync(logPath, "utf8").split("\n").filter((line) => line.includes("phone relay")).slice(-10);
+  throw new Error(`${String(error)}; the server logged:\n${lines.join("\n") || "(nothing about the relay)"}`);
+});
+
 const owner = async (path: string, init: RequestInit = {}) => {
   const res = await fetch(`${base}${path}`, { ...init, headers: { "content-type": "application/json", ...init.headers } });
   return { status: res.status, body: (await res.json()) as Record<string, any> };
 };
 
 it("pairs and reconnects a phone through a relay of the person's own, with no account", async () => {
-  await waitFor(async () => (await owner("/api/auth/pairing")).body.relay?.relay === "connected", 15_000);
+  await relayConnected();
   expect(readFileSync(logPath, "utf8")).toContain(`phone relay: connected via ${HOST}`);
 
   const minted = await owner("/api/auth/pairing", { method: "POST", body: JSON.stringify({ scopes: ["client"], label: "iPhone" }) });
@@ -107,7 +115,7 @@ it("pairs and reconnects a phone through a relay of the person's own, with no ac
 }, 60_000);
 
 it("lets a phone run a chat on another of the computer's models through the relay; the engines' sign-ins never leave it", async () => {
-  await waitFor(async () => (await owner("/api/auth/pairing")).body.relay?.relay === "connected", 15_000);
+  await relayConnected();
   const hostId = ownRelayKey(dataDir).hostId;
   const phoneWith = async (scopes: string[]) => {
     const minted = await owner("/api/auth/pairing", { method: "POST", body: JSON.stringify({ scopes, label: "iPhone" }) });
@@ -163,7 +171,7 @@ it("lets a phone run a chat on another of the computer's models through the rela
 
 
 it.runIf(Boolean(EXTERNAL && process.env.OMB_OWN_RELAY_E2E_RESTART))("connects to the relay again by itself after the relay restarts, and a paired phone reaches it", async () => {
-  await waitFor(async () => (await owner("/api/auth/pairing")).body.relay?.relay === "connected", 15_000);
+  await relayConnected();
   const minted = await owner("/api/auth/pairing", { method: "POST", body: JSON.stringify({ scopes: ["client"], label: "iPhone" }) });
   const k = fromB64u(JSON.parse(fromB64u(new URL(minted.body.inviteUrl).searchParams.get("e2e")!)!.toString("utf8")).k)!;
   const hostId = ownRelayKey(dataDir).hostId;
