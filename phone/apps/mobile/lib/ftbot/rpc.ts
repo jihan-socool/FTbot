@@ -16,7 +16,7 @@ import type { FtbotClient } from "./client";
 import { fromBase64 } from "./core/bytes";
 import { botBodySchema } from "./desktop-look/bot-body";
 import { isMausColor } from "./desktop-look/colors";
-import { desktopAccent, noteDesktopLook } from "./desktop-looks";
+import { desktopAccent, keepDesktopLooks, noteDesktopLook } from "./desktop-looks";
 import { routinesRpc } from "./routines";
 import {
   cardFor,
@@ -217,10 +217,13 @@ async function fleet(client: FtbotClient, messages: boolean, signal?: AbortSigna
   return { bots: reply.bots, groups };
 }
 
-const listedFleet = ({ bots, groups }: Fleet) => ({
-  bots: bots.filter((bot) => !bot.hidden).map(listedBot),
-  groups: groups.map((group) => listedGroup(group, bots)),
-});
+const listedFleet = ({ bots, groups }: Fleet) => {
+  keepDesktopLooks(bots.map((bot) => bot.id));
+  return {
+    bots: bots.filter((bot) => !bot.hidden).map(listedBot),
+    groups: groups.map((group) => listedGroup(group, bots)),
+  };
+};
 
 async function navigation(client: FtbotClient, signal?: AbortSignal): Promise<SpaceNavigation> {
   const listed = listedFleet(await fleet(client, true, signal));

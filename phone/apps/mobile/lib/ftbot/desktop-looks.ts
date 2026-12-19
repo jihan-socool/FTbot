@@ -100,6 +100,14 @@ export function noteDesktopLook(botId: string, bot: DesktopLookFields): void {
   publish();
 }
 
+export function keepDesktopLooks(botIds: Iterable<string>): void {
+  const kept = new Set(botIds);
+  const next = new Map([...looks].filter(([id]) => kept.has(id)));
+  if (next.size === looks.size) return;
+  looks = next;
+  publish();
+}
+
 export function forgetDesktopLooks(): void {
   looks = new Map();
   publish();
