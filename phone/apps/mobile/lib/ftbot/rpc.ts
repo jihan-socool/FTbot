@@ -597,7 +597,7 @@ async function createBot(client: FtbotClient, input: Record<string, unknown>, si
   const reply = await client.api<{ bot: FtbotBot }>(
     "POST",
     "/api/bots",
-    { name, ...(color ? { color } : {}), notifications: input.notifyOnFinish !== false },
+    { name, settings: { ...(color ? { color } : {}), notifications: input.notifyOnFinish !== false } },
     signal,
   );
   noteBot(reply.bot);
