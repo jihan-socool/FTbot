@@ -97,7 +97,16 @@ export function useInboxHeader({
           onPress: () => router.push("/search"),
         },
         ...(paired
-          ? []
+          ? [
+              {
+                type: "button" as const,
+                label: t`New bot`,
+                accessibilityLabel: t`New bot`,
+                icon: { type: "sfSymbol" as const, name: "plus" },
+                sharesBackground: false,
+                onPress: () => runCreateAction("bot"),
+              },
+            ]
           : [
               {
                 type: "menu" as const,

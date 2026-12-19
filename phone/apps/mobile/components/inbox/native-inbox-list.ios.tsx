@@ -23,7 +23,7 @@ import type { InboxSignal } from "../../lib/inbox/offscreen-unreads";
 import { offscreenUnreads } from "../../lib/inbox/offscreen-unreads";
 import { readableGutters } from "../../lib/layout/adaptive-layout";
 import { useFloatingHeaderInset, useTopBarInset } from "../../lib/layout/floating-header";
-import { native } from "../../lib/native/native";
+import { native, useResolvedAppearance } from "../../lib/native/native";
 import { canScrollNativeList, scrollNativeListToRow } from "../../lib/native/native-list-scroll";
 import { NativeInsetList } from "../native/native-inset-list";
 import { NativeListRowContext } from "../native/native-list-row";
@@ -139,6 +139,7 @@ export function NativeInboxList<Item>({
   const rowWidth = measured && measured.row + room - measured.room;
   const leadingInset = column.left - sideInsets.left;
   const trailingInset = column.right - sideInsets.right;
+  const scheme = useResolvedAppearance();
   const rowInsets = useMemo(
     () =>
       listRowInsets({
@@ -151,7 +152,7 @@ export function NativeInboxList<Item>({
   );
   const baseRowModifiers = useMemo<ViewModifier[]>(
     () => [rowInsets, listRowSeparator("hidden"), listRowBackground(native.page)],
-    [rowInsets],
+    [rowInsets, scheme],
   );
   const rowContextCache = useMemo(
     () => new Map<string, { modifiers: ViewModifier[]; width: number | undefined }>(),
