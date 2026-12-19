@@ -61,19 +61,18 @@ export async function computerEngines(client: FtbotClient, signal?: AbortSignal)
 
 export type UsageGrouping = "bot" | "model" | "day";
 
-/** Whole local days, `from` and `to` as YYYY-MM-DD, both included. */
+/** Whole UTC days, `from` and `to` as YYYY-MM-DD, both included: the computer files usage under its UTC day. */
 export interface UsageRange {
   from: string;
   to: string;
 }
 
-const localDay = (date: Date) =>
-  `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
+const utcDay = (date: Date) => date.toISOString().slice(0, 10);
 
-/** The last `days` days up to today. */
+/** The last `days` UTC days up to today. */
 export function usageRange(days: number, now = new Date()): UsageRange {
-  const start = new Date(now.getFullYear(), now.getMonth(), now.getDate() - (days - 1));
-  return { from: localDay(start), to: localDay(now) };
+  const start = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() - (days - 1)));
+  return { from: utcDay(start), to: utcDay(now) };
 }
 
 export function computerUsage(
@@ -99,11 +98,11 @@ export interface UsageBar {
 export function usageBars(range: UsageRange, days: UsageGroup[]): UsageBar[] {
   const byDay = new Map(days.map((group) => [group.key.replace(/^day:/, ""), group]));
   const [fromYear, fromMonth, fromDate] = range.from.split("-").map(Number);
-  const cursor = new Date(fromYear!, fromMonth! - 1, fromDate!);
+  const cursor = new Date(Date.UTC(fromYear!, fromMonth! - 1, fromDate!));
   const all: string[] = [];
-  while (localDay(cursor) <= range.to) {
-    all.push(localDay(cursor));
-    cursor.setDate(cursor.getDate() + 1);
+  while (utcDay(cursor) <= range.to) {
+    all.push(utcDay(cursor));
+    cursor.setUTCDate(cursor.getUTCDate() + 1);
   }
   const monthly = all.length > MAX_DAY_BARS;
   const bars: UsageBar[] = [];

@@ -51,8 +51,9 @@ describe("the usage chart", () => {
   });
 
   it("counts back whole days from today", () => {
-    expect(usageRange(7, new Date(2026, 11, 19, 13, 0))).toEqual({ from: "2026-12-13", to: "2026-12-19" });
-    expect(usageRange(1, new Date(2026, 0, 1, 0, 5))).toEqual({ from: "2026-01-01", to: "2026-01-01" });
+    expect(usageRange(7, new Date(Date.UTC(2026, 11, 19, 13, 0)))).toEqual({ from: "2026-12-13", to: "2026-12-19" });
+    expect(usageRange(1, new Date(Date.UTC(2026, 0, 1, 0, 5)))).toEqual({ from: "2026-01-01", to: "2026-01-01" });
+    expect(usageRange(1, new Date("2026-12-19T07:00:00+08:00"))).toEqual({ from: "2026-12-18", to: "2026-12-18" });
   });
 
   it("gives every day a bar, empty days included", () => {
@@ -63,7 +64,7 @@ describe("the usage chart", () => {
   });
 
   it("adds a long range up by month", () => {
-    const bars = usageBars(usageRange(365, new Date(2026, 11, 19)), [day("2026-12-01", 5, 1), day("2026-12-19", 7, 2)]);
+    const bars = usageBars(usageRange(365, new Date(Date.UTC(2026, 11, 19))), [day("2026-12-01", 5, 1), day("2026-12-19", 7, 2)]);
     expect(bars).toHaveLength(13);
     expect(bars.at(-1)).toEqual({ key: "2026-12", tokens: 12, cost: 3 });
   });
