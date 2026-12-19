@@ -1,5 +1,5 @@
 import { t } from "@lingui/core/macro";
-import { BOT_COLOR_LIST } from "@rakazo/contracts";
+import { BOT_COLOR_LIST, parseBotAvatarValue } from "@rakazo/contracts";
 import type {
   Artifact,
   Group,
@@ -583,7 +583,8 @@ const FTBOT_COLOR_FOR: Record<string, string> = { violet: "purple", magenta: "pi
 /** The computer's palette key for a Rakazo palette color; none for a color the computer lacks, so it picks one. */
 export function ftbotColorKey(color: unknown): string | undefined {
   if (typeof color !== "string") return undefined;
-  const hex = color.toUpperCase();
+  const parsed = parseBotAvatarValue(color);
+  const hex = (parsed.kind === "shape" || parsed.kind === "color" ? parsed.color : color).toUpperCase();
   const picked = BOT_COLOR_LIST.find((entry) => entry.hex === hex || entry.previousHex === hex);
   const key = picked ? (FTBOT_COLOR_FOR[picked.id] ?? picked.id) : color;
   return key in BOT_COLORS ? key : undefined;
