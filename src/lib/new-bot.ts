@@ -44,6 +44,14 @@ export function announceNewBot(dispatch: (action: Action) => void, bot: Bot, war
   if (paused) showCreatedPaused(bot.id);
 }
 
+type NewBotRequest = Extract<Action, { type: "newBot" }>;
+
+let formOpener: ((request: NewBotRequest) => void) | null = null;
+/** Where New bot opens its form on this computer (the dialog mounted with the app); null takes it away. */
+export function setNewBotFormOpener(open: ((request: NewBotRequest) => void) | null): void { formOpener = open; }
+
+const onPairedDevice = () => typeof window !== "undefined" && Boolean(window.ogb?.remoteClient?.active);
+
 let nameAsker: (() => Promise<string | null>) | null = null;
 /** Where New bot asks for the bot's name on a team (the dialog mounted with the app); null takes it away. */
 export function setNewBotNameAsker(ask: (() => Promise<string | null>) | null): void { nameAsker = ask; }
@@ -57,7 +65,7 @@ async function createNewBot(section: string | undefined, bots: readonly Bot[], t
     const { bot, paused } = await request<{ bot: Bot; paused?: true }>("/api/bots", { method: "POST", body: JSON.stringify(name ? { name } : {}) });
     return { bot, warnings: [] as string[], startsOnAsk: false, ...(paused ? { paused } : {}) };
   }
-  if (typeof window !== "undefined" && window.ogb?.remoteClient?.active) {
+  if (onPairedDevice()) {
     const { bot, paused } = await request<{ bot: Bot; paused?: true }>("/api/bots", { method: "POST", body: JSON.stringify({ ...(section === undefined ? {} : { section }), ...(name ? { name } : {}) }) });
     return { bot, warnings: [] as string[], startsOnAsk: false, ...(paused ? { paused } : {}) };
   }
@@ -75,11 +83,16 @@ async function createNewBot(section: string | undefined, bots: readonly Bot[], t
   }
 }
 
-/** New bot: a bot made at once from the New bot defaults, with its chat open and ready for the first message. On a team
- * the person names it first, since everyone it is shared with reads that name. */
+/** New bot: on this computer, the New bot form over the New bot defaults. Elsewhere, and for a caller that takes the bot
+ * itself, a bot made at once from those defaults, with its chat open and ready for the first message. On a team the
+ * person names it first, since everyone it is shared with reads that name. */
 export async function makeNewBot(action: Extract<Action, { type: "newBot" }>, bots: readonly Bot[], dispatch: (action: Action) => void,
   showThreads: boolean, request: typeof api = api): Promise<void> {
   const team = currentTeamPeople();
+  if (formOpener && !team && !action.onCreated && !onPairedDevice()) {
+    formOpener(action);
+    return;
+  }
   let name: string | undefined;
   if (team && nameAsker) {
     dispatch({ type: "botCreationPending", on: false });

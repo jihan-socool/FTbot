@@ -9,7 +9,7 @@ import type { Action, Bot } from "@/state/store";
 import { setTeamChats } from "@/state/team-chats";
 import { setTeamPeople, type TeamPeople } from "@/state/team-people";
 import { botLimitReason, closeBotLimit, createdPausedBot } from "./bot-limit";
-import { makeNewBot, setNewBotNameAsker, type BotDefaultsAnswer } from "./new-bot";
+import { makeNewBot, setNewBotFormOpener, setNewBotNameAsker, type BotDefaultsAnswer } from "./new-bot";
 
 const ME = { email: "ada@acme.test", name: "Ada", role: "member", you: true as const };
 const BOB = { email: "bob@acme.test", name: "Bob", role: "admin" };
@@ -44,7 +44,7 @@ async function newBot(request: never, action: Partial<Extract<Action, { type: "n
 }
 
 beforeEach(() => { fixture.openBot.mockReset(); });
-afterEach(() => { vi.unstubAllGlobals(); setTeamPeople(null); setTeamChats(null); closeBotLimit(); setNewBotNameAsker(null); });
+afterEach(() => { vi.unstubAllGlobals(); setTeamPeople(null); setTeamChats(null); closeBotLimit(); setNewBotNameAsker(null); setNewBotFormOpener(null); });
 
 describe("New bot", () => {
   it("leaves an older server's refusal of a sixth Starter bot to the popup: no error line beside it, and no onError", async () => {
@@ -172,5 +172,37 @@ describe("New bot", () => {
     const sent = await newBot(request, { section: "Sales" });
     expect(calls).toEqual([{ method: "POST", path: "/api/bots", body: { section: "Sales" } }]);
     expect(sent.map((action) => action.type)).toEqual(["botAdded"]);
+  });
+});
+
+describe("New bot form", () => {
+  it("opens the form on this computer and makes no bot until it is filled in", async () => {
+    const open = vi.fn();
+    setNewBotFormOpener(open);
+    const { calls, request } = server();
+    expect(await newBot(request, { section: "Ops" })).toEqual([]);
+    expect(open).toHaveBeenCalledWith({ type: "newBot", section: "Ops" });
+    expect(calls).toEqual([]);
+  });
+
+  it("makes the bot at once for a caller that takes it, on a team, and on a paired device", async () => {
+    const open = vi.fn();
+    setNewBotFormOpener(open);
+    const onCreated = vi.fn();
+    await newBot(server().request, { onCreated });
+    expect(onCreated).toHaveBeenCalledOnce();
+
+    setTeamPeople(team);
+    setNewBotNameAsker(async () => "Rae");
+    const onTeam = server();
+    await newBot(onTeam.request);
+    expect(onTeam.created()).toMatchObject({ name: "Rae" });
+    setTeamPeople(null);
+
+    vi.stubGlobal("window", { ogb: { remoteClient: { active: true } } });
+    const paired = server();
+    await newBot(paired.request);
+    expect(paired.created()).toEqual({});
+    expect(open).not.toHaveBeenCalled();
   });
 });

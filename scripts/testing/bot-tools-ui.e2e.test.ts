@@ -28,7 +28,7 @@ describe("bot setup and tools in the real renderer", () => {
     await waitForExit(child, { graceMs: 30_000 });
   });
 
-  (enabled ? it : it.skip)("makes bots at once, configures per-bot MCP access, and recovers a rejected ready-made bot", async () => {
+  (enabled ? it : it.skip)("makes bots from the New bot form, configures per-bot MCP access, and recovers a rejected ready-made bot", async () => {
     let stdout = "";
     let stderr = "";
     // Windows kill("SIGINT") terminates immediately instead of delivering a
@@ -76,10 +76,14 @@ describe("bot setup and tools in the real renderer", () => {
       await expect.poll(snapshot, { timeout: 10_000 }).toContain("Starting role");
     };
     const dialogCount = () => evaluate("document.querySelectorAll('[role=dialog]').length");
+    const createFromForm = async () => {
+      await expect.poll(() => evaluate("[...document.querySelectorAll('[role=dialog] button')].find(button => button.textContent.trim() === 'Create bot')?.disabled"), { timeout: 10_000 }).toBe(false);
+      await click("Create bot");
+    };
     const original = await bots();
 
     // Hold creation in this disposable browser: New bot again while the first
-    // is in flight must not make a second bot, and no dialog opens either time.
+    // is in flight must not make a second bot or open a second form.
     await evaluate(`(() => {
       const fetch = window.fetch.bind(window);
       window.botCreateRequests = 0;
@@ -95,9 +99,11 @@ describe("bot setup and tools in the real renderer", () => {
       return true;
     })()`);
     await press("Control+n");
+    await expect.poll(dialogCount, { timeout: 10_000 }).toBe(1);
+    await createFromForm();
     await expect.poll(() => evaluate("window.botCreateRequests"), { timeout: 10_000 }).toBe(1);
     await press("Control+n");
-    expect(await dialogCount()).toBe(0);
+    expect(await dialogCount()).toBe(1);
     await evaluate("window.releaseBotCreation(); true");
     await expect.poll(async () => (await bots()).length, { timeout: 10_000 }).toBe(original.length + 1);
     expect(await evaluate("window.botCreateRequests")).toBe(1);
@@ -201,6 +207,8 @@ describe("bot setup and tools in the real renderer", () => {
     // modal is left behind to hold the focus.
     const beforeShortcut = await bots();
     await press("Control+n");
+    await expect.poll(dialogCount, { timeout: 10_000 }).toBe(1);
+    await createFromForm();
     await expect.poll(async () => (await bots()).length, { timeout: 10_000 }).toBe(beforeShortcut.length + 1);
     await expect.poll(dialogCount, { timeout: 10_000 }).toBe(0);
 
