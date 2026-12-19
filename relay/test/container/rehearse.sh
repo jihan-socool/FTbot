@@ -80,6 +80,8 @@ step "Build $GOOD from relay/ at $COMMIT"
 [[ $(docker image inspect -f '{{index .Config.Labels "org.opencontainers.image.revision"}}' "$GOOD") == "$COMMIT" ]] || fail "the image names its commit"
 docker run --rm --entrypoint /nodejs/bin/node "$GOOD" -e 'const fs = require("fs"); for (const f of ["deploy", "test", "load", ".env", "relay.env"]) if (fs.existsSync(`/app/${f}`)) { console.error(f); process.exit(1); }' \
   || fail "the image holds only the relay's code"
+docker run --rm --entrypoint /nodejs/bin/node "$GOOD" -e 'const fs = require("fs"); fs.readFileSync("/app/src/main.ts"); try { fs.writeFileSync("/app/src/main.ts", ""); process.exit(1); } catch {}' \
+  || fail "the relay's user reads its code and cannot change it"
 pass "built $GOOD ($(sed -n 's/.*"imageId":"\([^"]*\)".*"platform":"\([^"]*\)".*/\1, \2/p' "$FTBOT_RELAY_ROOT/releases/$COMMIT/release.json"))"
 live_private() { [[ $(stat -c %a "$LIVE/relay.env") == 600 && $(stat -c %a "$LIVE/.env") == 600 ]]; }
 check_that "live settings are 0600, outside the release directories" live_private

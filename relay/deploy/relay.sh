@@ -61,8 +61,9 @@ build() (
   local image="ftbot-relay:sha-$commit" context
   context=$(mktemp -d)
   trap 'rm -rf "$context"' EXIT
-  # Only what is committed under relay/ at that commit: no live settings, no untracked files.
-  git -C "$REPO" archive "$commit" relay | tar -x -C "$context"
+  # Only what is committed under relay/ at that commit: no live settings, no untracked files. Readable by everyone,
+  # since the image's files keep these modes and the relay runs as an unprivileged user that must read, never write, them.
+  (umask 022 && git -C "$REPO" archive "$commit" relay | tar -x -C "$context")
   docker build --label "org.opencontainers.image.revision=$commit" --label org.opencontainers.image.title=ftbot-relay \
     -t "$image" "$context/relay"
   local release=$RELEASES/$commit
