@@ -14,6 +14,8 @@
 
 {$RELAY_DOMAIN} {
 	header -Server
+	# Metrics stay on the host: the relay answers /metrics only on 127.0.0.1:8080, and only with its bearer.
+	respond /metrics* 404
 	reverse_proxy 127.0.0.1:8080 {
 		stream_close_delay 5m
 	}

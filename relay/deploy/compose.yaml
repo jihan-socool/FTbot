@@ -1,12 +1,15 @@
 # One relay node. Both services use the host's network: the relay listens on 127.0.0.1:8080 only and sees Caddy as
-# 127.0.0.1, and Caddy sees each client's real address on 443.
+# 127.0.0.1, and Caddy sees each client's real address on 443. relay.sh runs it from /opt/ftbot-relay (docs/own-relay.md);
+# with a reverse proxy the host already has, only the relay service is started. The project and volume names stay as
+# they are: renaming them would leave a running relay and its certificates behind.
 name: omb-relay
 
 services:
   relay:
     image: ${RELAY_IMAGE:?RELAY_IMAGE must name the relay image}
     network_mode: host
-    env_file: relay.env
+    # The live settings, outside any release directory (relay.sh sets this); relay.env next to this file otherwise.
+    env_file: ${RELAY_ENV_FILE:-relay.env}
     environment:
       RELAY_HOST: 127.0.0.1
       RELAY_PORT: "8080"
