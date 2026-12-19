@@ -10,7 +10,7 @@ import { descriptorFor, encodeDescriptor, parseDescriptor } from "../companion/s
 import { generateKeyPair } from "../companion/src/e2e/noise.ts";
 import {
   OWN_RELAY_FILE, OWN_RELAY_KEY_FILE, mintOwnRelayGrant, normalizeOwnRelayHosts, ownRelayGrant, ownRelayKey, ownRelayTokenKeys,
-  ownRelayServerSetting, readOwnRelayHosts, removeOwnRelayHosts, seedOwnRelayHosts, writeOwnRelayHosts,
+  mintOwnRelayProbe, ownRelayServerSetting, readOwnRelayHosts, readOwnRelaySettings, removeOwnRelayHosts, writeOwnRelayHosts,
 } from "../electron/own-relay.mjs";
 import { validRelayGrant } from "../electron/relay-token.mjs";
 import { parseArgs } from "./cli.ts";
@@ -47,20 +47,48 @@ describe("a relay of the person's own", () => {
     expect(ownRelayGrant(dir)).toBeNull();
   });
 
-  it("starts with the built-in relay once, and keeps a relay the person set or turned off", () => {
-    expect(seedOwnRelayHosts(dir, ["ccodex.pro"])).toEqual(["ccodex.pro"]);
-    writeOwnRelayHosts(dir, ["relay.example.com"]);
-    expect(seedOwnRelayHosts(dir, ["ccodex.pro"])).toEqual(["relay.example.com"]);
-    removeOwnRelayHosts(dir);
-    expect(seedOwnRelayHosts(dir, ["ccodex.pro"])).toEqual([]);
+  it("is not set up until the person sets one; no address is filled in for them", () => {
+    expect(readOwnRelaySettings(dir)).toEqual({ mode: "unset", hosts: [], previous: [] });
+    // Making the key, to give the relay its public half first, sets nothing up.
+    ownRelayServerSetting(dir);
+    expect(readOwnRelaySettings(dir).mode).toBe("unset");
     expect(ownRelayGrant(dir)).toBeNull();
   });
 
-  it("keeps a relay an older build turned off by deleting its settings file", () => {
-    writeOwnRelayHosts(dir, ["relay.example.com"]);
-    ownRelayKey(dir);
-    rmSync(join(dir, OWN_RELAY_FILE));
-    expect(seedOwnRelayHosts(dir, ["ccodex.pro"])).toEqual([]);
+  it("keeps a relay turned off as off, and the address before it, until the person sets one again", () => {
+    writeOwnRelayHosts(dir, ["relay.example.com", "relay2.example.com"]);
+    expect(readOwnRelaySettings(dir)).toEqual({ mode: "custom", hosts: ["relay.example.com", "relay2.example.com"], previous: [] });
+    removeOwnRelayHosts(dir);
+    expect(readOwnRelaySettings(dir)).toEqual({ mode: "off", hosts: [], previous: ["relay.example.com", "relay2.example.com"] });
+    expect(ownRelayGrant(dir)).toBeNull();
+    expect(JSON.parse(readFileSync(join(dir, OWN_RELAY_FILE), "utf8")).hosts).toEqual([]);
+    writeOwnRelayHosts(dir, readOwnRelaySettings(dir).previous);
+    expect(readOwnRelaySettings(dir)).toEqual({ mode: "custom", hosts: ["relay.example.com", "relay2.example.com"], previous: [] });
+  });
+
+  it("remembers the address a new one replaced, so it can be put back", () => {
+    writeOwnRelayHosts(dir, ["old.example.com"]);
+    writeOwnRelayHosts(dir, ["new.example.com"]);
+    expect(readOwnRelaySettings(dir)).toEqual({ mode: "custom", hosts: ["new.example.com"], previous: ["old.example.com"] });
+    // Saving the same address again keeps what was before it.
+    writeOwnRelayHosts(dir, ["new.example.com"]);
+    expect(readOwnRelaySettings(dir).previous).toEqual(["old.example.com"]);
+  });
+
+  it("names what is wrong with an address in one word a screen can say", () => {
+    const problem = (hosts: string[]) => { try { normalizeOwnRelayHosts(hosts); return null; } catch (error) { return (error as { problem?: string }).problem; } };
+    expect(problem(["relay.example.com:443"])).toBe("hostname");
+    expect(problem([])).toBe("count");
+    expect(problem(["relay.example.com"])).toBeNull();
+  });
+
+  it("signs a probe the relay verifies, under a host id that is never this computer's", () => {
+    const key = ownRelayKey(dir);
+    const probe = mintOwnRelayProbe(key);
+    const verified = verifyRelayToken(probe, publicKeys(dir), Math.floor(Date.now() / 1000));
+    if (!verified.ok) throw new Error(`the relay refuses the probe: ${verified.error}`);
+    expect(verified.claims.hid).not.toBe(key.hostId.toString("base64url"));
+    expect(verified.claims.exp - verified.claims.iat).toBe(300);
   });
 
   it("gives the relay.env line with only the public half of the key", () => {

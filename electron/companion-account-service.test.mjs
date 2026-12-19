@@ -164,12 +164,12 @@ describe("Companion account service", () => {
 
   it("hands the renderer the relay.env line for the person's own relay, and nothing else", async () => {
     const line = `RELAY_TOKEN_KEYS='{"k1":"${"A".repeat(43)}"}'`;
-    const shown = serviceFixture({ client: null, ownRelayHosts: () => ["ccodex.pro"], ownRelaySetting: () => line }).service;
-    await expect(shown.state()).resolves.toEqual({ available: true, status: "ready", ownRelay: ["ccodex.pro"], ownRelaySetting: line });
-    const odd = serviceFixture({ client: null, ownRelayHosts: () => ["ccodex.pro"], ownRelaySetting: () => "privateKey=secret" }).service;
-    await expect(odd.state()).resolves.toEqual({ available: true, status: "ready", ownRelay: ["ccodex.pro"] });
-    const broken = serviceFixture({ client: null, ownRelayHosts: () => ["ccodex.pro"], ownRelaySetting: () => { throw new Error("bad key file"); } }).service;
-    await expect(broken.state()).resolves.toEqual({ available: true, status: "ready", ownRelay: ["ccodex.pro"] });
+    const shown = serviceFixture({ client: null, ownRelayHosts: () => ["relay.example.com"], ownRelaySetting: () => line }).service;
+    await expect(shown.state()).resolves.toEqual({ available: true, status: "ready", ownRelay: ["relay.example.com"], ownRelaySetting: line });
+    const odd = serviceFixture({ client: null, ownRelayHosts: () => ["relay.example.com"], ownRelaySetting: () => "privateKey=secret" }).service;
+    await expect(odd.state()).resolves.toEqual({ available: true, status: "ready", ownRelay: ["relay.example.com"] });
+    const broken = serviceFixture({ client: null, ownRelayHosts: () => ["relay.example.com"], ownRelaySetting: () => { throw new Error("bad key file"); } }).service;
+    await expect(broken.state()).resolves.toEqual({ available: true, status: "ready", ownRelay: ["relay.example.com"] });
   });
 
   it("offers no relay of its own with no control plane once the person's relay is removed", async () => {
