@@ -123,7 +123,7 @@ export function InboxSwipeRow({
         if (next > 0 && next !== width) setWidth(next);
       }}
     >
-      <Host style={{ height }} colorScheme={scheme} ignoreSafeArea="all">
+      <Host key={scheme} style={{ height }} colorScheme={scheme} ignoreSafeArea="all">
         <List
           modifiers={[listStyle("plain"), scrollDisabled(true), scrollContentBackground("hidden")]}
         >

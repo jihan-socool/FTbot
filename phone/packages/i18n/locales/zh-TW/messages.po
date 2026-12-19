@@ -17756,3 +17756,50 @@ msgstr "觸控板模式：切換到觸控模式"
 
 msgid "Touch mode: switch to trackpad"
 msgstr "觸控模式：切換到觸控板模式"
+
+msgid "Period"
+msgstr "時間範圍"
+
+msgid "90 days"
+msgstr "90 天"
+
+msgid "1 year"
+msgstr "1 年"
+
+msgid "Estimated"
+msgstr "估算"
+
+msgid "Tokens by month"
+msgstr "每月 Token"
+
+msgid "Tokens by day"
+msgstr "每日 Token"
+
+msgid "Activity summary"
+msgstr "使用概況"
+
+msgid "Active days"
+msgstr "活躍天數"
+
+msgid "Tokens per active day"
+msgstr "活躍日平均 Token"
+
+msgid "Cached input"
+msgstr "快取輸入"
+
+msgid "{share}% · {replies} replies"
+msgstr "{share}% · {replies} 次回覆"
+
+msgid "{replies} replies"
+msgstr "{replies} 次回覆"
+
+msgid "{label}: {barTokens} tokens"
+msgstr "{label}：{barTokens} Token"
+
+#: apps/mobile/app/_layout.tsx
+msgid "Connecting to {computerName}…"
+msgstr "正在連線 {computerName}…"
+
+#: apps/mobile/components/ftbot/launch-splash.tsx
+msgid "FTbot is starting"
+msgstr "FTbot 正在啟動"

@@ -21,6 +21,7 @@ import { cancelHeaderOptions } from "../components/native/sheet-header";
 import { MenuPicker } from "../components/ui/menu-picker";
 import { selectedSpaceId } from "../lib/api/api";
 import { errorText } from "../lib/api/user-error";
+import { usePaired } from "../lib/ftbot/paired";
 import type { InboxBotOutcome } from "../lib/inbox/create-inbox-bot";
 import { askForModelBeforeFirstBot, createInboxBot } from "../lib/inbox/create-inbox-bot";
 import { openChatFromInbox } from "../lib/inbox/inbox-changes";
@@ -39,6 +40,7 @@ export default function NewBot() {
   const { t } = useLingui();
   const tokens = useMobileTokens();
   const router = useRouter();
+  const paired = usePaired();
   const params = useLocalSearchParams<{ spaceId?: string; avatarSet?: BotAvatarSet }>();
   // The account's set: the server gives it to the new bot, so the preview draws it too. Home's
   // copy can predate a change in Account settings, so the current one replaces it.
@@ -232,7 +234,7 @@ export default function NewBot() {
           <BotLookPicker
             value={look.color}
             identity={identity}
-            organicIdentities={ORGANIC_PREVIEW_IDENTITIES}
+            organicIdentities={paired ? undefined : ORGANIC_PREVIEW_IDENTITIES}
             avatarSet={avatarSet}
             disabled={pending}
             onChange={(color, picked) => {

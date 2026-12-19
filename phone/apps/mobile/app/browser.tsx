@@ -508,10 +508,18 @@ export default function BrowserScreen() {
           title: shownName ? t`${shownName}'s browser` : t`Browser`,
           headerRight: () =>
             live.viewerId ? (
-              <Pressable accessibilityRole="button" onPress={mine ? handBack : take} hitSlop={8}>
-                <Text style={[styles.headerAction, { color: tokens.primary }]}>
-                  {mine ? t`Hand back` : t`Take over`}
-                </Text>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={mine ? t`Hand back` : t`Take over`}
+                onPress={mine ? handBack : take}
+                hitSlop={8}
+              >
+                <NativeSymbol
+                  ios={mine ? "hand.raised.slash" : "hand.point.up.left"}
+                  android={mine ? "hand-left" : "hand-left-outline"}
+                  size={20}
+                  color={tokens.primary}
+                />
               </Pressable>
             ) : null,
         }}

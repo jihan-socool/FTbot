@@ -69,7 +69,16 @@ import {
   subscribeSessionGeneration,
 } from "../lib/api/session";
 import { loadAppearancePreference, mobileTokens } from "../lib/appearance/appearance";
-import { forgetComputer, restoreComputer } from "../lib/ftbot/computer";
+import { LaunchSplash } from "../components/ftbot/launch-splash";
+import {
+  computerStatus,
+  currentComputer,
+  forgetComputer,
+  restoreComputer,
+  subscribeComputer,
+} from "../lib/ftbot/computer";
+import { launchSettled } from "../lib/ftbot/launch";
+import { usePaired } from "../lib/ftbot/paired";
 import { StartupRecovery } from "../components/ftbot/startup-recovery";
 import { capTextScaling } from "../lib/appearance/text-scale";
 import { replaceWithSignIn } from "../lib/auth/auth-routing";
@@ -393,6 +402,11 @@ function LayoutContent() {
     };
   }, [ready, screen]);
   const [appearanceReady, setAppearanceReady] = useState(false);
+  const [launching, setLaunching] = useState(true);
+  const endLaunch = useCallback(() => setLaunching(false), []);
+  const paired = usePaired();
+  const connection = useSyncExternalStore(subscribeComputer, computerStatus, computerStatus);
+  const computerName = paired ? currentComputer()?.pairing.name : undefined;
   const resolved = useResolvedAppearance();
   const loadRemoteImages = useSyncExternalStore(
     subscribeRemoteImages,
@@ -775,6 +789,14 @@ function LayoutContent() {
         ) : (
           <View style={{ flex: 1, backgroundColor: String(native.page) }} />
         )}
+        {launching ? (
+          <LaunchSplash
+            running={appearanceReady && ready}
+            settled={launchSettled(ready, paired, connection)}
+            caption={computerName ? t`Connecting to ${computerName}…` : undefined}
+            onDone={endLaunch}
+          />
+        ) : null}
       </KeyboardProvider>
     </GestureHandlerRootView>
   );

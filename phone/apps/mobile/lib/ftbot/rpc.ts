@@ -1,4 +1,6 @@
 import { t } from "@lingui/core/macro";
+import { BOT_COLOR_LIST, parseBotAvatarValue } from "@rakazo/contracts";
+import { SHIPPED_BOT_AVATAR_SHAPE_KEYS } from "@rakazo/core";
 import type {
   Artifact,
   Group,
@@ -55,6 +57,7 @@ type FtbotBot = FtbotBotState & {
   description: string;
   soul?: string;
   color: string;
+  mascotBody?: string | null;
   unread: boolean;
   notifications: boolean;
   pinned?: boolean;
@@ -117,6 +120,40 @@ function latest(messages: FtbotMessage[] | undefined) {
 
 const botColor = (color: string) => BOT_COLORS[color] ?? "#71717A";
 
+type ShapeKey = (typeof SHIPPED_BOT_AVATAR_SHAPE_KEYS)[number];
+
+const MASCOT_FOR_SHAPE: Record<ShapeKey, string> = {
+  hex: "hexagon",
+  wedge: "shield",
+  squircle: "squircle",
+  tablet: "capsule",
+  pebble: "blob",
+  blob: "circle",
+  teardrop: "drop",
+  cloud: "star",
+};
+
+const SHAPE_FOR_MASCOT: Record<string, ShapeKey> = {
+  ...Object.fromEntries(Object.entries(MASCOT_FOR_SHAPE).map(([shape, body]) => [body, shape as ShapeKey])),
+  diamond: "wedge",
+};
+
+/** The computer's mascot body for a phone shape; none for the default body. */
+export function ftbotMascotBody(look: unknown): string | undefined {
+  if (typeof look !== "string") return undefined;
+  const parsed = parseBotAvatarValue(look);
+  if (parsed.kind !== "shape") return undefined;
+  const count = SHIPPED_BOT_AVATAR_SHAPE_KEYS.length;
+  return MASCOT_FOR_SHAPE[SHIPPED_BOT_AVATAR_SHAPE_KEYS[((parsed.shapeIndex % count) + count) % count]!];
+}
+
+/** A computer bot's color and mascot body as the phone's avatar value. */
+export function ftbotBotLook(bot: Pick<FtbotBot, "color" | "mascotBody">): string {
+  const hex = botColor(bot.color);
+  const shape = bot.mascotBody ? SHAPE_FOR_MASCOT[bot.mascotBody] : undefined;
+  return shape ? `${hex}::shape_${SHIPPED_BOT_AVATAR_SHAPE_KEYS.indexOf(shape)}` : hex;
+}
+
 export function listedBot(bot: FtbotBot): ListedBot {
   const last = latest(bot.messages);
   const lastAt = iso(last.at);
@@ -127,7 +164,7 @@ export function listedBot(bot: FtbotBot): ListedBot {
     title: "",
     description: bot.description,
     instructions: bot.soul ?? "",
-    color: botColor(bot.color),
+    color: ftbotBotLook(bot),
     notifyOnFinish: bot.notifications,
     pinned: bot.pinned ?? false,
     sectionId: null,
@@ -199,7 +236,7 @@ export function listedGroup(group: FtbotGroup, bots: readonly FtbotBot[]): Group
     archivedAt: null,
     members: group.memberIds.flatMap((id) => {
       const bot = byId.get(id);
-      return bot ? [{ botId: id, name: bot.name, color: botColor(bot.color) }] : [];
+      return bot ? [{ botId: id, name: bot.name, color: ftbotBotLook(bot) }] : [];
     }),
     threadId: group.threadId,
     preview: last.preview,
@@ -577,6 +614,40 @@ async function markUnread(client: FtbotClient, input: Target, signal?: AbortSign
   return { ok: true as const };
 }
 
+const FTBOT_COLOR_FOR: Record<string, string> = { violet: "purple", magenta: "pink", gray: "silver", white: "chrome" };
+
+/** The computer's palette key for a Rakazo palette color; none for a color the computer lacks, so it picks one. */
+export function ftbotColorKey(color: unknown): string | undefined {
+  if (typeof color !== "string") return undefined;
+  const parsed = parseBotAvatarValue(color);
+  const hex = (parsed.kind === "shape" || parsed.kind === "color" ? parsed.color : color).toUpperCase();
+  const picked = BOT_COLOR_LIST.find((entry) => entry.hex === hex || entry.previousHex === hex);
+  const key = picked ? (FTBOT_COLOR_FOR[picked.id] ?? picked.id) : color;
+  return key in BOT_COLORS ? key : undefined;
+}
+
+async function createBot(client: FtbotClient, input: Record<string, unknown>, signal?: AbortSignal): Promise<ListedBot> {
+  const name = typeof input.name === "string" ? input.name.trim() : "";
+  if (!name) throw new FtbotUnavailable("bots/create");
+  const color = ftbotColorKey(input.color);
+  const mascotBody = ftbotMascotBody(input.color);
+  const reply = await client.api<{ bot: FtbotBot }>(
+    "POST",
+    "/api/bots",
+    {
+      name,
+      settings: {
+        ...(color ? { color } : {}),
+        ...(mascotBody ? { mascotBody } : {}),
+        notifications: input.notifyOnFinish !== false,
+      },
+    },
+    signal,
+  );
+  noteBot(reply.bot);
+  return listedBot(reply.bot);
+}
+
 const NO_VOICE = { configured: false, ready: false, transcribe: false, provider: null, voiceId: "" };
 
 /** Answers a Rakazo procedure from the paired FTbot computer. Once `signal` aborts, no further request goes out. */
@@ -602,6 +673,8 @@ export async function ftbotRpc(
       return listedBot(await fleetBot(client, input.botId, true, signal));
     case "bots/update":
       return updateBot(client, input, signal);
+    case "bots/create":
+      return createBot(client, input, signal);
     case "groups/get":
       return group(client, input, signal);
     case "botSections/list":

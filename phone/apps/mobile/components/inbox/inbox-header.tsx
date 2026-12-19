@@ -142,7 +142,13 @@ export function InboxHeader({
             <NativeSymbol ios="magnifyingglass" android="search" size={17} />
           </HeaderButton>
         </GlassSurface>
-        {paired ? null : (
+        {paired ? (
+          <GlassSurface shape="circle" style={styles.headerCircle} fallbackStyle={styles.headerFill}>
+            <HeaderButton accessibilityLabel={t`New bot`} onPress={() => runCreateAction("bot")}>
+              <NativeSymbol ios="plus" android="add" size={18} />
+            </HeaderButton>
+          </GlassSurface>
+        ) : (
           <GlassSurface shape="circle" style={styles.headerCircle} fallbackStyle={styles.headerFill}>
             <MenuView
               actions={createMenuActions(Platform.OS)}

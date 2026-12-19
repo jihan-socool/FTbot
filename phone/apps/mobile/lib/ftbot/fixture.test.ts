@@ -67,6 +67,21 @@ describe.skipIf(!base)("the adapter against a real FTbot server", () => {
     expect(page.messages.filter((message) => message.text === "only once")).toHaveLength(1);
   });
 
+  it("creates a bot in the color and shape picked on the phone", async () => {
+    const made = (await ftbotRpc(client, "bots/create", {
+      name: "Phone made",
+      color: "#2A92FE::shape_1",
+      notifyOnFinish: true,
+    })) as ListedBot;
+    const { bots } = await api<{ bots: Array<{ id: string; name: string; color: string; mascotBody?: string }> }>(
+      "GET",
+      "/api/bots?messages=0",
+    );
+    await api("DELETE", `/api/bots/${made.id}`);
+    expect(bots.find((bot) => bot.id === made.id)).toMatchObject({ name: "Phone made", color: "blue", mascotBody: "shield" });
+    expect(made.color).toBe("#377FE6::shape_1");
+  });
+
   it("saves instructions through the profile route and checks them against the bot list", async () => {
     const bot = await firstBot();
     const saved = (await ftbotRpc(client, "bots/update", {
