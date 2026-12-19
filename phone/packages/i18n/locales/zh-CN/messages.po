@@ -17794,3 +17794,11 @@ msgstr "{replies} 次回复"
 
 msgid "{label}: {barTokens} tokens"
 msgstr "{label}：{barTokens} Token"
+
+#: apps/mobile/app/_layout.tsx
+msgid "Connecting to {computerName}…"
+msgstr "正在连接 {computerName}…"
+
+#: apps/mobile/components/ftbot/launch-splash.tsx
+msgid "FTbot is starting"
+msgstr "FTbot 正在启动"
