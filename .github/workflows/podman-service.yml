@@ -4,13 +4,10 @@ name: Podman service
 # published server image as the user's systemd service, a turn with the repository's fake engine, Chrome, restarts,
 # the LAN switch, an update and a rolled-back one through deploy/update.sh, and an uninstall (deploy/e2e/podman.sh).
 # It talks to no production service and needs no secret.
+# Manual only: it starts upstream OpenMausBot server images (ghcr.io/milind-soni/openmausbot), which do not answer as
+# FTbot (/.well-known/ftbot/environment, FTbot's health), so on a pull request it could only fail. Run it from the Actions
+# tab once FTbot publishes its own server images, an old and a new one for the update and rollback checks.
 on:
-  pull_request:
-    paths:
-      - deploy/podman/install.sh
-      - deploy/update.sh
-      - deploy/e2e/podman.sh
-      - .github/workflows/podman-service.yml
   workflow_dispatch:
 
 permissions:

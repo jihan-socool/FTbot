@@ -4,14 +4,10 @@ name: Server update e2e
 # to a stable record, a rollback on request, a new version that never answers and damages the data (rolled back, every
 # file as it was), and an update killed half-way (deploy/e2e/update.sh), on both install layouts. It talks to no
 # production service and publishes nothing.
+# Manual only: it starts upstream OpenMausBot server images (ghcr.io/milind-soni/openmausbot), which do not answer as
+# FTbot (/.well-known/ftbot/environment, FTbot's health), so on a pull request it could only fail. Run it from the Actions
+# tab once FTbot publishes its own server images, an old and a new one for the update and rollback checks.
 on:
-  pull_request:
-    paths:
-      - deploy/update.sh
-      - deploy/update-runner.sh
-      - deploy/e2e/update.sh
-      - deploy/docker-compose.yml
-      - .github/workflows/server-update-e2e.yml
   workflow_dispatch:
 
 permissions:
