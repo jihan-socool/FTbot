@@ -14,14 +14,20 @@ import Animated, {
   withTiming,
 } from "react-native-reanimated";
 import Svg, { Circle, Ellipse, Path } from "react-native-svg";
-import { LAUNCH_MAX_MS, LAUNCH_MIN_MS, type LaunchFrame, launchDotOpacity, launchFrame } from "../../lib/ftbot/launch";
+import {
+  LAUNCH_MAX_MS,
+  LAUNCH_MIN_MS,
+  LAUNCH_START_DELAY_MS,
+  type LaunchFrame,
+  launchDotOpacity,
+  launchFrame,
+} from "../../lib/ftbot/launch";
 import { useMobileTokens } from "../../lib/native/native";
 
 const AnimatedCircle = Animated.createAnimatedComponent(Circle);
 const AnimatedEllipse = Animated.createAnimatedComponent(Ellipse);
 const AnimatedPath = Animated.createAnimatedComponent(Path);
 
-const NATIVE_SPLASH_BALL_RADIUS = 27;
 const RIPPLE = "rgb(180, 178, 172)";
 const BALL = "#0B0B0C";
 const RUN_SECONDS = 600;
@@ -67,12 +73,18 @@ export function LaunchSplash({
 
   useEffect(() => {
     if (!running) return;
-    seconds.value = reduced
-      ? LAUNCH_MIN_MS / 1000
-      : withTiming(RUN_SECONDS, { duration: RUN_SECONDS * 1000, easing: Easing.linear, reduceMotion: ReduceMotion.Never });
-    const shown = setTimeout(() => setShownLongEnough(true), reduced ? 0 : LAUNCH_MIN_MS);
+    const start = setTimeout(
+      () => {
+        seconds.value = reduced
+          ? LAUNCH_MIN_MS / 1000
+          : withTiming(RUN_SECONDS, { duration: RUN_SECONDS * 1000, easing: Easing.linear, reduceMotion: ReduceMotion.Never });
+      },
+      reduced ? 0 : LAUNCH_START_DELAY_MS,
+    );
+    const shown = setTimeout(() => setShownLongEnough(true), reduced ? 0 : LAUNCH_START_DELAY_MS + LAUNCH_MIN_MS);
     const late = setTimeout(() => setTimedOut(true), LAUNCH_MAX_MS);
     return () => {
+      clearTimeout(start);
       clearTimeout(shown);
       clearTimeout(late);
       cancelAnimation(seconds);
@@ -87,7 +99,7 @@ export function LaunchSplash({
     return () => clearTimeout(done);
   }, [leaving, opacity, onDone]);
 
-  const frame = useDerivedValue(() => launchFrame(seconds.value, width, height, NATIVE_SPLASH_BALL_RADIUS));
+  const frame = useDerivedValue(() => launchFrame(seconds.value, width, height));
   const ball = useAnimatedProps(() => ({ cy: frame.value.cy, rx: frame.value.rx, ry: frame.value.ry }));
   const leftEye = useAnimatedProps(() => ({ d: frame.value.leftEye }));
   const rightEye = useAnimatedProps(() => ({ d: frame.value.rightEye }));

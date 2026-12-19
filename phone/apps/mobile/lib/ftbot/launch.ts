@@ -2,6 +2,9 @@ import type { ConnectionStatus } from "./core/connection";
 
 export const LAUNCH_MIN_MS = 1800;
 export const LAUNCH_MAX_MS = 8000;
+export const LAUNCH_START_DELAY_MS = 150;
+export const SPLASH_IMAGE_WIDTH = 80;
+export const SPLASH_BALL_RADIUS = SPLASH_IMAGE_WIDTH * 0.46;
 
 export function launchSettled(ready: boolean, paired: boolean, status: ConnectionStatus | null): boolean {
   if (!ready) return false;
@@ -57,7 +60,7 @@ const THINKING: ReadonlyArray<{ duration: number; pose: Pose; spark?: boolean; c
 
 const THINKING_LENGTH = THINKING.reduce((sum, step) => sum + step.duration, 0);
 const INTRO_HOLD = 0.45;
-const INTRO_GROW = 0.52;
+const INTRO_GROW = 0.7;
 const RING_COUNT = 6;
 const EYE_SEGMENTS = 40;
 
@@ -80,7 +83,7 @@ function mix(from: number, to: number, amount: number) {
 
 function easeOutBack(t: number) {
   "worklet";
-  const c1 = 1.35;
+  const c1 = 1.1;
   return 1 + (c1 + 1) * (t - 1) ** 3 + c1 * (t - 1) ** 2;
 }
 
@@ -111,8 +114,7 @@ function poseAt(seconds: number): { pose: Pose; step: number; stepAt: number } {
 
 function blinkAt(seconds: number) {
   "worklet";
-  if (seconds < 0.22) return 1;
-  if (seconds < 0.48) return 1 - (seconds - 0.22) / 0.26;
+  if (seconds > 0.6 && seconds < 0.86) return Math.sin((Math.PI * (seconds - 0.6)) / 0.26);
   const phase = (seconds - 2.4) % 3.6;
   if (seconds < 2.4 || phase > 0.13) return 0;
   return Math.sin((Math.PI * phase) / 0.13);
@@ -136,10 +138,10 @@ function eyePath(ex: number, ey: number, radius: number, pose: Pose, blink: numb
   return `${path}Z`;
 }
 
-export function launchFrame(seconds: number, width: number, height: number, startRadius: number): LaunchFrame {
+export function launchFrame(seconds: number, width: number, height: number): LaunchFrame {
   "worklet";
   const grow = easeOutBack(Math.min(1, seconds / INTRO_GROW));
-  const radius = mix(startRadius, Math.min(width * 0.165, height * 0.095), grow);
+  const radius = mix(SPLASH_BALL_RADIUS, Math.min(width * 0.165, height * 0.095), grow);
   const cy = mix(height * 0.5, height * 0.44, grow);
   const { pose, step, stepAt } = poseAt(seconds);
   const compute = step >= 0 && THINKING[step]!.compute === true;
@@ -147,7 +149,7 @@ export function launchFrame(seconds: number, width: number, height: number, star
 
   const startR = radius * 0.96;
   const span = Math.max(width * 1.28, height * 0.62) - startR;
-  const fadeIn = Math.min(1, seconds / INTRO_GROW);
+  const fadeIn = Math.min(1, seconds / INTRO_GROW) ** 2;
   const phase = (seconds * 0.22) % 1;
   const rings: LaunchRing[] = [];
   for (let i = 0; i < RING_COUNT; i++) {
@@ -163,7 +165,7 @@ export function launchFrame(seconds: number, width: number, height: number, star
   const level = Math.max(Math.max(0, 1 - seconds / 1.2), sparkWave);
   const wave = {
     radius: startR + (1 - level) * (radius * 2.45 - startR),
-    alpha: level ** 1.3 * 0.25,
+    alpha: level ** 1.3 * 0.25 * fadeIn,
   };
 
   const blink = blinkAt(seconds);

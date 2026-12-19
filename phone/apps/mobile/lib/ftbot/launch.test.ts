@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { launchDotOpacity, launchFrame, launchSettled } from "./launch";
+import appConfig from "../../app.json";
+import { launchDotOpacity, launchFrame, launchSettled, SPLASH_BALL_RADIUS, SPLASH_IMAGE_WIDTH } from "./launch";
 
 describe("when the launch screen gives way", () => {
   it("waits for the app to load", () => {
@@ -23,25 +24,26 @@ describe("when the launch screen gives way", () => {
 });
 
 describe("the launch mascot", () => {
-  it("starts as the native splash's ball and grows to its place above the middle", () => {
-    const first = launchFrame(0, 400, 800, 27);
+  it("starts exactly as the native splash image: same ball, eyes open, no ripples", () => {
+    const splash = appConfig.expo.plugins.find((plugin) => Array.isArray(plugin) && plugin[0] === "expo-splash-screen");
+    expect(JSON.stringify(splash)).toContain(`"imageWidth":${SPLASH_IMAGE_WIDTH}`);
+    const first = launchFrame(0, 400, 800);
     expect(first.cy).toBe(400);
-    expect(first.rx).toBeCloseTo(27, 0);
-    const settled = launchFrame(1, 400, 800, 27);
-    expect(settled.cy).toBeCloseTo(352, 0);
-    expect(settled.rx).toBeCloseTo(66, 0);
+    expect(first.rx).toBeCloseTo(SPLASH_BALL_RADIUS, 0);
+    expect(first.wave.alpha).toBe(0);
+    for (const ring of first.rings) expect(ring.alpha).toBe(0);
   });
 
-  it("starts with its eyes shut and opens them", () => {
-    const shut = launchFrame(0, 400, 800, 27).leftEye;
-    const open = launchFrame(1, 400, 800, 27).leftEye;
-    expect(shut).toMatch(/^M.*Z$/);
-    expect(open).not.toBe(shut);
+  it("grows to its place above the middle, then blinks", () => {
+    const settled = launchFrame(1, 400, 800);
+    expect(settled.cy).toBeCloseTo(352, 0);
+    expect(settled.rx).toBeCloseTo(66, 0);
+    expect(launchFrame(0.73, 400, 800).leftEye).not.toBe(launchFrame(0.9, 400, 800).leftEye);
   });
 
   it("keeps its ripples inside the fade", () => {
     for (const seconds of [0, 0.3, 2, 7.5]) {
-      for (const ring of launchFrame(seconds, 400, 800, 27).rings) {
+      for (const ring of launchFrame(seconds, 400, 800).rings) {
         expect(ring.alpha).toBeGreaterThanOrEqual(0);
         expect(ring.alpha).toBeLessThanOrEqual(0.22);
       }
