@@ -37,8 +37,10 @@ import Svg, { G, Path, Rect } from "react-native-svg";
 import type { AvatarLife } from "../../lib/bots/avatar-life";
 import { useAvatarOnScreen, useLife, usePoke, useSettling } from "../../lib/bots/avatar-life";
 import { mobileBotAvatarPresentation } from "../../lib/bots/bot-avatar";
+import { type DesktopLook, useDesktopLook } from "../../lib/ftbot/desktop-looks";
 import { mobileLogoAvatarActivity } from "../../lib/bots/logo-avatar-activity";
 import { useMobileTokens } from "../../lib/native/native";
+import { DesktopBotAvatar } from "../ftbot/desktop-bot-avatar";
 import { NativeSymbol } from "../native/native-symbol";
 import { LogoAvatar } from "./logo-avatar";
 
@@ -132,11 +134,34 @@ export interface BotAvatarProps {
 
 /** Missing set metadata deliberately preserves every existing avatar. */
 export const BotAvatar = memo(function BotAvatar(props: BotAvatarProps) {
+  const look = useDesktopLook(props.identity);
+  if (look) {
+    return <PairedBotAvatar {...props} look={look} />;
+  }
   if (usesLogoAvatar(props)) {
     return <RakazoBotAvatar {...props} />;
   }
   return <LegacyBotAvatar {...props} />;
 });
+
+function PairedBotAvatar({
+  look,
+  size = 54,
+  status,
+  composing = false,
+  muted = false,
+  motion = "static",
+}: BotAvatarProps & { look: DesktopLook }) {
+  const busy = isRunWorking(status);
+  const working = busy && !composing && motion !== "running";
+  return (
+    <View style={{ width: size, height: size }}>
+      <DesktopBotAvatar look={look} size={size} working={busy} />
+      {working ? <WorkingDot size={size} muted={muted} /> : null}
+      {muted ? <MutedBadge size={size} /> : null}
+    </View>
+  );
+}
 
 function RakazoBotAvatar({
   color,

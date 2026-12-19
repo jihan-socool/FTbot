@@ -1,6 +1,4 @@
 import { t } from "@lingui/core/macro";
-import { BOT_COLOR_LIST, parseBotAvatarValue } from "@rakazo/contracts";
-import { SHIPPED_BOT_AVATAR_SHAPE_KEYS } from "@rakazo/core";
 import type {
   Artifact,
   Group,
@@ -16,6 +14,9 @@ import type {
 import { attachmentId, composeMessage, PICTURE_TYPES, storedAttachment, uploadId } from "./attachments";
 import type { FtbotClient } from "./client";
 import { fromBase64 } from "./core/bytes";
+import { botBodySchema } from "./desktop-look/bot-body";
+import { isMausColor } from "./desktop-look/colors";
+import { desktopAccent, noteDesktopLook } from "./desktop-looks";
 import { routinesRpc } from "./routines";
 import {
   cardFor,
@@ -58,6 +59,15 @@ type FtbotBot = FtbotBotState & {
   soul?: string;
   color: string;
   mascotBody?: string | null;
+  mascotFaceColor?: string | null;
+  mascotBodyColor?: string | null;
+  mascotMaterial?: string | null;
+  avatarUrl?: string | null;
+  avatarCrop?: string;
+  avatarZoom?: number;
+  avatarFocusX?: number;
+  avatarFocusY?: number;
+  defaultBot?: unknown;
   unread: boolean;
   notifications: boolean;
   pinned?: boolean;
@@ -79,21 +89,6 @@ type FtbotGroup = {
 };
 
 type Fleet = { bots: FtbotBot[]; groups: FtbotGroup[] };
-
-const BOT_COLORS: Record<string, string> = {
-  green: "#009957",
-  blue: "#377FE6",
-  red: "#D94B52",
-  orange: "#E78531",
-  purple: "#8057C8",
-  cyan: "#0EA5C6",
-  pink: "#D84F8B",
-  yellow: "#D8A729",
-  teal: "#01A492",
-  coral: "#E5634E",
-  silver: "#A8ADB4",
-  chrome: "#B3BAC4",
-};
 
 export class FtbotUnavailable extends Error {
   constructor(readonly procedure: string) {
@@ -118,43 +113,8 @@ function latest(messages: FtbotMessage[] | undefined) {
   return { preview: last ? previewText(last) : "", at: (last ?? messages?.at(-1))?.at };
 }
 
-const botColor = (color: string) => BOT_COLORS[color] ?? "#71717A";
-
-type ShapeKey = (typeof SHIPPED_BOT_AVATAR_SHAPE_KEYS)[number];
-
-const MASCOT_FOR_SHAPE: Record<ShapeKey, string> = {
-  hex: "hexagon",
-  wedge: "shield",
-  squircle: "squircle",
-  tablet: "capsule",
-  pebble: "blob",
-  blob: "circle",
-  teardrop: "drop",
-  cloud: "star",
-};
-
-const SHAPE_FOR_MASCOT: Record<string, ShapeKey> = {
-  ...Object.fromEntries(Object.entries(MASCOT_FOR_SHAPE).map(([shape, body]) => [body, shape as ShapeKey])),
-  diamond: "wedge",
-};
-
-/** The computer's mascot body for a phone shape; none for the default body. */
-export function ftbotMascotBody(look: unknown): string | undefined {
-  if (typeof look !== "string") return undefined;
-  const parsed = parseBotAvatarValue(look);
-  if (parsed.kind !== "shape") return undefined;
-  const count = SHIPPED_BOT_AVATAR_SHAPE_KEYS.length;
-  return MASCOT_FOR_SHAPE[SHIPPED_BOT_AVATAR_SHAPE_KEYS[((parsed.shapeIndex % count) + count) % count]!];
-}
-
-/** A computer bot's color and mascot body as the phone's avatar value. */
-export function ftbotBotLook(bot: Pick<FtbotBot, "color" | "mascotBody">): string {
-  const hex = botColor(bot.color);
-  const shape = bot.mascotBody ? SHAPE_FOR_MASCOT[bot.mascotBody] : undefined;
-  return shape ? `${hex}::shape_${SHIPPED_BOT_AVATAR_SHAPE_KEYS.indexOf(shape)}` : hex;
-}
-
 export function listedBot(bot: FtbotBot): ListedBot {
+  noteDesktopLook(bot.id, bot);
   const last = latest(bot.messages);
   const lastAt = iso(last.at);
   return {
@@ -164,7 +124,7 @@ export function listedBot(bot: FtbotBot): ListedBot {
     title: "",
     description: bot.description,
     instructions: bot.soul ?? "",
-    color: ftbotBotLook(bot),
+    color: desktopAccent(bot),
     notifyOnFinish: bot.notifications,
     pinned: bot.pinned ?? false,
     sectionId: null,
@@ -236,7 +196,7 @@ export function listedGroup(group: FtbotGroup, bots: readonly FtbotBot[]): Group
     archivedAt: null,
     members: group.memberIds.flatMap((id) => {
       const bot = byId.get(id);
-      return bot ? [{ botId: id, name: bot.name, color: ftbotBotLook(bot) }] : [];
+      return bot ? [{ botId: id, name: bot.name, color: desktopAccent(bot) }] : [];
     }),
     threadId: group.threadId,
     preview: last.preview,
@@ -614,23 +574,18 @@ async function markUnread(client: FtbotClient, input: Target, signal?: AbortSign
   return { ok: true as const };
 }
 
-const FTBOT_COLOR_FOR: Record<string, string> = { violet: "purple", magenta: "pink", gray: "silver", white: "chrome" };
-
-/** The computer's palette key for a Rakazo palette color; none for a color the computer lacks, so it picks one. */
-export function ftbotColorKey(color: unknown): string | undefined {
-  if (typeof color !== "string") return undefined;
-  const parsed = parseBotAvatarValue(color);
-  const hex = (parsed.kind === "shape" || parsed.kind === "color" ? parsed.color : color).toUpperCase();
-  const picked = BOT_COLOR_LIST.find((entry) => entry.hex === hex || entry.previousHex === hex);
-  const key = picked ? (FTBOT_COLOR_FOR[picked.id] ?? picked.id) : color;
-  return key in BOT_COLORS ? key : undefined;
+/** The computer's colour and body for a new bot; what is not one of the computer's is left to the computer. */
+export function desktopBotSettings(input: { color?: unknown; mascotBody?: unknown }): { color?: string; mascotBody?: string } {
+  return {
+    ...(isMausColor(input.color) ? { color: input.color } : {}),
+    ...(botBodySchema.safeParse(input.mascotBody).success ? { mascotBody: input.mascotBody as string } : {}),
+  };
 }
 
 async function createBot(client: FtbotClient, input: Record<string, unknown>, signal?: AbortSignal): Promise<ListedBot> {
   const name = typeof input.name === "string" ? input.name.trim() : "";
   if (!name) throw new FtbotUnavailable("bots/create");
-  const color = ftbotColorKey(input.color);
-  const mascotBody = ftbotMascotBody(input.color);
+  const { color, mascotBody } = desktopBotSettings(input);
   const reply = await client.api<{ bot: FtbotBot }>(
     "POST",
     "/api/bots",
