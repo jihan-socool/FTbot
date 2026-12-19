@@ -17755,3 +17755,42 @@ msgstr "触控板模式：切换到触摸模式"
 
 msgid "Touch mode: switch to trackpad"
 msgstr "触摸模式：切换到触控板模式"
+
+msgid "Period"
+msgstr "时间范围"
+
+msgid "90 days"
+msgstr "90 天"
+
+msgid "1 year"
+msgstr "1 年"
+
+msgid "Estimated"
+msgstr "估算"
+
+msgid "Tokens by month"
+msgstr "每月 Token"
+
+msgid "Tokens by day"
+msgstr "每日 Token"
+
+msgid "Activity summary"
+msgstr "使用概况"
+
+msgid "Active days"
+msgstr "活跃天数"
+
+msgid "Tokens per active day"
+msgstr "活跃日平均 Token"
+
+msgid "Cached input"
+msgstr "缓存输入"
+
+msgid "{share}% · {replies} replies"
+msgstr "{share}% · {replies} 次回复"
+
+msgid "{replies} replies"
+msgstr "{replies} 次回复"
+
+msgid "{label}: {barTokens} tokens"
+msgstr "{label}：{barTokens} Token"

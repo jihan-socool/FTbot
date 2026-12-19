@@ -3,12 +3,12 @@ import { pairedRedirect } from "./paired";
 
 describe("a paired phone's screens", () => {
   it("keeps the chats, routines, bot settings and the computer's browser", () => {
-    for (const screen of ["/", "/thread", "/group-thread", "/search", "/routine", "/bot-settings", "/browser", "/image", "/sign-in"])
+    for (const screen of ["/", "/thread", "/group-thread", "/search", "/routine", "/bot-settings", "/new-bot", "/browser", "/image", "/sign-in"])
       expect(pairedRedirect(screen)).toBeNull();
   });
 
   it("keeps Account and the computer's settings", () => {
-    for (const screen of ["/account", "/general", "/computer-models", "/computer-usage", "/computer-memory", "/pair"])
+    for (const screen of ["/account", "/general", "/computer-usage", "/computer-memory", "/pair"])
       expect(pairedRedirect(screen)).toBeNull();
   });
 
@@ -16,8 +16,8 @@ describe("a paired phone's screens", () => {
     expect(pairedRedirect("/server")).toBe("/pair");
   });
 
-  it("goes home from screens only a Rakazo server has", () => {
-    for (const screen of ["/integrations", "/new-bot", "/pages", "/billing", "/models", "/group-settings", "/mail"])
+  it("goes home from screens only a Rakazo server has, and from the computer's models", () => {
+    for (const screen of ["/integrations", "/computer-models", "/pages", "/billing", "/models", "/group-settings", "/mail"])
       expect(pairedRedirect(screen)).toBe("/");
   });
 });

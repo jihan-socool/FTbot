@@ -1,4 +1,5 @@
 import { t } from "@lingui/core/macro";
+import { BOT_COLOR_LIST } from "@rakazo/contracts";
 import type {
   Artifact,
   Group,
@@ -577,6 +578,31 @@ async function markUnread(client: FtbotClient, input: Target, signal?: AbortSign
   return { ok: true as const };
 }
 
+const FTBOT_COLOR_FOR: Record<string, string> = { violet: "purple", magenta: "pink", gray: "silver", white: "chrome" };
+
+/** The computer's palette key for a Rakazo palette color; none for a color the computer lacks, so it picks one. */
+export function ftbotColorKey(color: unknown): string | undefined {
+  if (typeof color !== "string") return undefined;
+  const hex = color.toUpperCase();
+  const picked = BOT_COLOR_LIST.find((entry) => entry.hex === hex || entry.previousHex === hex);
+  const key = picked ? (FTBOT_COLOR_FOR[picked.id] ?? picked.id) : color;
+  return key in BOT_COLORS ? key : undefined;
+}
+
+async function createBot(client: FtbotClient, input: Record<string, unknown>, signal?: AbortSignal): Promise<ListedBot> {
+  const name = typeof input.name === "string" ? input.name.trim() : "";
+  if (!name) throw new FtbotUnavailable("bots/create");
+  const color = ftbotColorKey(input.color);
+  const reply = await client.api<{ bot: FtbotBot }>(
+    "POST",
+    "/api/bots",
+    { name, ...(color ? { color } : {}), notifications: input.notifyOnFinish !== false },
+    signal,
+  );
+  noteBot(reply.bot);
+  return listedBot(reply.bot);
+}
+
 const NO_VOICE = { configured: false, ready: false, transcribe: false, provider: null, voiceId: "" };
 
 /** Answers a Rakazo procedure from the paired FTbot computer. Once `signal` aborts, no further request goes out. */
@@ -602,6 +628,8 @@ export async function ftbotRpc(
       return listedBot(await fleetBot(client, input.botId, true, signal));
     case "bots/update":
       return updateBot(client, input, signal);
+    case "bots/create":
+      return createBot(client, input, signal);
     case "groups/get":
       return group(client, input, signal);
     case "botSections/list":

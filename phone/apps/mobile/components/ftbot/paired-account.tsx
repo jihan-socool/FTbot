@@ -114,7 +114,6 @@ export function PairedAccount() {
 
       <SettingsGroup>
         {link(t`General`, "/general", { ios: "gearshape", android: "settings-outline" })}
-        {link(t`Models`, "/computer-models", { ios: "cpu", android: "hardware-chip-outline" })}
         {link(t`Usage`, "/computer-usage", { ios: "chart.bar", android: "bar-chart-outline" })}
         {link(t`Memory`, "/computer-memory", { ios: "brain", android: "bulb-outline" })}
       </SettingsGroup>
