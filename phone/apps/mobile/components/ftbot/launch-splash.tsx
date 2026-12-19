@@ -2,13 +2,11 @@ import { useLingui } from "@lingui/react/macro";
 import { useEffect, useState } from "react";
 import { StyleSheet, Text, useWindowDimensions, View } from "react-native";
 import Animated, {
-  cancelAnimation,
-  Easing,
-  ReduceMotion,
   type SharedValue,
   useAnimatedProps,
   useAnimatedStyle,
   useDerivedValue,
+  useFrameCallback,
   useReducedMotion,
   useSharedValue,
   withTiming,
@@ -30,7 +28,7 @@ const AnimatedPath = Animated.createAnimatedComponent(Path);
 
 const RIPPLE = "rgb(180, 178, 172)";
 const BALL = "#0B0B0C";
-const RUN_SECONDS = 600;
+const MAX_FRAME_STEP_MS = 34;
 const FADE_MS = 280;
 const RING_INDEXES = [0, 1, 2, 3, 4, 5];
 const DOT_INDEXES = [0, 1, 2];
@@ -70,14 +68,16 @@ export function LaunchSplash({
   const opacity = useSharedValue(1);
   const [shownLongEnough, setShownLongEnough] = useState(false);
   const [timedOut, setTimedOut] = useState(false);
+  const clock = useFrameCallback((frame) => {
+    seconds.value += Math.min(frame.timeSincePreviousFrame ?? 0, MAX_FRAME_STEP_MS) / 1000;
+  }, false);
 
   useEffect(() => {
     if (!running) return;
     const start = setTimeout(
       () => {
-        seconds.value = reduced
-          ? LAUNCH_MIN_MS / 1000
-          : withTiming(RUN_SECONDS, { duration: RUN_SECONDS * 1000, easing: Easing.linear, reduceMotion: ReduceMotion.Never });
+        if (reduced) seconds.value = LAUNCH_MIN_MS / 1000;
+        else clock.setActive(true);
       },
       reduced ? 0 : LAUNCH_START_DELAY_MS,
     );
@@ -87,9 +87,9 @@ export function LaunchSplash({
       clearTimeout(start);
       clearTimeout(shown);
       clearTimeout(late);
-      cancelAnimation(seconds);
+      clock.setActive(false);
     };
-  }, [running, reduced, seconds]);
+  }, [running, reduced, seconds, clock]);
 
   const leaving = running && ((settled && shownLongEnough) || timedOut);
   useEffect(() => {
