@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { pairedRedirect } from "./paired";
-import { ftbotBotLook, ftbotColorKey, ftbotMascotBody } from "./rpc";
+import { desktopBotSettings } from "./rpc";
 
 describe("a paired phone's screens", () => {
   it("keeps the chats, routines, bot settings and the computer's browser", () => {
@@ -23,38 +23,14 @@ describe("a paired phone's screens", () => {
   });
 });
 
-describe("a new bot's color on the computer", () => {
-  it("names the computer's palette key for a picked color, shape or not", () => {
-    expect(ftbotColorKey("#2A92FE")).toBe("blue");
-    expect(ftbotColorKey("#2A92FE::shape_3")).toBe("blue");
-    expect(ftbotColorKey("#8B5CF6")).toBe("purple");
-    expect(ftbotColorKey("#FF5EB1::shape_0")).toBe("pink");
+describe("a new bot's look on the computer", () => {
+  it("sends the computer's own colour and body", () => {
+    expect(desktopBotSettings({ color: "blue", mascotBody: "obj-mug" })).toEqual({ color: "blue", mascotBody: "obj-mug" });
+    expect(desktopBotSettings({ color: "teal", mascotBody: "planet-mars" })).toEqual({ color: "teal", mascotBody: "planet-mars" });
   });
 
-  it("leaves a color the computer lacks to the computer", () => {
-    expect(ftbotColorKey("#A27952")).toBeUndefined();
-    expect(ftbotColorKey("#123456")).toBeUndefined();
-    expect(ftbotColorKey(undefined)).toBeUndefined();
-  });
-});
-
-describe("a bot's shape on the computer", () => {
-  it("names the computer's mascot body for a phone shape", () => {
-    expect(ftbotMascotBody("#2A92FE::shape_0")).toBe("hexagon");
-    expect(ftbotMascotBody("#2A92FE::shape_1")).toBe("shield");
-    expect(ftbotMascotBody("#2A92FE::shape_6")).toBe("drop");
-    expect(ftbotMascotBody("#2A92FE")).toBeUndefined();
-  });
-
-  it("shows the computer's mascot body as the matching phone shape", () => {
-    expect(ftbotBotLook({ color: "blue", mascotBody: "shield" })).toBe("#377FE6::shape_1");
-    expect(ftbotBotLook({ color: "blue", mascotBody: "diamond" })).toBe("#377FE6::shape_1");
-    expect(ftbotBotLook({ color: "green", mascotBody: "cursor" })).toBe("#009957");
-    expect(ftbotBotLook({ color: "green" })).toBe("#009957");
-  });
-
-  it("keeps every phone shape on a round trip", () => {
-    for (let index = 0; index < 8; index++)
-      expect(ftbotBotLook({ color: "blue", mascotBody: ftbotMascotBody(`#377FE6::shape_${index}`) })).toBe(`#377FE6::shape_${index}`);
+  it("leaves a colour or body the computer lacks to the computer", () => {
+    expect(desktopBotSettings({ color: "#2A92FE::shape_0", mascotBody: "cloud" })).toEqual({});
+    expect(desktopBotSettings({})).toEqual({});
   });
 });

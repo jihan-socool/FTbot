@@ -16,11 +16,17 @@ import { useEffect, useRef, useState } from "react";
 import { AccessibilityInfo, BackHandler, ScrollView, Text, TextInput, View } from "react-native";
 import { BotAvatar } from "../components/bots/bot-avatar";
 import { BotLookPicker } from "../components/bots/bot-look-picker";
+import { DesktopBotAvatar } from "../components/ftbot/desktop-bot-avatar";
+import { DesktopLookPicker } from "../components/ftbot/desktop-look-picker";
 import { NativeActionButton } from "../components/native/native-action-button";
 import { cancelHeaderOptions } from "../components/native/sheet-header";
 import { MenuPicker } from "../components/ui/menu-picker";
 import { selectedSpaceId } from "../lib/api/api";
 import { errorText } from "../lib/api/user-error";
+import type { BotBodyId } from "../lib/ftbot/desktop-look/bot-body";
+import { shownBody } from "../lib/ftbot/desktop-look/bot-body";
+import type { MausColor } from "../lib/ftbot/desktop-look/colors";
+import { freshDesktopColor } from "../lib/ftbot/desktop-looks";
 import { usePaired } from "../lib/ftbot/paired";
 import type { InboxBotOutcome } from "../lib/inbox/create-inbox-bot";
 import { askForModelBeforeFirstBot, createInboxBot } from "../lib/inbox/create-inbox-bot";
@@ -66,6 +72,10 @@ export default function NewBot() {
     queryClient.getQueryData(rpcQuery("bots/list", undefined, spaceId).queryKey),
   );
   const [look, setLook] = useState(() => newBotLook(targetBots));
+  const [desktop, setDesktop] = useState<{ color: MausColor; body: BotBodyId | null }>(() => ({
+    color: freshDesktopColor(),
+    body: null,
+  }));
   const userPickedLook = useRef(false);
   const lookSpace = useRef(spaceId);
   const hadBots = useRef(targetBots.length > 0);
@@ -173,7 +183,11 @@ export default function NewBot() {
     if (!trimmed || !spacesReady || botsLocked) return;
     started.current = true;
     tappedIn.current = createdIn;
-    creation.run({ name: trimmed, ...newBotLookInput(avatarSet, look) });
+    creation.run(
+      paired
+        ? { name: trimmed, color: desktop.color, ...(desktop.body ? { mascotBody: desktop.body } : {}) }
+        : { name: trimmed, ...newBotLookInput(avatarSet, look) },
+    );
   }
 
   return (
@@ -193,7 +207,11 @@ export default function NewBot() {
         keyboardShouldPersistTaps="handled"
       >
         <View style={{ alignItems: "center", marginTop: 8, marginBottom: 24 }}>
-          <BotAvatar color={look.color} identity={identity} avatarSet={avatarSet} size={96} />
+          {paired ? (
+            <DesktopBotAvatar look={{ color: desktop.color, body: shownBody(desktop.body, desktop.color) }} size={96} />
+          ) : (
+            <BotAvatar color={look.color} identity={identity} avatarSet={avatarSet} size={96} />
+          )}
         </View>
         {spaces.length > 1 ? (
           <View style={{ marginBottom: 20 }}>
@@ -231,17 +249,26 @@ export default function NewBot() {
           }}
         />
         <View style={{ marginTop: 24 }}>
-          <BotLookPicker
-            value={look.color}
-            identity={identity}
-            organicIdentities={paired ? undefined : ORGANIC_PREVIEW_IDENTITIES}
-            avatarSet={avatarSet}
-            disabled={pending}
-            onChange={(color, picked) => {
-              userPickedLook.current = true;
-              setLook((current) => ({ ...current, color, identity: picked ?? current.identity }));
-            }}
-          />
+          {paired ? (
+            <DesktopLookPicker
+              color={desktop.color}
+              body={desktop.body}
+              disabled={pending}
+              onChange={(color, body) => setDesktop({ color, body })}
+            />
+          ) : (
+            <BotLookPicker
+              value={look.color}
+              identity={identity}
+              organicIdentities={ORGANIC_PREVIEW_IDENTITIES}
+              avatarSet={avatarSet}
+              disabled={pending}
+              onChange={(color, picked) => {
+                userPickedLook.current = true;
+                setLook((current) => ({ ...current, color, identity: picked ?? current.identity }));
+              }}
+            />
+          )}
         </View>
         {error ? (
           <Text accessibilityRole="alert" style={{ color: tokens.destructive, marginTop: 16 }}>
