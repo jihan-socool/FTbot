@@ -6,6 +6,7 @@
 //   node --experimental-strip-types scripts/verify-packaged-relay-settings.ts --app release/mac-arm64/FTbot.app
 import { execFileSync, spawn } from "node:child_process";
 import { generateKeyPairSync } from "node:crypto";
+import { EventEmitter } from "node:events";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -93,11 +94,17 @@ const publicKey = Buffer.from(JSON.parse(first.serverSetting.slice("RELAY_TOKEN_
 const other = generateKeyPairSync("ed25519").publicKey.export({ format: "jwk" }).x!;
 const relays = { "good.relay.invalid": await spawnRelay(publicKey, goodPort), "wrongkey.relay.invalid": await spawnRelay(Buffer.from(other, "base64url"), wrongPort) };
 const local = (host: string) => relays[host as keyof typeof relays];
+const unresolved = (host: string) => {
+  const socket = Object.assign(new EventEmitter(), { destroy: () => {} });
+  setImmediate(() => socket.emit("error", Object.assign(new Error(`getaddrinfo ENOTFOUND ${host}`), { code: "ENOTFOUND" })));
+  return socket;
+};
 const candidate = (host: string, key: unknown) => checkRelayCandidate(host, key, {
   check: (hosts: string[]) => checkRelayHosts(hosts, {
+    // A name with no local relay fails as an unknown name does, with no lookup: a build Mac's DNS may answer anything.
     connect: (options: { host: string }, done: () => void) => local(options.host)
       ? tlsConnect({ host: "127.0.0.1", port: tlsPort, servername: "relay.invalid", ca: cert }, done)
-      : tlsConnect(options as never, done),
+      : unresolved(options.host),
   }),
   health: (name: string) => checkRelayHealth(name, { fetch: (_url: string, init: RequestInit) => fetch(`http://127.0.0.1:${local(name)?.port ?? 9}/healthz`, init) }),
   keyCheck: (name: string, signing: unknown) => checkRelayKey(name, signing, { origin: `ws://127.0.0.1:${local(name)?.port ?? 9}` }),

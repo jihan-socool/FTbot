@@ -9,7 +9,7 @@ node --experimental-strip-types scripts/verify-packaged-relay-settings.ts --app 
 It copies `electron/` out of the app's `app.asar` with the app's own binary (`ELECTRON_RUN_AS_NODE`) and drives the
 relay handlers Settings calls (`electron/own-relay-ipc.mjs`). It uses a throwaway `HOME`, `OMB_DATA_DIR` and Electron
 profile. Every relay hostname ends in `.invalid`. The checks reach two real relays (`relay/src/main.ts`) and a TLS
-listener on 127.0.0.1 through injected connections. The installed FTbot, its profile and every relay on the internet are
+listener on 127.0.0.1 through injected connections. A name with no local relay fails as an unknown name does, without a DNS lookup. The installed FTbot, its profile and every relay on the internet are
 left alone.
 
 It checks:
