@@ -55,33 +55,42 @@ sets (`laneOf` in `scripts/ci-scope.mjs`):
 | Event | Lane | What runs |
 | --- | --- | --- |
 | `pull_request` | its areas | the table above, with Linux shards |
-| `push` to main, `merge_group` | main | static (lint and the CI checks), the build, the eight Linux shards with the Electron node tests, the macOS smokes job, behavior evals, the Linux packaged server smoke, the open-source edition, the control plane, the renderer smoke and Linux browser identity |
-| `schedule` (nightly, 21:17 UTC), `workflow_dispatch` (manual runs, the release branch's CI that `prepare-release.yml` starts, and the release lane) | full | every job on Linux and macOS: also the macOS shards, macOS browser identity, the browser driver on both |
+| `push` to main, `merge_group` | main | static (lint and the CI checks), the build, the eight Linux shards with the Electron node tests, the macOS smokes job, behavior evals, the Linux packaged server smoke, the open-source edition, the control plane, the renderer smoke and Linux browser identity; the relay job too when the change can reach it |
+| `schedule` (nightly, 21:17 UTC), `workflow_dispatch` (manual runs) | full | every job on Linux and macOS: also the macOS shards, macOS browser identity, the browser driver on both |
 
 The main lane runs Linux and one macOS job. The macOS shards and every smoke
-that needs a second macOS runner wait for the night or a release. A change
-that breaks only macOS shows up in the nightly run or in the release
-lane, which only an emergency `ship_without_ci` release skips.
+that needs a second macOS runner wait for the night. A change that breaks only
+macOS shows up in the nightly run, or in a manual run of CI on the commit.
+
+The relay job runs on main and in a merge group only when the change can reach
+the relay (`mainScope` in `scripts/ci-scope.mjs`): `relay/`, the vectors it
+shares (`companion/src/e2e/vectors/`), or a path no area names, such as a
+workflow or the root `package.json`. A diff that cannot be read counts as one
+that can. A renderer-only or server-only push leaves it out, so the relay's
+image is not built for it. Pull requests select it by area like every other
+job, so a relay-only pull request runs the relay job alone, on GitHub's Linux
+runners.
 
 - A push to main is scoped by its own commits (`before..after`): docs only
   (root Markdown, Markdown under `docs/`, `.github/FUNDING.yml`), or a
-  `package.json` change that only bumps `"version"` (the release bump), skips
+  `package.json` change that only bumps `"version"` (`scripts/bump-version.mjs`), skips
   the runtime jobs. It does so only when the commit before the push has a green
   CI run of its own. Main's waiting run is replaced by each push, so without
   that check a replaced run's code would never be tested. Every other push runs
   the main lane.
 - A push whose commit already passed the `CI` gate in a merge group runs only
-  the control-plane job (the broker deploy needs it). The merge queue lands
+  the control-plane job. The merge queue lands
   its group's own commit, so the merge group's run tested exactly what the push
   brings; `ci-scope.mjs` reads that run's gate job, which can pass before the
   run's last job has finished.
-- Merge groups always run the main lane, whatever they change. Empty or
+- Merge groups run the main lane, and the relay job when their own diff
+  (`base_sha..head_sha`) can reach the relay or cannot be read. Empty or
   unreadable push diffs, and a commit whose CI cannot be read, fall back to the
   main lane; a pull request whose diff cannot be read falls back to every job
   on every platform.
 
-The single `CI` gate keeps the existing required dependencies, and adds
-`build`. `static` outputs the selected job ids; the gate wants each required job to have passed
+The single `CI` gate needs `static`, `build`, `vitest`, `behavior-evals`,
+`packaged-server`, `electron-smokes` and `relay`. `static` outputs the selected job ids; the gate wants each required job to have passed
 when it was selected and to have been skipped when it was not. Failures,
 cancellations, a missing or malformed selection and unexpected runs or skips
 fail the gate. Advisory jobs remain advisory. A new push to a PR cancels that
@@ -266,123 +275,22 @@ waiting run, and the running one always finishes, so a burst of merges costs
 two runs instead of one per merge (fifteen queued behind each other in October
 2026, with the release waiting behind them). Every other run has a group no
 push can join, so nothing a merge does cancels it: a merge group is named by
-its own ref, and the nightly run and each manual run (the release branch's CI
-and the release lane among them) by their event and branch.
+its own ref, and the nightly run and each manual run by their event and branch.
 
-`release.yml` ships only a commit whose code passed CI
-(`scripts/release-ci.mjs`, overlapping the platform builds). A run counts only
-when its `CI` gate passed and every platform's every vitest shard ran and
-passed. A scoped run (docs- or version-only, vitest skipped) is never proof,
-and neither is a partial one: a push to main or a merge group runs Linux's
-shards only. The script accepts, in order:
-
-1. a finished full run on the release commit itself;
-2. a finished full run on any commit with the same git tree: the all-OS manual
-   run `prepare-release.yml` starts on the `release/v<version>` branch,
-   whenever main did not move before the merge, or a nightly run;
-3. when the release commit's only change from its parent is `package.json`'s
-   `"version"` (all the bump touches), the parent's proof by 1 or 2. A parent's
-   nightly or manual run still going is waited for; a red parent, or one that
-   skipped its tests or ran only some platforms, never counts.
-
-Otherwise the script starts CI on the commit in its own lane: a
-`release-ci/v<version>` branch that no merge can touch, run as a manual run of
-every job on every platform, and deleted afterwards. It does not wait for the
-commit's push or merge-group run first, which could only come back partial,
-but a red one that has finished stops the release. A red verdict stops the
-release; re-run the failed CI jobs (`gh run rerun <id> --failed`), and the
-waiting release picks up the new attempt. A red where every failed job never started a step (a macOS runner
-"failed to be acquired") is not a verdict. On the release lane's own run the
-script re-runs the failed jobs once itself
-(`POST /actions/runs/<id>/rerun-failed-jobs`, which the job's
-`actions: write` allows) and keeps waiting. Main's run is never re-run that
-way: a re-run joins main's concurrency group, where it would cancel the
-newest merge's waiting run and re-run main-only deploys from an older tree.
-The script starts CI in the lane instead. A manual release can skip the
-wait with `ship_without_ci`, for emergencies only.
-
-## Flaky tests and host timeouts
-
-Known flaky tests are listed in `scripts/testing/ci-retry-list.json`: file,
-full test name (describe blocks and test joined with ` > `), owner, the
-evidence, and the date it was listed. In CI only (`CI=true`), the repo's
-vitest runner (`scripts/testing/ci-retry-runner.ts`) gives each listed test
-two retries; nothing else is retried, and local runs never retry. Retries
-are bounded per file: once a listed test fails all three attempts, that is a
-real failure, and the file's later listed tests get no retry. Otherwise a
-regression that breaks a whole fixture (six listed tests share
-`server/delta-context.e2e.test.ts`) would triple their wall time and push the
-Linux shard past its 25-minute cap, and a timed-out job loses the failing
-tests' annotations and this summary. The cost: a real flake listed after a
-broken test in the same file is not retried in that run. A listed
-test that needed a retry is written to the vitest job's summary and raised as
-a warning annotation (`scripts/testing/ci-retry-summary.mjs`), so a flake
-that passed is still seen. Fix the test, then delete its entry;
-`scripts/testing/ci-retry-list.test.ts` fails on an entry whose test no longer
-exists.
-
-On a slower host every test and
-hook timeout doubles (`server/testing/host-timeout.ts`): the defaults in
-`vite.config.ts`, and a test's own timeout written as `hostTimeout(ms)`. Linux
-and macOS keep the strict numbers, such as the 120 s budget for the
-3,000-file checkpoints test.
-
-The packaged-server smoke asks the OS for free ports (listen on port 0)
-instead of picking them at random: a random pick inside a range Windows
-reserves failed with `listen EACCES 127.0.0.1:497xx`.
-
-## Linux on Boat
-
-GitHub runs a limited number of jobs at once for the whole account, and each
-PR's run used to be about thirty of them, so with twenty agents opening PRs a
-run waited hours for runners. While the repository variable **`BOAT_CI`** is
-`on`, a run's Linux work goes to one [Boat](https://docs.boat.dev/ci) VM
-instead (Settings → Secrets and variables → Actions → Variables; anything but
-`on` switches it off, and CI runs as it always has).
-
-- **Which runs.** A push to main, a merge group, and a PR whose branch is in
-  this repository, when the repository owner authored the PR and both pushed
-  and started the run (`github.actor`, `github.triggering_actor`). Boat runs a
-  public repository's job only for the users on its allow-list
-  (`boat ci public milind-soni on --users "milind-soni"`) and fails any
-  other job at once (a teammate's PR got nine failed Boat jobs that way), so
-  every other run stays on GitHub: forks, teammates, bots, re-runs by anyone
-  else, the nightly run and manual runs (the release lane needs every
-  platform's shards by name). To give a teammate Boat too, add them to Boat's
-  list and to the condition in `ci.yml`'s `static` job.
-- **What changes.** `static` runs on `boat-xlarge` (16 vCPU, 32 GB) and is
-  named "preflight + Linux tests (Boat)". After its usual checks it
-  runs the Linux vitest shards, behavior evals and the Linux packaged server
-  smoke side by side as lanes of that VM (`scripts/ci-linux-lanes.mjs`, the
-  same commands as their GitHub jobs), and prints each lane's log in a group
-  when it ends. GitHub keeps only 10 error annotations per step, so when many
-  tests fail, the lane groups in the log are the full record. `ci-scope.mjs` leaves those jobs out of the selection, so the
-  `CI` gate reads them as skipped by design and `static`'s result covers
-  them. The macOS smokes, the advisory Linux jobs (open-source
-  edition, control plane, renderer smoke, browser identity and driver) and the `CI` gate stay on GitHub's runners.
-- **The VM made like a GitHub runner.** Boat's runner gives its processes
-  `cap_dac_read_search`, and its image has a desktop (`DISPLAY`), the
-  coding agents (Claude, Codex, Hermes, …) and a working `bwrap`. The lanes run
-  under `setpriv` without the capability, with `DISPLAY` unset, `C.UTF-8` and
-  UTC, and the step before them deletes the agents and `bwrap`. Otherwise
-  permission tests read files set to mode 000, the server starts Boat's
-  Hermes in every test home, and Team Cloud turns run in boxes they never get
-  on GitHub.
-- **Cost.** One Boat start per run, and the account's daily start limit is
-  shared with customers' Cloud computers: keep it to one job. The job takes
-  about 25 minutes: 4 for setup and the checks, 21 for the lanes, whose
-  slowest shard sets the time.
-- **Where to look.** `boat ci` (setup, problems, the last jobs), `boat ci job
-  <job id>` and `boat ci logs <job id> --follow`, or the CI on Boat VMs tab
-  of the Boat dashboard. The job id is the GitHub job's id.
-- **If Boat is down.** Set `BOAT_CI` to `off`: new runs go back to GitHub's
-  runners. A queued Boat job does not move; cancel the run and re-run it.
+The Mac app is released by **Build FTbot for Mac** with `release` ticked
+([Releasing](releasing.md)). That workflow does not look for a CI run itself:
+run it on a `main` commit whose `CI` check passed, after the nightly or a
+manual run of CI if the change can affect macOS only.
 
 ## Required check
 
-The `main-ci-gate` ruleset requires the single `CI` check (it replaced the
-three legacy `typecheck + test (<os>)` names in September 2026). Renaming the
-`gate` job needs the ruleset updated first, or every PR waits forever.
+`CI` is the one check that sums up a run: it passes only when every job the
+run selected passed and every job it left out was skipped. In this repository
+nothing requires it yet: `main` has no branch protection and no ruleset, so a
+red `CI` does not block the merge button. To make it required, the owner adds
+a ruleset (or branch protection) on `main` with **Require status checks to
+pass** and the single check `CI` (source: GitHub Actions). Renaming the `gate`
+job then needs that rule updated first, or every PR waits forever.
 
 ## Merge queue
 
@@ -395,11 +303,10 @@ per merge group, the main lane, and the same `CI` check name.
 
 GitHub offers the queue only to repositories an organization owns ("Pull
 request merge queues are available in any public repository owned by an
-organization", GitHub's docs, October 2026). `milind-soni/OpenMausBot` is
-owned by a user account, so the rule below appears only after the repository
-moves to an organization (such as `SupaMaus`). The move changes the URL the
-desktop updater reads (see Updater migration invariant in `releasing.md`), so
-it is the owner's decision. Then:
+organization", GitHub's docs, October 2026). `jihan-socool/FTbot` is owned by
+a user account, so the rule below appears only after the repository moves to
+an organization. The move changes the repository the desktop updater reads
+(`app-update.yml`), so it is the owner's decision. Then:
 
 **Settings → Rules → Rulesets → `main-ci-gate` → Edit** (it targets the
 default branch):
@@ -440,8 +347,8 @@ JSON
 
 `ci-stop-closed.yml` only cancels a closed PR's own group (`ci-pr-<n>`), so it
 never touches a merge group's run. The push that lands a group's commit runs
-only the control-plane job and the broker deploy, because the merge group
-already tested that exact commit. To turn the queue off, remove the **Require
+only the control-plane job, because the merge group already tested that exact
+commit. To turn the queue off, remove the **Require
 merge queue** rule; nothing in the workflow needs to change.
 
 While the repository stays user-owned, the one setting that stops two green PRs
