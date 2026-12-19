@@ -154,9 +154,10 @@ function PairedBotAvatar({
 }: BotAvatarProps & { look: DesktopLook }) {
   const busy = isRunWorking(status);
   const working = busy && !composing && motion !== "running";
+  const onScreen = useAvatarOnScreen();
   return (
     <View style={{ width: size, height: size }}>
-      <DesktopBotAvatar look={look} size={size} working={busy} />
+      <DesktopBotAvatar look={look} size={size} working={busy && onScreen} />
       {working ? <WorkingDot size={size} muted={muted} /> : null}
       {muted ? <MutedBadge size={size} /> : null}
     </View>
