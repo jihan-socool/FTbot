@@ -431,10 +431,11 @@ function LayoutContent() {
   }, [resolved]);
 
   useEffect(() => {
-    if (appearanceReady && ready)
-      void SplashScreen.hideAsync()
-        .then(completeMobileStartup)
-        .catch(() => undefined);
+    if (appearanceReady) void SplashScreen.hideAsync().catch(() => undefined);
+  }, [appearanceReady]);
+
+  useEffect(() => {
+    if (appearanceReady && ready) completeMobileStartup();
   }, [appearanceReady, ready]);
 
   useEffect(() => {
@@ -791,7 +792,7 @@ function LayoutContent() {
         )}
         {launching ? (
           <LaunchSplash
-            running={appearanceReady && ready}
+            running={appearanceReady}
             settled={launchSettled(ready, paired, connection)}
             caption={computerName ? t`Connecting to ${computerName}…` : undefined}
             onDone={endLaunch}

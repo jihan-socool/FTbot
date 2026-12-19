@@ -12,6 +12,7 @@ import Animated, {
   withTiming,
 } from "react-native-reanimated";
 import Svg, { Circle, Ellipse, Path } from "react-native-svg";
+import { scheduleOnRN } from "react-native-worklets";
 import {
   LAUNCH_MAX_MS,
   LAUNCH_MIN_MS,
@@ -68,24 +69,31 @@ export function LaunchSplash({
   const opacity = useSharedValue(1);
   const [shownLongEnough, setShownLongEnough] = useState(false);
   const [timedOut, setTimedOut] = useState(false);
+  const minShown = useSharedValue(false);
   const clock = useFrameCallback((frame) => {
     seconds.value += Math.min(frame.timeSincePreviousFrame ?? 0, MAX_FRAME_STEP_MS) / 1000;
+    if (!minShown.value && seconds.value >= LAUNCH_MIN_MS / 1000) {
+      minShown.value = true;
+      scheduleOnRN(setShownLongEnough, true);
+    }
   }, false);
 
   useEffect(() => {
     if (!running) return;
     const start = setTimeout(
       () => {
-        if (reduced) seconds.value = LAUNCH_MIN_MS / 1000;
-        else clock.setActive(true);
+        if (!reduced) {
+          clock.setActive(true);
+          return;
+        }
+        seconds.value = LAUNCH_MIN_MS / 1000;
+        setShownLongEnough(true);
       },
       reduced ? 0 : LAUNCH_START_DELAY_MS,
     );
-    const shown = setTimeout(() => setShownLongEnough(true), reduced ? 0 : LAUNCH_START_DELAY_MS + LAUNCH_MIN_MS);
     const late = setTimeout(() => setTimedOut(true), LAUNCH_MAX_MS);
     return () => {
       clearTimeout(start);
-      clearTimeout(shown);
       clearTimeout(late);
       clock.setActive(false);
     };
