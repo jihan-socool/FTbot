@@ -1,0 +1,11 @@
+{
+  "ios": {
+    "NSCameraUsageDescription": "FTbot ใช้กล้องเพื่อให้คุณแนบรูปภาพกับข้อความถึงบอทได้",
+    "NSPhotoLibraryUsageDescription": "FTbot ใช้คลังรูปภาพของคุณเพื่อให้แนบรูปภาพกับข้อความถึงบอทได้",
+    "NSPhotoLibraryAddUsageDescription": "FTbot บันทึกรูปภาพและวิดีโอที่คุณดาวน์โหลดจากอาร์ติแฟกต์ลงในคลังรูปภาพของคุณ",
+    "NSLocalNetworkUsageDescription": "FTbot เชื่อมต่อกับเซิร์ฟเวอร์ FTbot ที่ติดตั้งเองบนเครือข่ายภายในของคุณ",
+    "NSMicrophoneUsageDescription": "FTbot ใช้ไมโครโฟนระหว่างการแชทด้วยเสียงกับบอท",
+    "NSSpeechRecognitionUsageDescription": "FTbot แปลงเสียงพูดของคุณเป็นข้อความระหว่างการแชทด้วยเสียง",
+    "NSFaceIDUsageDescription": "อนุญาตให้ FTbot ใช้ Face ID"
+  }
+}

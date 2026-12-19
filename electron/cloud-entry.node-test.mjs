@@ -172,7 +172,7 @@ test("Add a Cloud… is always the sheet on this computer's page, never a native
   assert.match(between("async function readCloudOfferBrand()", "\n}\n"), /fetch\(`http:\/\/127\.0\.0\.1:\$\{SERVER_PORT\}\/api\/brand`/);
 });
 
-test("FTbot: MausBot Cloud, its plans and the online account stay switched off", async () => {
+test("FTbot: FTbot Cloud, its plans and the online account stay switched off", async () => {
   const { FTBOT_MAUSBOT_CLOUD } = await import("./ftbot.mjs");
   assert.equal(FTBOT_MAUSBOT_CLOUD, false);
   const main = readFileSync(new URL("./main.mjs", import.meta.url), "utf8");

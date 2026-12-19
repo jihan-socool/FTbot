@@ -7,7 +7,7 @@ import { setLocale } from "@/lib/i18n";
 import { ADVANCED_BACK_KEY, advancedBackDue, NEW_LOOK_KEY, newLookDue } from "@/lib/new-look";
 import { SIMPLE_MODE_PROMPT_KEY } from "@/lib/simple-mode-prompt";
 
-vi.mock("@/lib/brand", async (importOriginal) => ({ ...await importOriginal<typeof import("@/lib/brand")>(), productName: () => "MausBot" }));
+vi.mock("@/lib/brand", async (importOriginal) => ({ ...await importOriginal<typeof import("@/lib/brand")>(), productName: () => "FTbot" }));
 const { NewLookNotice } = await import("./NewLookNotice");
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -45,7 +45,7 @@ describe("the new look notice", () => {
     await show();
     expect(dialog()?.getAttribute("role")).toBe("dialog");
     expect(dialog()?.getAttribute("aria-modal")).toBe("true");
-    expect(host.querySelector("h2")?.textContent).toBe("MausBot has a simpler look");
+    expect(host.querySelector("h2")?.textContent).toBe("FTbot has a simpler look");
     expect(host.textContent).toContain("Everything you need is still here; search Settings to find the rarer ones.");
     expect(host.querySelector('[role="switch"]')).toBeNull();
     expect(host.textContent).not.toContain("Advanced");

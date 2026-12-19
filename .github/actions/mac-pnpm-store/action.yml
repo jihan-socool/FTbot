@@ -1,0 +1,24 @@
+name: Keep pnpm's store on the self-hosted Mac
+description: >-
+  On the self-hosted Mac, point pnpm at a store that outlives the run and prefer it over the network. pnpm/action-setup
+  recreates ~/setup-pnpm (PNPM_HOME) every run, so its default store never survived, and GitHub's cache restore of it
+  timed out over the Mac's connection. GitHub-hosted runners are left as they were and keep GitHub's pnpm cache.
+inputs:
+  store:
+    description: The store's folder under ~/.cache/ftbot. CI and signed packaging keep separate stores.
+    required: true
+runs:
+  using: composite
+  steps:
+    - if: runner.environment == 'self-hosted' && runner.os == 'macOS'
+      shell: bash
+      env:
+        STORE: ${{ inputs.store }}
+      run: |
+        case "$STORE" in pnpm-ci|pnpm-build) ;; *) echo "::error::unknown pnpm store '$STORE'"; exit 1 ;; esac
+        dir="$HOME/.cache/ftbot/$STORE"
+        mkdir -p "$dir"
+        # pnpm reads npm_config_* from the environment: the install command itself, and with it --frozen-lockfile, is unchanged.
+        echo "npm_config_store_dir=$dir" >> "$GITHUB_ENV"
+        echo "npm_config_prefer_offline=true" >> "$GITHUB_ENV"
+        echo "pnpm store: $dir ($(du -sh "$dir" 2>/dev/null | cut -f1))"

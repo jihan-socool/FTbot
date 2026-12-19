@@ -12,6 +12,7 @@
     ".roo/**",
     ".windsurf/**",
     "dist/**",
+    "phone/**",
     "dist-electron/**",
     "dist-native/**",
     "dist-server/**",

@@ -5,7 +5,7 @@ import { cloudPlanView, moneyBackShort, offerPlanLabel, trialRunning, trialTerms
 import { t } from "@/lib/i18n";
 
 export type WhatsNewSlide = "pro" | "team";
-/** Who the account is to MausBot Cloud: no plan, a plan of its own, in a team, or something else (being bought, needing
+/** Who the account is to FTbot Cloud: no plan, a plan of its own, in a team, or something else (being bought, needing
  * attention, not checked). Null until the sign-in is restored and checked. */
 export type WhatsNewAudience = "none" | "own" | "team" | "other";
 

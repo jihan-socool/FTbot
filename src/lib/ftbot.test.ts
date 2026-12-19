@@ -10,7 +10,7 @@ describe("FTbot has no paid plans or paid offers", () => {
     expect(FTBOT_PAID_OFFERS).toBe(false);
   });
 
-  it("never opens the MausBot Cloud checkout, whichever button asks", () => {
+  it("never opens the FTbot Cloud checkout, whichever button asks", () => {
     expect(reducer(initialState, { type: "openCloudAdd", source: "app_menu" })).toBe(initialState);
     expect(reducer(initialState, { type: "openCloudAdd", source: "app_onboarding", signIn: true }).cloudAdd).toBeFalsy();
   });

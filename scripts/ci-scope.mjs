@@ -5,11 +5,11 @@ import { fileURLToPath } from "node:url";
 
 // The ci.yml jobs a pull request runs only when its change can affect them;
 // `static` and the `CI` gate always run. Besides these job ids a scope's checks
-// name the vitest job's parts: "linux-tests", "host-tests" (Windows, and macOS
-// where the event runs it), and the subsets in VITEST_SUBSETS.
+// name the vitest job's parts: "linux-tests", "host-tests" (macOS where the event
+// runs it), and the subsets in VITEST_SUBSETS.
 export const SELECTABLE_JOBS = [
-  "build", "vitest", "behavior-evals", "packaged-server", "windows-cua", "electron-smokes", "cloudflared-linux-arm64",
-  "foss", "control-plane", "ui-smoke", "browser-identity", "package-linux", "browser-driver", "relay",
+  "build", "vitest", "behavior-evals", "packaged-server", "electron-smokes",
+  "foss", "control-plane", "ui-smoke", "browser-identity", "browser-driver", "relay", "phone",
 ];
 
 // The server imports Electron and renderer modules, and the macOS smokes run
@@ -17,9 +17,9 @@ export const SELECTABLE_JOBS = [
 // can affect the same checks.
 const SERVER_CHECKS = [
   "build", "linux-tests", "host-tests", "behavior-evals", "packaged-server", "foss", "electron-smokes",
-  "ui-smoke", "browser-identity", "browser-driver", "package-linux",
+  "ui-smoke", "browser-identity", "browser-driver",
 ];
-const EVERY_CHECK = [...SERVER_CHECKS, "windows-cua", "cloudflared-linux-arm64", "control-plane", "relay"];
+const EVERY_CHECK = [...SERVER_CHECKS, "control-plane", "relay", "phone"];
 
 /** What a pull request's change in each area can affect. */
 export const AREA_CHECKS = {
@@ -29,8 +29,6 @@ export const AREA_CHECKS = {
   "script-tests": ["linux-tests", "host-tests", "ui-smoke", "browser-identity"],
   server: SERVER_CHECKS,
   desktop: SERVER_CHECKS,
-  // The Windows CUA job starts these the way the installed app does, then lends the PC's screen through them.
-  "windows-computer-control": [...SERVER_CHECKS, "windows-cua"],
   "control-plane": ["control-plane"],
   // The announcements file and its pictures: static validates them (scripts/check-announcements.mjs), and nothing else
   // reads them but the server's bundled copy, which that check covers.
@@ -38,6 +36,8 @@ export const AREA_CHECKS = {
   // The relay is its own package with its own lockfile; nothing outside relay/ reaches it except the shared vectors,
   // which it keeps a pinned copy of.
   relay: ["relay"],
+  // The iPhone app is its own pnpm root with its own lockfile, and imports nothing from outside phone/.
+  phone: ["phone"],
   "e2e-vectors": [...SERVER_CHECKS, "relay"],
   everything: EVERY_CHECK,
 };
@@ -232,11 +232,11 @@ const AREAS = [
   [/^(?:src|public)\/|^[^/]+-preview\.html$/, "web"],
   [/^companion\/src\/e2e\/vectors\//, "e2e-vectors"],
   [/^(?:server|shared|packages\/phone-protocol|enterprise|companion|evals|skills|deploy|cloudflare\/composio-broker)\/|^(?:Dockerfile|\.dockerignore|compose\.yaml)$/, "server"],
-  [/^electron\/(?:cua|cua-failure|cua-connection|capabilities|screen-status|shared-cua-connection|shared-computer-access|lent-screen-tools|lent-screen-failures|paced-typing)\.[cm]js$/, "windows-computer-control"],
   [/^(?:electron|build)\/|^(?:electron-builder\.yml|index\.html|rail\.html)$/, "desktop"],
   [/^cloudflare\/control-plane\//, "control-plane"],
   [/^announcements\//, "announcements"],
   [/^relay\//, "relay"],
+  [/^phone\//, "phone"],
 ];
 
 export function areaOf(file) {
@@ -249,9 +249,9 @@ export function areaOf(file) {
 
 export const FULL_SCOPE = { areas: ["everything"], checks: [...EVERY_CHECK].sort() };
 
-/** A push to main and a merge group: the build, every test file on Linux and the Windows shards, the macOS smokes and
- * the Linux checks no longer than a shard. The macOS shards, the Windows CUA smoke, the Linux package, the browser driver
- * and the ARM installer run in the full lane only: nightly, manual runs and the release lane. */
+/** A push to main and a merge group: the build, every test file on Linux, the macOS smokes and
+ * the Linux checks no longer than a shard. The macOS shards and the browser driver
+ * run in the full lane only: nightly, manual runs and the release lane. */
 export const MAIN_SCOPE = {
   areas: ["main"],
   checks: [
@@ -268,43 +268,6 @@ export function selectCiScope(files) {
   const areas = Array.isArray(files) && files.length > 0 ? [...new Set(files.map(areaOf))].sort() : ["everything"];
   if (areas.includes("everything")) return FULL_SCOPE;
   return { areas, checks: [...new Set(areas.flatMap((area) => AREA_CHECKS[area]))].sort() };
-}
-
-/** The pull request label that runs the Windows jobs whatever the change. */
-export const WINDOWS_LABEL = "windows";
-
-/** Paths whose change can break Windows first: Windows by name, the desktop app and its installer, the dependencies,
- * the scripts that build, package or smoke the app, and what decides how the Windows shards run. */
-export const WINDOWS_PATH = new RegExp([
-  String.raw`(?:^|[/._-])(?:win|win32|win64|windows|nsis|powershell|pwsh)(?:[/._-]|$)`,
-  String.raw`\.(?:ps1|psm1|psd1|cmd|bat|exe|msi|nsh|nsi)$`,
-  String.raw`^(?:electron|build|third_party)/`,
-  String.raw`^(?:electron-builder\.yml|package\.json|pnpm-lock\.yaml|pnpm-workspace\.yaml|\.npmrc|\.gitattributes|vite\.config\.ts)$`,
-  String.raw`^\.github/workflows/ci\.yml$|^scripts/ci-scope\.mjs$`,
-  String.raw`^scripts/testing/(?:host-e2e\.ts|duration-sequencer\.ts|vitest-shard-weights\.json|ci-retry-[^/]+)$|^server/testing/host-timeout\.ts$`,
-  String.raw`^scripts/(?:build|bundle|prepare|package|smoke|after-pack|stage)[^/]*$`,
-].join("|"), "i");
-
-/** A changed line of code that names Windows or one of its APIs. */
-export const WINDOWS_TEXT = new RegExp([
-  String.raw`\bwin32\b|\bWindows\b|\bwindows-latest\b|[Pp]ower[Ss]hell|\bpwsh\b|\bcmd\.exe\b|\.exe\b|\bpath\.win32\b`,
-  String.raw`\b(?:USERPROFILE|LOCALAPPDATA|APPDATA|PATHEXT|ComSpec)\b|\bwindows(?:Hide|VerbatimArguments)\b`,
-].join("|"));
-
-/** Why a pull request runs the Windows jobs, or null when nothing in it is Windows-sensitive: its label, a path above,
- * an e2e file the Windows shards also run (`hostE2e`), or a changed line in `lines` (`git diff -U0` of its code). */
-export function windowsReason({ files, labels = [], hostE2e = [], lines = () => [] }) {
-  if (labels.includes(WINDOWS_LABEL)) return `the "${WINDOWS_LABEL}" label`;
-  const file = files.find((path) => WINDOWS_PATH.test(path) || hostE2e.includes(path));
-  if (file) return file;
-  let changed;
-  try {
-    changed = lines();
-  } catch (error) {
-    return `a change whose lines could not be read (${error.message})`;
-  }
-  const line = changed.find((text) => /^[+-](?![+-]{2} )/.test(text) && WINDOWS_TEXT.test(text));
-  return line ? `the changed line ${JSON.stringify(line.slice(0, 80))}` : null;
 }
 
 /** True when two package.json texts differ only in the top-level "version"
@@ -340,13 +303,10 @@ export function selectPushScope(files, show) {
 }
 
 // macOS runners are the scarce ones (five at a time for the whole account),
-// and only a couple of test blocks are macOS-only, so a PR runs the suite on
-// Linux, and on Windows only when its change can break Windows (windowsReason);
-// a push to main and a merge group run Linux and Windows. The full lane adds
-// macOS. A PR that can affect the macOS smokes still runs them.
-export const ALL_OS = ["macos-latest", "ubuntu-latest", "windows-latest"];
+// and only a couple of test blocks are macOS-only, so a PR, a push to main and
+// a merge group run the suite on Linux. The full lane adds macOS. A PR that can affect the macOS smokes still runs them.
+export const ALL_OS = ["macos-latest", "ubuntu-latest"];
 export const LINUX_OS = ["ubuntu-latest"];
-export const WINDOWS_OS = ["ubuntu-latest", "windows-latest"];
 
 /** Events whose runs test every platform: the nightly run, manual runs and the release lane (a manual run). */
 export const FULL_LANE_EVENTS = ["schedule", "workflow_dispatch"];
@@ -358,17 +318,15 @@ export function laneOf(event) {
   return "full";
 }
 
-// The slowest shard sets the run's length. Windows and macOS run only the e2e files that depend on their OS. A macOS
+// The slowest shard sets the run's length. macOS runs only the e2e files that depend on their OS. A macOS
 // shard runs one file at a time: four took 24 minutes each on average in November 2026, and about one in eight hit
 // the 30-minute cap, so macOS runs five. The account runs five macOS jobs at a time; the full lane's other macOS jobs
 // (the smokes, browser identity and the browser driver) wait for a free one.
-export const VITEST_SHARDS = { "macos-latest": 5, "ubuntu-latest": 8, "windows-latest": 8 };
+export const VITEST_SHARDS = { "macos-latest": 5, "ubuntu-latest": 8 };
 
 // Test files at once on each platform's runner (OMB_VITEST_WORKERS, vite.config.ts). A Linux shard mostly waits on real
-// servers and fake engines: its 4 vCPU sat 70% idle one file at a time, and four files take a third of the time. A
-// Windows shard one file at a time took 9 to 14 minutes (Nov 10 2026) and set the length of every run that has one;
-// its runner has 4 vCPU too, so it runs two files at once.
-export const VITEST_WORKERS = { "macos-latest": 1, "ubuntu-latest": 4, "windows-latest": 2 };
+// servers and fake engines: its 4 vCPU sat 70% idle one file at a time, and four files take a third of the time.
+export const VITEST_WORKERS = { "macos-latest": 1, "ubuntu-latest": 4 };
 
 /** ci.yml's vitest matrix: every shard of every selected platform, and which e2e files that platform runs. */
 export function vitestMatrix(oses) {
@@ -394,8 +352,7 @@ export function ciOutputs({ checks }, oses) {
       });
     }
   }
-  const jobs = SELECTABLE_JOBS.filter((job) => (job === "vitest" ? include.length > 0
-    : job === "windows-cua" ? checks.includes(job) && oses.includes("windows-latest") : checks.includes(job)));
+  const jobs = SELECTABLE_JOBS.filter((job) => (job === "vitest" ? include.length > 0 : checks.includes(job)));
   return {
     jobs,
     vitest_os: oses,
@@ -440,13 +397,6 @@ function changedFiles(range) {
   return diff.slice(0, -1).split("\0");
 }
 
-/** The added and removed lines of a range's code, docs and translations left out. */
-function changedCodeLines(range) {
-  return execFileSync("git", [
-    "diff", "-U0", "--no-renames", "--no-color", "--no-ext-diff", range, "--", ".", ":(exclude)*.md", ":(exclude)docs/**", ":(exclude)src/locales/**",
-  ], { encoding: "utf8", timeout: 30_000, maxBuffer: 64 * 1024 * 1024, stdio: ["ignore", "pipe", "pipe"] }).split("\n");
-}
-
 async function github(path) {
   const { GH_TOKEN, GITHUB_REPOSITORY, GITHUB_API_URL = "https://api.github.com" } = process.env;
   if (!GH_TOKEN || !GITHUB_REPOSITORY) throw new Error("GH_TOKEN and GITHUB_REPOSITORY are needed to read CI runs");
@@ -459,19 +409,6 @@ async function github(path) {
 }
 
 const ciRuns = async (sha) => (await github(`/actions/workflows/ci.yml/runs?head_sha=${sha}&per_page=100`)).workflow_runs;
-
-/** A pull request's labels as they are now, so a label added after the push counts when the run is re-run; the
- * event's own list when GitHub cannot be read. */
-async function pullRequestLabels(pr) {
-  const fromEvent = (Array.isArray(pr?.labels) ? pr.labels : []).map((label) => label?.name).filter((name) => typeof name === "string");
-  if (!Number.isSafeInteger(pr?.number) || !process.env.GH_TOKEN || !process.env.GITHUB_REPOSITORY) return fromEvent;
-  try {
-    return (await github(`/issues/${pr.number}/labels?per_page=100`)).map((label) => label.name);
-  } catch (error) {
-    console.warn(`CI scope: reading the pull request's labels from its event (${error.message})`);
-    return fromEvent;
-  }
-}
 
 /** Did the commit before this push get a green CI run of its own? Main keeps
  * one run going and one waiting, and a push replaces the waiting run: if the
@@ -495,7 +432,7 @@ async function passedMergeQueue(sha) {
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const lane = laneOf(process.env.GITHUB_EVENT_NAME);
   let scope = lane === "main" ? MAIN_SCOPE : FULL_SCOPE;
-  let vitestOs = lane === "main" ? WINDOWS_OS : ALL_OS;
+  let vitestOs = lane === "main" ? LINUX_OS : ALL_OS;
   if (lane === "pr") {
     try {
       const { pull_request: pr } = JSON.parse(readFileSync(process.env.GITHUB_EVENT_PATH, "utf8"));
@@ -507,17 +444,6 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
       const files = changedFiles(`${base}...${head}`);
       scope = selectCiScope(files);
       vitestOs = LINUX_OS;
-      if (scope.checks.includes("host-tests")) {
-        const why = windowsReason({
-          files,
-          labels: await pullRequestLabels(pr),
-          hostE2e: Object.keys((await import("./testing/host-e2e.ts")).HOST_E2E),
-          lines: () => changedCodeLines(`${base}...${head}`),
-        });
-        if (why) vitestOs = WINDOWS_OS;
-        console.log(why ? `CI scope: Windows runs for ${why}`
-          : `CI scope: nothing here can break Windows first, so its jobs wait for main (label the PR "${WINDOWS_LABEL}" and re-run to run them)`);
-      }
     } catch (error) {
       console.warn(`CI scope: using all checks because the pull request diff is unavailable: ${error.message}`);
     }

@@ -27,7 +27,7 @@ then carries nothing until you leave.
   as on the server. Caddy uses 80 and 443 to get and renew the HTTPS certificate, and 443 carries the relay.
 - **On the Mac:** this repository checked out, Node.js 22.18 or newer (`node -v`), and an FTbot desktop app built
   from this repository on or after December 2026 (older builds have no relay of your own; see step 4).
-- **On the iPhone:** the FTbot app built from `apps/mobile` (see step 5).
+- **On the iPhone:** the FTbot app built from `phone/apps/mobile` (see step 5).
 
 Replace `relay.example.com` below with your own hostname throughout.
 
@@ -111,20 +111,21 @@ Logs: `journalctl -t omb-relay -f` for the relay and `journalctl -t omb-relay-ca
    and choose **Open**.
 2. Quit FTbot and open it again, so it reads the relay you set up in step 2.
 3. Open **Settings → Phone & devices**. If no phone is paired yet, choose **How your phone reaches this computer**
-   to open the list. Turn on **Anywhere, through MausBot**. The app still uses the name MausBot in this label.
+   to open the list. Turn on **Anywhere, through FTbot**. The app still uses the name FTbot in this label.
 4. In the same list, open **Relay**. **Relay server** should show your domain, with *Your own relay*. Choose
    **Test connection**. It should say **Reached in** a number of milliseconds. If it shows a problem, see the table
    below.
-5. Choose **Pair a phone**. Under the QR code, the relay row (labelled **MausBot Relay**) should say
+5. Choose **Pair a phone**. Under the QR code, the relay row (labelled **FTbot Relay**) should say
    **from anywhere**. If it says *not available right now*, see the table below.
 
 ## 5. Pair the iPhone
 
-Build and install the iPhone app from `apps/mobile` as its README says (Xcode, then **Run** on your iPhone). Open it
-and scan the QR code from step 4. Phones paired before you set up the relay need to be paired again once.
+Build and install the iPhone app from `phone/apps/mobile` as [its README](../phone/README.md) says (Xcode, then
+**Run** on your iPhone). Open it and scan the QR code from step 4. Phones paired before you set up the relay need to be
+paired again once.
 
-To check, turn off Wi-Fi on the iPhone and open the app: **Settings → Connection** should say
-`Relay · relay.example.com`, and the bots should load.
+To check, turn off Wi-Fi on the iPhone and open the app: the bots should load, and the account screen should show the
+paired Mac.
 
 ## Keep it running
 
@@ -139,7 +140,7 @@ To check, turn off Wi-Fi on the iPhone and open the app: **Settings → Connecti
 | What you see | What to do |
 | --- | --- |
 | `curl https://relay.example.com/healthz` fails | Check `dig +short relay.example.com` shows the server, ports 80 and 443 are open in the provider's firewall and in `ufw status`, and `journalctl -t omb-relay-caddy` for a certificate error. |
-| The QR code's relay row says *not available right now* | Check that the `RELAY_TOKEN_KEYS` line in `relay.env` is exactly the one `node server/cli-own-relay.ts status` prints on this Mac, then `docker compose up -d` again. Quit and reopen FTbot. Check **Anywhere, through MausBot** is on. |
+| The QR code's relay row says *not available right now* | Check that the `RELAY_TOKEN_KEYS` line in `relay.env` is exactly the one `node server/cli-own-relay.ts status` prints on this Mac, then `docker compose up -d` again. Quit and reopen FTbot. Check **Anywhere, through FTbot** is on. |
 | **Test connection** says *This address doesn't resolve.* | The domain has no DNS record yet, or it has a typo. Check `dig +short relay.example.com`, and the domain in `node server/cli-own-relay.ts status`. If your Mac uses a proxy that answers every name with its own address (a "fake IP" mode), you see *The connection was refused* instead. |
 | **Test connection** says *The connection was refused, or the network can't reach it.* or *No answer in 6 seconds.* | Check that ports 80 and 443 are open in the provider's firewall and in `ufw status`, and that `docker compose ps` in `relay/deploy` shows the relay and Caddy running. |
 | **Test connection** says *The secure connection failed.* | Caddy has no certificate for the domain yet. Check `journalctl -t omb-relay-caddy` for a certificate error. |

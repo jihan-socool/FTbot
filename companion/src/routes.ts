@@ -87,6 +87,12 @@ const ALLOWED: ReadonlyArray<{ method: string; path: RegExp }> = [
   { method: "POST", path: /^\/api\/keys\/test$/ },
   { method: "GET", path: /^\/api\/events$/ },
   { method: "GET", path: /^\/api\/instances$/ },
+  // Read-only: usage, the version check, and what bots learned about the person. The server update stays on the host.
+  { method: "GET", path: /^\/api\/usage$/ },
+  { method: "GET", path: /^\/api\/updates\/check$/ },
+  { method: "GET", path: /^\/api\/profile\/learned$/ },
+  // Takes one learned line out of "About me"; writes nothing else.
+  { method: "POST", path: /^\/api\/profile\/learned\/[\w-]+\/remove$/ },
   // The harness refuses it while any Claude turn runs. Instance ids may carry
   // dots, so a dots-only segment is refused outright.
   { method: "POST", path: /^\/api\/instances\/(?!\.+\/)[\w.-]+\/claude-update$/ },

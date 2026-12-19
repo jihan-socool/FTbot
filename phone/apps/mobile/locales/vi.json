@@ -1,0 +1,11 @@
+{
+  "ios": {
+    "NSCameraUsageDescription": "FTbot dùng camera để bạn đính kèm ảnh vào tin nhắn gửi trợ lý.",
+    "NSPhotoLibraryUsageDescription": "FTbot dùng thư viện ảnh để bạn đính kèm ảnh vào tin nhắn gửi trợ lý.",
+    "NSPhotoLibraryAddUsageDescription": "FTbot lưu ảnh và video bạn tải từ tác phẩm vào thư viện ảnh của bạn.",
+    "NSLocalNetworkUsageDescription": "FTbot kết nối tới máy chủ FTbot tự lưu trữ trong mạng nội bộ của bạn.",
+    "NSMicrophoneUsageDescription": "FTbot dùng micro khi bạn trò chuyện bằng giọng nói với trợ lý.",
+    "NSSpeechRecognitionUsageDescription": "FTbot chuyển lời nói của bạn thành chữ khi trò chuyện bằng giọng nói.",
+    "NSFaceIDUsageDescription": "Cho phép FTbot dùng Face ID"
+  }
+}

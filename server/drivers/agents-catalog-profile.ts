@@ -24,7 +24,7 @@ export interface CatalogProfile {
   botId: string;
   /** A Team Cloud: message_person is mounted. */
   team?: boolean;
-  /** The person's MausBot with a Chief's powers: its notification tools are mounted. */
+  /** The person's FTbot with a Chief's powers: its notification tools are mounted. */
   mausbot?: boolean;
   /** A direct chat whose bot may pick where it works (Works on is not Off and no team computer is its own): select_computer
    * is mounted, and the harness refuses a pick on any turn but a person's own message. */
@@ -32,6 +32,8 @@ export interface CatalogProfile {
   /** This server can give a bot a Local VM: a supported container runtime is installed on the host.
    * Absent means it can. */
   localVm?: boolean;
+  /** The desktop app on this computer, and an engine with no shell of its own: run_command is mounted. Absent means off. */
+  thisComputerShell?: boolean;
   /** A room's thread: the wait tools are not mounted, since a room holds no wait. */
   room?: boolean;
   imageGeneration?: boolean;
@@ -60,6 +62,7 @@ export function catalogProfileFromEnv(env: NodeJS.ProcessEnv): CatalogProfile {
     mausbot: env.OMB_MAUSBOT === "1",
     computerSelection: env.OMB_COMPUTER_SELECTION === "1",
     localVm: env.OMB_LOCAL_VM !== "0",
+    thisComputerShell: env.OMB_THIS_COMPUTER_SHELL === "1",
     room: env.OMB_ROOM === "1",
     imageGeneration: env.OMB_IMAGE_GENERATION === "1",
     meetings: env.OMB_MEETINGS === "1",

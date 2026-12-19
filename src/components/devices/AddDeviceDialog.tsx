@@ -207,7 +207,7 @@ export function AddDeviceDialog({ here, cloud, network, networkAction, tailnetAd
   networkAction: NetworkAction | null;
   /** Where another computer on the private network opens this one. */
   tailnetAddress: string | null;
-  /** A MausBot Cloud's page: another computer opens it by signing in, with no code. */
+  /** An FTbot Cloud's page: another computer opens it by signing in, with no code. */
   cloud: boolean;
   /** The places this app has saved: one not there when the dialog opened is the server that just connected. */
   places: ReadonlyArray<{ id: string; name: string }>;

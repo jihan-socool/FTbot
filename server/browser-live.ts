@@ -11,6 +11,7 @@ import type { Cdp, CdpListeners } from "./browser-sites.ts";
 import { relay } from "./browser-relay.ts";
 import { HOLD_LIMITS, HoldClock, type HoldLimits } from "./browser/hold.ts";
 import { BrowserLiveError, INPUT_BATCH_LIMIT, integer, number, object, parseBrowserLiveAction, RequestOnce, text, type ObjectValue } from "./browser/live-action.ts";
+import { frameInterval, LIVE_BINARY_TYPE, liveChunk, type LiveStreamOptions } from "./browser/live-binary.ts";
 import { EngineProgress, engineDaemonAlive, statusReadMs } from "./browser/live-start.ts";
 import { activeTargetOf, keyEvent, LivePage, pressChord, pressedAtOnce, type OpenSelect } from "./browser/live-page.ts";
 import type { PersonReason } from "./browser/input-log.ts";
@@ -174,6 +175,8 @@ interface OpenOptions {
   size?: PageSize | null;
   /** The view draws a page's dropdown lists itself (selectPopup, select_choose); an older one leaves the press to the page. */
   drawsSelects?: boolean;
+  /** Binary frames, the frames it lets travel at once and its frame rate; null keeps the event stream. */
+  stream?: LiveStreamOptions | null;
 }
 interface Viewer extends OpenOptions {
   id: string;
@@ -187,6 +190,10 @@ interface Viewer extends OpenOptions {
   frameSeq?: number;
   /** Frames sent to the view that it has not acknowledged yet, by sequence, with when each was sent. */
   unacked: Map<number, number>;
+  /** The frame rate a binary view asked for last. */
+  fps?: number;
+  releasedAt?: number;
+  releaseTimer?: NodeJS.Timeout;
   hiddenFrame?: ObjectValue;
   pendingFrame?: ObjectValue;
   pendingActions: number;
@@ -264,9 +271,8 @@ export class BrowserLive {
     if (viewer.waiting && message.type !== "waiting" && message.type !== "error") return;
     if (viewer.res.writableLength > MAX_BUFFER) { this.close(viewer, true, true); return; }
     if (viewer.blocked) return;
-    const { type, ...data } = message;
     let written: boolean;
-    try { written = viewer.res.write(`event: ${type}\ndata: ${JSON.stringify(data)}\n\n`); }
+    try { written = viewer.res.write(liveChunk(Boolean(viewer.stream), message)); }
     catch { this.close(viewer, true, true); return; }
     if (!written) {
       viewer.blocked = true;
@@ -328,9 +334,20 @@ export class BrowserLive {
 
   /** Lets upstream send its next frame while the view has room for it. */
   private release(viewer: Viewer): void {
-    if (viewer.frameSeq === undefined || viewer.unacked.size >= FRAME_WINDOW) return;
+    if (viewer.frameSeq === undefined || viewer.releaseTimer || viewer.unacked.size >= (viewer.stream?.window ?? FRAME_WINDOW)) return;
+    const wait = (viewer.releasedAt ?? 0) + frameInterval(viewer.stream, viewer.fps) - Date.now();
+    if (wait > 0) {
+      viewer.releaseTimer = setTimeout(() => {
+        viewer.releaseTimer = undefined;
+        if (viewer.closed) return;
+        try { this.release(viewer); } catch { this.close(viewer); }
+      }, wait);
+      viewer.releaseTimer.unref();
+      return;
+    }
     this.sendSocket(viewer, { type: "ack", seq: viewer.frameSeq });
     viewer.frameSeq = undefined;
+    viewer.releasedAt = Date.now();
   }
 
   /** The view rendered `seq`, and every frame sent before it. */
@@ -359,7 +376,7 @@ export class BrowserLive {
     this.viewers.delete(viewer.id);
     this.requests.forget(viewer.id);
     if (viewer.requested) this.fit(viewer.session);
-    clearTimeout(viewer.heartbeat); clearTimeout(viewer.drainTimer);
+    clearTimeout(viewer.heartbeat); clearTimeout(viewer.drainTimer); clearTimeout(viewer.releaseTimer);
     viewer.socket?.close();
     viewer.hiddenFrame = undefined; viewer.pendingFrame = undefined; viewer.unacked.clear();
     this.unwatchDialogs(viewer);
@@ -594,7 +611,7 @@ export class BrowserLive {
 
   private startEvents(viewer: Viewer): void {
     if (viewer.res.headersSent) return;
-    viewer.res.writeHead(200, { "Content-Type": "text/event-stream", "Cache-Control": "no-store", "X-Accel-Buffering": "no", Connection: "keep-alive" });
+    viewer.res.writeHead(200, { "Content-Type": viewer.stream ? LIVE_BINARY_TYPE : "text/event-stream", "Cache-Control": "no-store", "X-Accel-Buffering": "no", Connection: "keep-alive" });
     viewer.res.flushHeaders();
   }
 
@@ -754,11 +771,11 @@ export class BrowserLive {
       this.fit(viewer.session, true);
       await this.watchDialogs(viewer);
       if (!this.current(viewer)) throw new BrowserLiveError("This browser view is no longer available.", 409);
-      const socket = new WebSocket(`ws://127.0.0.1:${port}/?pacing=ack&maxFps=15`);
+      const socket = new WebSocket(`ws://127.0.0.1:${port}/?pacing=ack&maxFps=${viewer.stream?.fps ?? 15}`);
       viewer.socket = socket;
       this.startEvents(viewer);
       viewer.waiting = false;
-      this.send(viewer, { type: "ready", viewerId: viewer.id, inputBatch: INPUT_BATCH_LIMIT });
+      this.send(viewer, { type: "ready", viewerId: viewer.id, inputBatch: INPUT_BATCH_LIMIT, ...(viewer.stream ? { frames: "binary", ...viewer.stream } : {}) });
       this.control(viewer.session);
       socket.addEventListener("message", (event) => {
         if (!this.current(viewer)) { this.close(viewer, true, true); return; }
@@ -843,6 +860,10 @@ export class BrowserLive {
     }
     if (action.type === "ack") {
       this.rendered(viewer, action.seq);
+      return { ok: true };
+    }
+    if (action.type === "frameRate") {
+      viewer.fps = action.fps;
       return { ok: true };
     }
     if (action.type === "resize") {

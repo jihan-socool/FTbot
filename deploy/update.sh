@@ -673,7 +673,11 @@ roll_back() { # why, exit code when the old version is back
     pin_image "$KEEP_TAG"
     compose up -d --no-build >>"$LOG" 2>&1
   fi
-  if wait_healthy "$J_previous_id"; then back=yes; fi
+  # The version it goes back to answered before, and is what the person is left with: however short the wait for the
+  # new one (OMB_UPDATE_WAIT_S), it gets at least a minute to answer again before it is called unhealthy too.
+  local wait=$WAIT_S
+  [ "$wait" -ge 60 ] 2>/dev/null || wait=60
+  if WAIT_S=$wait wait_healthy "$J_previous_id"; then back=yes; fi
   rm -f "$JOURNAL" "$LAST"
   if [ "$back" = no ]; then
     say "$(old_name) and its data are back, but it did not become healthy either ($WHY). See: $LOGS_HINT"

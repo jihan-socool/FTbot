@@ -17,6 +17,7 @@ import { storeUploads } from "../browser-upload.ts";
 import type { BrowserLive } from "../browser-live.ts";
 import { chromeTarget, type LiveRouter } from "../browser/engines.ts";
 import { browserInputLog, type BrowserInputLog, type PersonReason } from "../browser/input-log.ts";
+import { liveStreamOptions } from "../browser/live-binary.ts";
 import { requestedSize } from "../browser/viewers/viewport.ts";
 import { messageFileDisposition } from "../message-file.ts";
 import { isSameOrigin, type RequestAuth } from "../request-auth.ts";
@@ -147,13 +148,13 @@ export function createBrowserViewerRoutes(deps: BrowserViewerRouteDeps): RouteHa
       if (method === "GET" && live[2] === "live") {
         req.socket.setTimeout(0);
         const size = requestedSize(Number(url.searchParams.get("width")), Number(url.searchParams.get("height")));
-        return await deps.viewers.open({ botId: browser.botId, session: browser.session, spec: browser.spec, owner, person, isCurrent, res, resume: url.searchParams.get("resume"), size, drawsSelects: url.searchParams.get("selects") === "1" });
+        return await deps.viewers.open({ botId: browser.botId, session: browser.session, spec: browser.spec, owner, person, isCurrent, res, resume: url.searchParams.get("resume"), size, drawsSelects: url.searchParams.get("selects") === "1", stream: liveStreamOptions(url.searchParams) });
       }
       if (method === "POST" && live[2] === "action") {
         const body = await readBody(req, 32_768);
         const log = deps.inputLog ?? browserInputLog;
         const seen = { engine: chromeTarget(browser.session, browser.spec) ? "chrome" : "agent-browser", transport: "v1", session: browser.session } as const;
-        const dropped = (reason: PersonReason) => { if (body?.type !== "ack" && body?.type !== "resize") log.record({ who: "person", reason, what: String(body?.type), ...seen }); };
+        const dropped = (reason: PersonReason) => { if (body?.type !== "ack" && body?.type !== "resize" && body?.type !== "frame_rate") log.record({ who: "person", reason, what: String(body?.type), ...seen }); };
         if (body?.type === APP_DROPS) {
           log.fromApp(body.counts, seen);
           return json(res, 200, { ok: true });

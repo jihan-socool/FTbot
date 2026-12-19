@@ -62,6 +62,10 @@ describe("what the app may do", () => {
     ["GET", "/api/bots/bot_123/overview"],
     ["GET", "/api/bots/bot_123/activity"],
     ["GET", "/api/bots/bot_123/mcp-servers"],
+    ["GET", "/api/usage"],
+    ["GET", "/api/updates/check"],
+    ["GET", "/api/profile/learned"],
+    ["POST", "/api/profile/learned/fact_1/remove"],
     ["GET", "/api/team-memory"],
     ["POST", "/api/team-memory"],
     ["PATCH", "/api/team-memory/entry_1"],
@@ -267,6 +271,16 @@ describe("what it may not", () => {
   it("denies the peer-agent endpoints exist at all", () => {
     expect(ask("GET", "/api/internal/peers")?.status).toBe(404);
     expect(ask("POST", "/api/internal/ask-bot")?.status).toBe(404);
+  });
+
+  it("checks for an update but never updates the server", () => {
+    for (const method of ["GET", "POST"]) expect(ask(method, "/api/updates/server")).not.toBeNull();
+    expect(ask("POST", "/api/updates/check")).not.toBeNull();
+  });
+
+  it("reads learned lines and removes one, and edits nothing else of the profile", () => {
+    expect(ask("PUT", "/api/profile/learned")).not.toBeNull();
+    expect(ask("GET", "/api/profile/learned/fact_1/remove")).not.toBeNull();
   });
 
   it("does not serve the desktop UI", () => {

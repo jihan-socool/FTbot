@@ -110,6 +110,11 @@ jobs:
         run: node scripts/check-model-manifest.mjs --against "$MANIFEST_BASE"
       - run: pnpm check:contrast
       - run: pnpm lint
+      - name: Keep the legacy iPhone app frozen
+        if: github.event_name == 'pull_request'
+        env:
+          PR_LABELS: ${{ join(github.event.pull_request.labels.*.name, ',') }}
+        run: node scripts/check-legacy-mobile-frozen.mjs --against "${{ github.event.pull_request.base.sha }}"
       - name: Validate the announcements file
         # Installs download it from main within the hour (docs/announcements.md), so a bad edit must not land.
         env:
@@ -195,15 +200,14 @@ jobs:
     # A failing preflight still fails the required gates; nothing is waived.
     needs: static
     if: contains(needs.static.outputs.jobs, '"vitest"')
-    # scripts/ci-scope.mjs picks the platforms and their shards: PRs run Linux,
-    # and Windows only when their change can break Windows or they carry the
-    # windows label (the account runs only five macOS jobs at a time), main
-    # pushes and merge groups Linux and Windows, and the full lane (nightly,
-    # manual runs, the release lane) all three. A pull request that
+    # scripts/ci-scope.mjs picks the platforms and their shards: PRs, main
+    # pushes and merge groups run Linux (the account runs only five macOS jobs
+    # at a time), and the full lane (nightly, manual runs, the release lane)
+    # Linux and macOS. A pull request that
     # cannot affect a platform's results leaves it out, and one that changes
     # only translations runs the locale tests alone. On a Boat VM the static
     # job runs the Linux entries itself. Linux runs every file;
-    # Windows and macOS run every file but the e2e files that test only OMB's
+    # macOS runs every file but the e2e files that test only OMB's
     # own logic (OMB_VITEST_E2E=host, scripts/testing/host-e2e.ts). The split
     # is deterministic, so a failure names the same shard on every run, and
     # the same --shard and OMB_VITEST_E2E reproduce it locally.
@@ -220,17 +224,18 @@ jobs:
     runs-on: ${{ matrix.os == 'ubuntu-latest' && 'ubuntu-24.04' || matrix.os == 'macos-latest' && fromJSON(needs.static.outputs.mac_runner) || matrix.os }}
     # scripts/testing/duration-sequencer.ts splits each platform's files by
     # their recorded seconds on that platform, about 6 minutes a Linux shard
-    # (four files at once); a Windows shard runs two files at once. The cap
-    # catches a hang, not normal suite growth; Windows runners are about 1.45x
-    # slower and vary more.
-    timeout-minutes: ${{ matrix.os == 'ubuntu-latest' && 25 || 30 }}
+    # (four files at once). The cap catches a hang, not normal suite growth.
+    timeout-minutes: ${{ matrix.os == 'ubuntu-latest' && 25 || matrix.os == 'macos-latest' && 40 || 30 }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: ./.github/actions/mac-pnpm-store
+        with:
+          store: pnpm-ci
       - uses: pnpm/action-setup@ff378ebe6b225b0680b81c1ad4498ae0d1d3a5e3 # v6.0.10
       - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
         with:
           node-version: 24
-          cache: pnpm
+          cache: ${{ runner.environment == 'github-hosted' && 'pnpm' || '' }}
       - run: pnpm install --frozen-lockfile
       - name: Prepare Electron test runtime
         # Electron lazily downloads its runtime on first import. Resolve it
@@ -318,7 +323,7 @@ jobs:
     # `pnpm build:server`, then the bundle is copied out of the repo and run
     # with no node_modules in reach: every bare import must be inlined. The
     # macOS copy runs inside the macOS smokes job, so it takes no extra
-    # macOS runner. The Windows copy runs where the Windows shards do.
+    # macOS runner.
     name: packaged server smoke (${{ matrix.os }})
     strategy:
       fail-fast: false
@@ -328,34 +333,16 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: ./.github/actions/mac-pnpm-store
+        with:
+          store: pnpm-ci
       - uses: pnpm/action-setup@ff378ebe6b225b0680b81c1ad4498ae0d1d3a5e3 # v6.0.10
       - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
         with:
           node-version: 24
-          cache: pnpm
+          cache: ${{ runner.environment == 'github-hosted' && 'pnpm' || '' }}
       - run: pnpm install --frozen-lockfile
       - run: pnpm test:packaged-server
-
-  windows-cua:
-    needs: static
-    if: contains(needs.static.outputs.jobs, '"windows-cua"')
-    name: Windows CUA host smoke
-    runs-on: windows-latest
-    timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: pnpm/action-setup@ff378ebe6b225b0680b81c1ad4498ae0d1d3a5e3 # v6.0.10
-      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
-        with:
-          node-version: 24
-          cache: pnpm
-      - run: pnpm install --frozen-lockfile
-      - name: Smoke the staged Windows CUA host (no computer actions)
-        timeout-minutes: 5
-        run: pnpm build:cua:win && pnpm smoke:cua-win
-      - name: Lend this PC's apps and screen as the installed app does (reads only, no input)
-        timeout-minutes: 5
-        run: pnpm smoke:cua-win-lend
 
   electron-smokes:
     needs: static
@@ -367,14 +354,18 @@ jobs:
     # and install.
     name: macOS smokes (packaged server + Electron)
     runs-on: ${{ fromJSON(needs.static.outputs.mac_runner) }}
-    timeout-minutes: 25
+    # The self-hosted Mac spends up to 20 minutes restoring and saving the pnpm cache and installing; the smokes take two.
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: ./.github/actions/mac-pnpm-store
+        with:
+          store: pnpm-ci
       - uses: pnpm/action-setup@ff378ebe6b225b0680b81c1ad4498ae0d1d3a5e3 # v6.0.10
       - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
         with:
           node-version: 24
-          cache: pnpm
+          cache: ${{ runner.environment == 'github-hosted' && 'pnpm' || '' }}
       - run: pnpm install --frozen-lockfile
       - name: Prepare Electron test runtime
         run: node --input-type=commonjs -e "require('electron')"
@@ -398,7 +389,7 @@ jobs:
   gate:
     # One aggregation, not three queued runners doing the same check.
     name: CI
-    needs: [static, build, vitest, behavior-evals, packaged-server, windows-cua, electron-smokes]
+    needs: [static, build, vitest, behavior-evals, packaged-server, electron-smokes]
     # Still report failed/skipped dependencies, but don't keep a superseded
     # workflow alive just to schedule its summary jobs.
     if: ${{ !cancelled() }}
@@ -422,28 +413,6 @@ jobs:
             });
             if (bad.length) { console.error(`\n${bad.length} required job(s) did not pass: ${bad.map(([job]) => job).join(", ")}`); process.exit(1); }
           '
-
-  cloudflared-linux-arm64:
-    needs: static
-    if: contains(needs.static.outputs.jobs, '"cloudflared-linux-arm64"')
-    name: cloudflared installer (Linux ARM64)
-    runs-on: ubuntu-24.04-arm
-    timeout-minutes: 5
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
-        with:
-          node-version: 24
-      - name: Install and reuse the pinned connector in an isolated fixture
-        env:
-          OMB_ARM64_FIXTURE: ${{ runner.temp }}/omb-cloudflared-arm64
-        run: |
-          node --input-type=module -e 'import assert from "node:assert/strict"; assert.equal(process.platform, "linux"); assert.equal(process.arch, "arm64");'
-          node scripts/prepare-cloudflared.mjs --current --root "$OMB_ARM64_FIXTURE"
-          node scripts/prepare-cloudflared.mjs --current --root "$OMB_ARM64_FIXTURE"
-          "$OMB_ARM64_FIXTURE/dist-native/cloudflared/linux-arm64/cloudflared" version
 
   foss:
     needs: static
@@ -497,6 +466,32 @@ jobs:
       - run: pnpm control-plane:check
       - run: pnpm control-plane:test
       - run: pnpm control-plane:dry-run
+
+  phone:
+    needs: static
+    if: contains(needs.static.outputs.jobs, '"phone"')
+    # phone/ is its own pnpm root with its own lockfile, so this installs only the iPhone app's dependencies.
+    name: iPhone app typecheck + tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    defaults:
+      run:
+        working-directory: phone
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@ff378ebe6b225b0680b81c1ad4498ae0d1d3a5e3 # v6.0.10
+        with:
+          package_json_file: phone/package.json
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: 24
+          cache: pnpm
+          cache-dependency-path: phone/pnpm-lock.yaml
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm typecheck
+      - run: pnpm test
 
   relay:
     needs: static
@@ -649,11 +644,14 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - uses: ./.github/actions/mac-pnpm-store
+        with:
+          store: pnpm-ci
       - uses: pnpm/action-setup@ff378ebe6b225b0680b81c1ad4498ae0d1d3a5e3 # v6.0.10
       - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
         with:
           node-version: 24
-          cache: pnpm
+          cache: ${{ runner.environment == 'github-hosted' && 'pnpm' || '' }}
       - run: pnpm install --frozen-lockfile
       - name: Let Chrome build its sandbox on this runner
         if: runner.os == 'Linux'
@@ -665,82 +663,12 @@ jobs:
         # at once ran the identity probe past its 30 s.
         run: pnpm exec vitest run scripts/testing/browser-identity.e2e.test.ts scripts/testing/browser-passkey.e2e.test.ts --no-file-parallelism
 
-  package-linux:
-    needs: static
-    if: contains(needs.static.outputs.jobs, '"package-linux"')
-    name: package + smoke (Ubuntu 24.04 x64)
-    runs-on: ubuntu-24.04
-    timeout-minutes: 25
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: pnpm/action-setup@ff378ebe6b225b0680b81c1ad4498ae0d1d3a5e3 # v6.0.10
-      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
-        with:
-          node-version: 24
-          cache: pnpm
-      - name: Install package validation and native smoke tools
-        run: >-
-          sudo apt-get update && sudo apt-get install -y
-          at-spi2-core cpio dbus-x11 desktop-file-utils libxi6 libxkbcommon0 openbox rpm squashfs-tools x11-utils xdotool xvfb
-      - run: pnpm install --frozen-lockfile
-      - name: Stage the pinned CUA runtime
-        run: pnpm build:cua:linux
-      - name: Prove overlay-free X11 input routing
-        run: dbus-run-session -- xvfb-run -a pnpm smoke:cua-x11-input
-      - name: Package from the verified offline CUA stage
-        run: pnpm package:linux:offline
-      - run: node scripts/verify-linux-package.mjs
-      - name: Match a normal Ubuntu package parent on the ephemeral runner
-        run: |
-          test ! -L /opt
-          test "$(stat -c '%F %U:%G' /opt)" = "directory root:root"
-          case "$(stat -c '%a' /opt)" in
-            755) ;;
-            775|777) sudo chmod 0755 /opt ;;
-            *) echo "Unexpected /opt mode: $(stat -c '%a' /opt)" >&2; exit 1 ;;
-          esac
-          test "$(stat -c '%U:%G %a' /opt)" = "root:root 755"
-      - name: Reproduce and verify an in-place DEB upgrade
-        run: |
-          deb=(release/*.deb)
-          test "${#deb[@]}" -eq 1
-          sudo --preserve-env=CI,RUNNER_TEMP node scripts/smoke-deb-upgrade.mjs "${deb[0]}"
-      - name: Configure Chromium sandbox for the unpacked app
-        run: |
-          sudo chown root:root release/linux-unpacked/chrome-sandbox
-          sudo chmod 4755 release/linux-unpacked/chrome-sandbox
-          test "$(stat -c '%U:%G %a' release/linux-unpacked/chrome-sandbox)" = "root:root 4755"
-      - name: Verify the installed browser with Ubuntu sandbox restrictions
-        run: node scripts/smoke-browser-bundle.mjs --resources /opt/FTbot/resources
-      - name: Launch packaged app and verify lifecycle
-        env:
-          OMB_KEEP_SMOKE_DIR: "1"
-          OMB_SMOKE_INSTALLED_DEB: "1"
-        run: pnpm smoke:linux-package
-      - name: Remove the installed upgrade fixture
-        if: always()
-        run: sudo dpkg --purge ftbot || true
-      - name: Upload smoke diagnostics on failure
-        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
-        if: failure()
-        with:
-          name: ftbot-ubuntu-smoke-diagnostics
-          path: |
-            /tmp/omb-linux-smoke-*
-            /tmp/omb-linux-smoke-runtime-*
-          if-no-files-found: warn
-          include-hidden-files: true
-          retention-days: 7
-
   browser-driver:
     needs: static
     if: contains(needs.static.outputs.jobs, '"browser-driver"')
     # Advisory, outside the CI gate until it has run green for a while: the
     # omb-cdp S4 conformance suites and the new browser's checklist and viewer
-    # suites on the runner's own Google Chrome (PRs run Linux, and Windows
-    # where the vitest shards do; the full lane all three; pushes to main and
+    # suites on the runner's own Google Chrome (PRs run Linux; the full lane Linux and macOS; pushes to main and
     # merge groups leave it out), then on Linux inside the server image's
     # runtime as a non-root user. Every S4 suite also fails when its trace holds Runtime.enable or
     # another forbidden CDP method (docs/ci.md).
@@ -755,11 +683,14 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - uses: ./.github/actions/mac-pnpm-store
+        with:
+          store: pnpm-ci
       - uses: pnpm/action-setup@ff378ebe6b225b0680b81c1ad4498ae0d1d3a5e3 # v6.0.10
       - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
         with:
           node-version: 24
-          cache: pnpm
+          cache: ${{ runner.environment == 'github-hosted' && 'pnpm' || '' }}
       - run: pnpm install --frozen-lockfile
       - name: Let Chrome build its sandbox on this runner, and give it a display
         # Ubuntu 24.04 restricts unprivileged user namespaces; Chrome's own

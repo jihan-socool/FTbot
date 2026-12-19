@@ -30,6 +30,7 @@
         "seq": "number"
       },
       "ready": {
+        "inputBatch": "number",
         "viewerId": "string"
       },
       "status": {

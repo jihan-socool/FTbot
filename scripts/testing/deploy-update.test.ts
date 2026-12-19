@@ -165,6 +165,15 @@ describe.skipIf(!posix)("deploy/update.sh", () => {
     expect(box.journal()).toBe(false);
   });
 
+  it("however short the wait for the new version, the one it goes back to is given time to answer again", () => {
+    const box = install({ behaviour: "silent" });
+    // Each docker call takes 0.4 s, as on a loaded machine: three answers in a row take longer than the 2 s wait.
+    const failed = box.run([], { env: { FAKE_DOCKER_DELAY_MS: "400" } });
+    expect(failed.status, failed.said.join("\n")).toBe(1);
+    expect(failed.said.at(-1)).toBe("Your server runs 0.1.150 again, with its data as it was before the update.");
+    expect(box.state().containers.omb).toMatchObject({ image: OLD.id, status: "running" });
+  }, 60_000);
+
   it("reads a container's state again when a read answers nothing, and the update goes on", () => {
     const box = install({ behaviour: "inspect-fails-once" });
     const done = box.run();

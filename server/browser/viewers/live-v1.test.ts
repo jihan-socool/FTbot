@@ -9,6 +9,8 @@ import type { HoldLimits } from "../hold.ts";
 import { BrowserService } from "../service.ts";
 import { FakeBackend, FakeChrome } from "../testing/fake-chrome.ts";
 import { LiveV1 } from "./live-v1.ts";
+import { LIVE_BINARY_TYPE } from "../live-binary.ts";
+import { RecordRecorder } from "./testing/live-records.ts";
 import { V1_GOLDEN, v1Differences } from "./testing/v1-compare.ts";
 import { normalizeV1, runV1Session, SseRecorder } from "./testing/v1-session.ts";
 
@@ -99,6 +101,27 @@ describe("the v1 live view on the new browser", () => {
     expect(Number(frames().at(-1)!.data.seq)).toBe(Number(frames().at(-2)!.data.seq) + 1);
   });
 
+  it("sends a view that asks binary records, with as many pictures on their way as its window allows", async () => {
+    const { live, backend } = setup();
+    const res = new RecordRecorder();
+    await live.open({ botId: "bot", session: "a", owner: "local-owner", isCurrent: () => true, res: res.response, stream: { window: 2, fps: 30 } });
+    expect(res.headers["Content-Type"]).toBe(LIVE_BINARY_TYPE);
+    const ready = res.records.find((record) => record.type === "ready")!;
+    expect(ready).toMatchObject({ frames: "binary", window: 2, fps: 30, inputBatch: 64 });
+    const action = (body: Record<string, unknown>) => live.action({ viewerId: String(ready.viewerId), botId: "bot", owner: "local-owner", body });
+    const page = [...backend.chrome.pages.values()].at(-1)!;
+    const frames = () => res.records.filter((record) => record.type === "frame");
+    await sleep(150);
+    for (let i = 0; i < 3; i++) { backend.chrome.paint(page); await sleep(150); }
+    expect(frames()).toHaveLength(2);
+    expect(frames()[0]!.jpeg!.length).toBeGreaterThan(0);
+    expect(frames()[0]).not.toHaveProperty("data");
+    expect(await action({ type: "frame_rate", fps: 10 })).toEqual({ ok: true });
+    await action({ type: "ack", seq: frames()[1]!.seq });
+    await sleep(150);
+    expect(frames().length).toBeGreaterThan(2);
+  });
+
   it("refuses input from a view that does not hold the browser, naming the device that does", async () => {
     const { open } = setup();
     const phone = await open("a", "phone-owner");
@@ -167,6 +190,17 @@ describe("the v1 live view on the new browser", () => {
     await expect(action({ type: "input_batch", events: [key("keyDown", "o"), key("keyUp", "o"), key("keyDown", "k"), key("keyUp", "k")] })).resolves.toEqual({ ok: true });
     const keys = backend.chrome.sent.filter((sent) => sent.method === "Input.dispatchKeyEvent").map((sent) => `${sent.params.type}:${sent.params.key}`);
     expect(keys).toEqual(["keyDown:o", "keyUp:o", "keyDown:k", "keyUp:k"]);
+  });
+
+  it("offers batches, and runs a numbered input a phone repeats after a lost answer only once", async () => {
+    const { open, backend } = setup();
+    const { sse, action } = await open();
+    expect(sse.events.find((event) => event.type === "ready")?.data.inputBatch).toBe(64);
+    await action({ type: "take" });
+    const paste = { type: "input_keyboard", eventType: "char", text: "pasted", requestId: 7 };
+    await expect(action(paste)).resolves.toEqual({ ok: true });
+    await expect(action(paste)).resolves.toEqual({ ok: true });
+    expect(backend.chrome.sent.filter((sent) => sent.method === "Input.insertText" && sent.params.text === "pasted")).toHaveLength(1);
   });
 
   it("tells a phone its browser closed unused and ends its view for good, so it does not reconnect and start it again", async () => {
