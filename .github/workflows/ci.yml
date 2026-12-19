@@ -496,11 +496,24 @@ jobs:
   relay:
     needs: static
     if: contains(needs.static.outputs.jobs, '"relay"')
-    # relay/ is its own pnpm root with its own lockfile, so this installs only the relay's dependencies. The nightly run
-    # fuzzes the pre-auth path for ten minutes, a pull request for twenty seconds.
-    name: relay typecheck + tests + fuzz + audit
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
+    # relay/ is its own pnpm root with its own lockfile, so its own checks install only the relay's dependencies. The
+    # nightly run fuzzes the pre-auth path for ten minutes, a pull request for twenty seconds. Then the image as a host
+    # runs it (relay/test/container/rehearse.sh): built from a clean relay/ export by relay/deploy/relay.sh, deployed
+    # behind the bundled Caddy with a throwaway CA, checked over the protocol, switched, failed and rolled back. On x64
+    # the FTbot server and the reference phone also connect through it, which needs the app's own install.
+    name: relay typecheck + tests + fuzz + audit + image (${{ matrix.arch }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: x64
+            runner: ubuntu-24.04
+            server: true
+          - arch: arm64
+            runner: ubuntu-24.04-arm
+            server: false
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
     defaults:
       run:
         working-directory: relay
@@ -515,7 +528,9 @@ jobs:
         with:
           node-version: 24
           cache: pnpm
-          cache-dependency-path: relay/pnpm-lock.yaml
+          cache-dependency-path: |
+            relay/pnpm-lock.yaml
+            pnpm-lock.yaml
       - run: pnpm install --frozen-lockfile
       - name: Audit the production dependencies
         run: pnpm audit --prod --audit-level high
@@ -523,6 +538,17 @@ jobs:
       - run: pnpm test
         env:
           RELAY_FUZZ_MS: ${{ github.event_name == 'schedule' && '600000' || '20000' }}
+      - name: The app's own install, for its server
+        if: matrix.server
+        working-directory: .
+        env:
+          ELECTRON_SKIP_BINARY_DOWNLOAD: "1"
+        run: pnpm install --frozen-lockfile
+      - name: The image as a host runs it, and a failed upgrade rolled back
+        working-directory: .
+        env:
+          OMB_RELAY_SERVER_E2E: ${{ matrix.server && '1' || '' }}
+        run: bash relay/test/container/rehearse.sh
 
   deploy-composio-broker:
     # Only deploys on push to upstream main. PRs run the control-plane tests
