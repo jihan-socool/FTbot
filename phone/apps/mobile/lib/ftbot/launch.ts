@@ -1,6 +1,6 @@
 import type { ConnectionStatus } from "./core/connection";
 
-export const LAUNCH_MIN_MS = 1400;
+export const LAUNCH_MIN_MS = 1800;
 export const LAUNCH_MAX_MS = 8000;
 
 /** Whether the launch screen may give way: unpaired, or the computer answered, refused, or is out of fast retries. */
