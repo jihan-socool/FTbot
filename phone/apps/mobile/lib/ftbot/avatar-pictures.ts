@@ -10,7 +10,6 @@ function pictureFile(url: string): File {
   return new File(folder, url.split("/").pop() ?? "avatar");
 }
 
-/** A bot's uploaded picture, fetched once from the paired computer into the app's cache folder. */
 export function pairedAvatarPicture(url: string): Promise<string> {
   const known = pictures.get(url);
   if (known) return known;
@@ -31,14 +30,12 @@ export function pairedAvatarPicture(url: string): Promise<string> {
   return load;
 }
 
-/** A picture that did not load is fetched again next time. */
 export function dropAvatarPicture(url: string): void {
   pictures.delete(url);
   const file = pictureFile(url);
   if (file.exists) file.delete();
 }
 
-/** The computer's pictures leave the phone with its pairing. */
 export function forgetAvatarPictures(): void {
   pictures = new Map();
   const folder = new Directory(Paths.cache, FOLDER);

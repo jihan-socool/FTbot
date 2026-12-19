@@ -34,7 +34,6 @@ export interface DesktopPicture {
   focusY: number;
 }
 
-/** How the paired computer draws a bot, read from the bot's settings there. */
 export interface DesktopLook {
   color: MausColor;
   body: BotBodyId;
@@ -71,12 +70,10 @@ export function desktopLook(bot: DesktopLookFields): DesktopLook {
   return look;
 }
 
-/** The fill of a body that the Open Bot Avatar engine draws: the shapes and the objects. */
 export function engineFill(look: Pick<DesktopLook, "color" | "bodyColor">): string {
   return look.bodyColor ?? vivid(MAUS_COLORS[look.color]);
 }
 
-/** The bot's colour for the rest of the app: its row tint, mentions and chat accents. */
 export function desktopAccent(bot: DesktopLookFields): string {
   return mascotBodyColorSchema.safeParse(bot.mascotBodyColor).data ?? MAUS_COLORS[desktopColor(bot.color)];
 }
@@ -116,7 +113,6 @@ export function useDesktopLook(botId: string | undefined): DesktopLook | undefin
   );
 }
 
-/** A colour no paired bot wears yet, for a new bot; the first colour once all are taken. */
 export function freshDesktopColor(): MausColor {
   const taken = new Set([...looks.values()].map((look) => look.color));
   return MAUS_COLOR_NAMES.find((color) => !taken.has(color)) ?? MAUS_COLOR_NAMES[0];

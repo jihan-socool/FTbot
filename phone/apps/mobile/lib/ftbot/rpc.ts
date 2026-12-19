@@ -52,7 +52,6 @@ export { FTBOT_SPACE_ID };
 const PAGE = 50;
 const PREVIEW_MESSAGES = 10;
 
-/** The fields of the computer's `WireBot` (packages/phone-protocol) this app reads. */
 type FtbotBot = FtbotBotState & {
   name: string;
   description: string;
@@ -75,7 +74,6 @@ type FtbotBot = FtbotBotState & {
   messages?: FtbotMessage[];
 };
 
-/** The fields of the computer's `WireGroup` (packages/phone-protocol) this app reads. */
 type FtbotGroup = {
   id: string;
   threadId: string;
@@ -349,7 +347,6 @@ async function olderPage(
   return { threadId, messages: shownMessages(target, shown), olderCursor: olderCursor(threadId, page) };
 }
 
-/** One request per key at a time: a second tap or a retry while the first is on its way waits for that one. */
 function once<T>(running: Map<string, Promise<T>>, key: string, run: () => Promise<T>): Promise<T> {
   const current = running.get(key);
   if (current) return current;
@@ -372,7 +369,6 @@ type Sent = { taskId: string; runId: string; seq: number };
 const sending = new Map<string, Promise<Sent>>();
 const answering = new Map<string, Promise<{ ok: true }>>();
 
-/** A picture or file from the phone, kept on the computer the way its own composer uploads one; sent as a tag. */
 async function upload(
   client: FtbotClient,
   input: Target & { name: string; mimeType: string; contentBase64: string },
@@ -401,7 +397,6 @@ async function upload(
   };
 }
 
-/** The computer accepts a `sendId` once, so the same send asked again (a retry, a reconnect) posts nothing new. */
 function send(
   client: FtbotClient,
   input: Target & { text?: string; artifactIds?: string[]; clientNonce?: string; expectedThreadId?: string },
@@ -539,7 +534,6 @@ const PROFILE_FIELDS: Record<string, string> = {
   instructions: "soul",
   notifyOnFinish: "notifications",
 };
-/** How a bot is shown, which PATCH /api/bots/:id takes from a paired device. */
 const DISPLAY_FIELDS: Record<string, string> = { pinned: "pinned" };
 const BOT_GUARDS = new Set(["botId", "expectedInstructions"]);
 
@@ -574,7 +568,6 @@ async function markUnread(client: FtbotClient, input: Target, signal?: AbortSign
   return { ok: true as const };
 }
 
-/** The computer's colour and body for a new bot; what is not one of the computer's is left to the computer. */
 export function desktopBotSettings(input: { color?: unknown; mascotBody?: unknown }): { color?: string; mascotBody?: string } {
   return {
     ...(isMausColor(input.color) ? { color: input.color } : {}),
@@ -605,7 +598,6 @@ async function createBot(client: FtbotClient, input: Record<string, unknown>, si
 
 const NO_VOICE = { configured: false, ready: false, transcribe: false, provider: null, voiceId: "" };
 
-/** Answers a Rakazo procedure from the paired FTbot computer. Once `signal` aborts, no further request goes out. */
 export async function ftbotRpc(
   client: FtbotClient,
   procedure: RpcPath,

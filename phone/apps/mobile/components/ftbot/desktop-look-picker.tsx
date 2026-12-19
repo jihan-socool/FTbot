@@ -13,7 +13,6 @@ export function desktopBodyName(id: BotBodyId): string {
   return isPlanetBody(id) ? PLANET_BODIES[id].name : (engineBody(id)?.name ?? id);
 }
 
-/** The body grid and colour row the paired computer offers for a bot's look. */
 export function DesktopLookPicker({
   color,
   body,

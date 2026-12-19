@@ -45,7 +45,6 @@ const THINK_FACE_MS = 1350;
 const FRAME_MS = 50;
 const ENGINE_CACHE_LIMIT = 300;
 
-/** A bot drawn as the paired computer draws it: its picture, else its body. */
 export const DesktopBotAvatar = memo(function DesktopBotAvatar({
   look,
   size,
