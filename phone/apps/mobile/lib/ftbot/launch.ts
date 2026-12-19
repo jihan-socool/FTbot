@@ -3,7 +3,6 @@ import type { ConnectionStatus } from "./core/connection";
 export const LAUNCH_MIN_MS = 1800;
 export const LAUNCH_MAX_MS = 8000;
 
-/** Whether the launch screen may give way: unpaired, or the computer answered, refused, or is out of fast retries. */
 export function launchSettled(ready: boolean, paired: boolean, status: ConnectionStatus | null): boolean {
   if (!ready) return false;
   if (!paired) return true;
@@ -137,7 +136,6 @@ function eyePath(ex: number, ey: number, radius: number, pose: Pose, blink: numb
   return `${path}Z`;
 }
 
-/** One frame of the launch mascot at `seconds`, growing out of the native splash's ball (`startRadius`, centered). */
 export function launchFrame(seconds: number, width: number, height: number, startRadius: number): LaunchFrame {
   "worklet";
   const grow = easeOutBack(Math.min(1, seconds / INTRO_GROW));
@@ -188,7 +186,6 @@ export function launchFrame(seconds: number, width: number, height: number, star
   };
 }
 
-/** The opacity of loading dot `index` (0–2) at `seconds`. */
 export function launchDotOpacity(seconds: number, index: number) {
   "worklet";
   const x = (((seconds + 0.16 * (2 - index)) / 1.4) % 1 + 1) % 1;

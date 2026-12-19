@@ -45,7 +45,6 @@ function Dot({ seconds, index, color }: { seconds: SharedValue<number>; index: n
   return <Animated.View style={[styles.dot, { backgroundColor: color }, style]} />;
 }
 
-/** The launch mascot, picked up from the native splash; it leaves once `settled` and shown long enough. */
 export function LaunchSplash({
   running,
   settled,
