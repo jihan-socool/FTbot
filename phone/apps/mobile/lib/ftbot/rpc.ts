@@ -16,6 +16,7 @@ import type { FtbotClient } from "./client";
 import { fromBase64 } from "./core/bytes";
 import { botBodySchema } from "./desktop-look/bot-body";
 import { isMausColor } from "./desktop-look/colors";
+import { DEFAULT_MASCOT_BODY } from "./desktop-look/mascot-bodies";
 import { desktopAccent, keepDesktopLooks, noteDesktopLook } from "./desktop-looks";
 import { routinesRpc } from "./routines";
 import {
@@ -589,7 +590,8 @@ async function createBot(client: FtbotClient, input: Record<string, unknown>, si
       name,
       settings: {
         ...(color ? { color } : {}),
-        ...(mascotBody ? { mascotBody } : {}),
+        mascotBody: mascotBody ?? DEFAULT_MASCOT_BODY,
+        avatarCrop: "mascot",
         notifications: input.notifyOnFinish !== false,
       },
     },
