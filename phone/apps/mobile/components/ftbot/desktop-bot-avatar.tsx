@@ -14,7 +14,6 @@ import Svg, {
   Rect,
   SvgXml,
 } from "react-native-svg";
-import { dropAvatarPicture, pairedAvatarPicture } from "../../lib/ftbot/avatar-pictures";
 import { defaultPlanet, isCarvedBody, type BotBodyId } from "../../lib/ftbot/desktop-look/bot-body";
 import { CARVED_BODIES, type CarvedBodyId } from "../../lib/ftbot/desktop-look/carved-bodies";
 import { carvedFills, carvedGeometry, REST_POSE } from "../../lib/ftbot/desktop-look/carved-face";
@@ -37,6 +36,9 @@ import {
 } from "../../lib/ftbot/desktop-look/planet-face";
 import { engineFill, type DesktopLook, type DesktopPicture } from "../../lib/ftbot/desktop-looks";
 import { useMobileTokens } from "../../lib/native/native";
+
+const avatarPictures = () =>
+  require("../../lib/ftbot/avatar-pictures") as typeof import("../../lib/ftbot/avatar-pictures");
 
 const TURN_SPEED = 3;
 const THINK_FACE_MS = 1350;
@@ -290,7 +292,9 @@ function PictureAvatar({ picture, size, onFail }: { picture: DesktopPicture; siz
   useEffect(() => {
     let live = true;
     setUri(null);
-    pairedAvatarPicture(picture.url).then(
+    avatarPictures()
+      .pairedAvatarPicture(picture.url)
+      .then(
       (next) => {
         if (live) setUri(next);
       },
@@ -331,7 +335,7 @@ function PictureAvatar({ picture, size, onFail }: { picture: DesktopPicture; siz
               if (w > 0 && h > 0) setNatural({ width: w, height: h });
             }}
             onError={() => {
-              dropAvatarPicture(picture.url);
+              avatarPictures().dropAvatarPicture(picture.url);
               fail.current();
             }}
             style={{
