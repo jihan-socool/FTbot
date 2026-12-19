@@ -74,6 +74,7 @@ describe.skipIf(!base)("the adapter against a real FTbot server", () => {
       notifyOnFinish: true,
     })) as ListedBot;
     const { bots } = await api<{ bots: Array<{ id: string; name: string; color: string }> }>("GET", "/api/bots?messages=0");
+    await api("DELETE", `/api/bots/${made.id}`);
     expect(bots.find((bot) => bot.id === made.id)).toMatchObject({ name: "Phone made", color: "blue" });
   });
 
