@@ -77,6 +77,41 @@ export interface RelayHostCheck {
   ok: boolean;
   ms: number | null;
   problem: RelayCheckProblem | null;
+  /** For a host reached: its /healthz answer. Absent on older builds. */
+  relay?: RelayHealth | null;
+}
+
+/** What the relay answered at GET /healthz. Absent on an app build before the relay settings. */
+export interface RelayHealth {
+  ok: boolean;
+  node: string | null;
+  problem: "unhealthy" | "not_relay" | "unreachable" | null;
+}
+
+/** Why an address cannot be saved: not a plain hostname, not 1 to 4 of them, or too long for the pairing QR code. */
+export type RelayAddressProblem = "hostname" | "count" | "qr";
+
+/** An address checked before it is saved, a stage at a time. A stage after one that failed is null. */
+export interface RelayCandidateCheck {
+  host: string;
+  reach: RelayHostCheck;
+  relay: RelayHealth | null;
+  /** Whether the relay accepted a token signed with this computer's key ("refused": it does not hold the public key). */
+  key: { ok: boolean; problem: "refused" | "failed" | null } | null;
+}
+
+export type RelayCandidateResult = { hosts: RelayCandidateCheck[] } | { invalid: RelayAddressProblem };
+
+/** The relay of this computer's own as saved. "unset": never set up; "off": turned off by the person. */
+export interface OwnRelaySettings {
+  mode: "unset" | "custom" | "off";
+  hosts: string[];
+  /** The addresses before the last change, to put back. */
+  previous: string[];
+  /** The relay.env line holding this computer's public key, `RELAY_TOKEN_KEYS='…'`. */
+  serverSetting: string;
+  /** Set when a save was refused; the saved settings are unchanged. */
+  invalid?: RelayAddressProblem;
 }
 
 export interface RelayTestResult {
@@ -96,6 +131,11 @@ export type CompanionBridge = {
   refreshTailscale: () => Promise<CompanionState>;
   /** Asks for relay access again and checks each relay hostname. Absent on an app build before the relay settings. */
   testRelay?: () => Promise<RelayTestResult>;
+  /** The rest of the relay settings are absent on an app build before they could be changed in Settings. */
+  relaySettings?: () => Promise<OwnRelaySettings>;
+  checkRelay?: (hosts: string[]) => Promise<RelayCandidateResult>;
+  saveRelay?: (hosts: string[]) => Promise<OwnRelaySettings>;
+  relayOff?: () => Promise<OwnRelaySettings>;
   /** The rest are absent on an app build before per-route switches. */
   setTailscale?: (on: boolean) => Promise<CompanionState>;
   /** Whether the person's other computers may open this one over Tailscale. */

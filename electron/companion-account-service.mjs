@@ -132,6 +132,8 @@ export function createCompanionAccountService({
   relay = { capable: () => false, legacyDevices: async () => null },
   /** The person's own relay hostnames (own-relay.mjs): while there are any, phones need no account here. */
   ownRelayHosts = () => [],
+  /** The relay.env line with the public half of this computer's relay key. */
+  ownRelaySetting = () => null,
   releaseGraceMs = DEFAULT_RELEASE_GRACE_MS,
   releaseJitterMs = DEFAULT_RELEASE_JITTER_MS,
   forcedCheckIntervalMs = DEFAULT_FORCED_CHECK_INTERVAL_MS,
@@ -233,7 +235,16 @@ export function createCompanionAccountService({
 
   const settledState = () => {
     const ownRelay = ownRelayHosts();
-    if (ownRelay.length > 0) return publicState({ available: true, status: "ready", ownRelay });
+    if (ownRelay.length > 0) {
+      const setting = (() => {
+        try {
+          return ownRelaySetting();
+        } catch {
+          return null;
+        }
+      })();
+      return publicState({ available: true, status: "ready", ownRelay, ownRelaySetting: setting });
+    }
     if (!configured) {
       return publicState({
         available: false,

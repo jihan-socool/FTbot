@@ -190,6 +190,10 @@ The [embedded server recovery smoke](desktop-server-recovery.md) crashes real
 Electron-owned fixture servers, verifies bounded recovery and private access,
 and proves quit cancels recovery without replaying an interrupted fixture turn.
 
+The [relay settings rehearsal](relay-settings.md) runs the relay settings code a
+packaged FTbot.app ships against real relays on 127.0.0.1, in a throwaway
+profile, and opens the app between steps to show what it keeps.
+
 The [Tailscale discovery fixture](tailscale.md) checks standalone macOS CLI mode
 and HTTP tailnet endpoint refresh without touching a real Tailscale installation.
 

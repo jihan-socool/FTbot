@@ -243,6 +243,9 @@ jobs:
           sleep 3
           pkill -9 -f "$app/Contents" || true
 
+      - name: Check the relay settings in a throwaway profile
+        run: node --experimental-strip-types scripts/verify-packaged-relay-settings.ts --app "$PWD/release/mac-arm64/FTbot.app"
+
       - name: Name the build in the run's summary
         run: |
           dmg=$(ls release/*.dmg | head -1)

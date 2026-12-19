@@ -1,7 +1,7 @@
 // FTbot's own relay: the person runs relay/ on a server of their own, and this computer signs its own relay tokens
 // with a key only it holds. The relay is given the public half (RELAY_TOKEN_KEYS), so no account service is involved.
 import { createPrivateKey, createPublicKey, generateKeyPairSync, randomBytes, sign } from "node:crypto";
-import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import path from "node:path";
 
 export const OWN_RELAY_FILE = "own-relay.json";
@@ -51,24 +51,49 @@ export function readOwnRelayHosts(dataDir) {
   return fitting;
 }
 
-/** Lowercases and checks `hosts`; throws with a message for the person when one is not a plain hostname. */
+const hostsProblem = (message, problem) => Object.assign(new Error(message), { problem });
+
+/** Lowercases and checks `hosts`; throws with a message for the person, and `problem` ("count", "hostname" or "qr")
+ * for a screen to word, when they are not 1 to 4 plain hostnames that fit the pairing QR code. */
 export function normalizeOwnRelayHosts(hosts) {
   const normalized = [...new Set(hosts.map((host) => String(host).trim().toLowerCase().replace(/^wss:\/\//, "").replace(/\/$/, "")))];
-  if (normalized.length < 1 || normalized.length > MAX_OWN_RELAY_HOSTS) throw new Error(`give 1 to ${MAX_OWN_RELAY_HOSTS} relay hostnames`);
+  if (normalized.length < 1 || normalized.length > MAX_OWN_RELAY_HOSTS) throw hostsProblem(`give 1 to ${MAX_OWN_RELAY_HOSTS} relay hostnames`, "count");
   const bad = normalized.find((host) => !RELAY_HOST.test(host));
-  if (bad !== undefined) throw new Error(`"${bad}" is not a hostname such as relay.example.com (no port, path or IP address)`);
-  if (!fitsPairingQr(normalized)) throw new Error("these relay hostnames are too long to fit in the pairing QR code; give fewer or shorter ones");
+  if (bad !== undefined) throw hostsProblem(`"${bad}" is not a hostname such as relay.example.com (no port, path or IP address)`, "hostname");
+  if (!fitsPairingQr(normalized)) throw hostsProblem("these relay hostnames are too long to fit in the pairing QR code; give fewer or shorter ones", "qr");
   return normalized;
+}
+
+const savedHosts = (value) => (Array.isArray(value) && value.every((host) => typeof host === "string" && RELAY_HOST.test(host)) ? value : []);
+
+/** How the relay of this computer's own stands. `unset`: never set up (no default ever fills it in). `custom`: `hosts`
+ * are in use. `off`: turned off on purpose, kept so, across restarts and upgrades. `previous`: the hosts in use
+ * before the last change, so they can be put back. */
+export function readOwnRelaySettings(dataDir) {
+  const document = readJson(path.join(dataDir, OWN_RELAY_FILE));
+  const hosts = readOwnRelayHosts(dataDir);
+  const saved = document?.v === 1 && Array.isArray(document.hosts);
+  const mode = hosts.length > 0 ? "custom" : saved && document.hosts.length === 0 ? "off" : "unset";
+  const previous = savedHosts(document?.previous).filter((host) => !hosts.includes(host));
+  return { mode, hosts, previous };
+}
+
+function saveOwnRelay(dataDir, hosts) {
+  const { hosts: current, previous } = readOwnRelaySettings(dataDir);
+  const before = current.length > 0 && current.join(",") !== hosts.join(",") ? current : previous;
+  const document = { v: 1, hosts, ...(before.length > 0 ? { previous: before } : {}) };
+  writePrivate(path.join(dataDir, OWN_RELAY_FILE), `${JSON.stringify(document, null, 2)}\n`);
 }
 
 export function writeOwnRelayHosts(dataDir, hosts) {
   const normalized = normalizeOwnRelayHosts(hosts);
-  writePrivate(path.join(dataDir, OWN_RELAY_FILE), `${JSON.stringify({ v: 1, hosts: normalized }, null, 2)}\n`);
+  saveOwnRelay(dataDir, normalized);
   return normalized;
 }
 
+/** Turned off, as an empty list rather than no file: a relay turned off stays off, and the hosts before are kept. */
 export function removeOwnRelayHosts(dataDir) {
-  rmSync(path.join(dataDir, OWN_RELAY_FILE), { force: true });
+  saveOwnRelay(dataDir, []);
 }
 
 function parseKey(document) {
@@ -105,10 +130,19 @@ export function ownRelayTokenKeys(key) {
   return JSON.stringify({ [OWN_RELAY_KID]: x });
 }
 
+/** The line for the relay server's relay.env, with the public half of this computer's key. */
+export const ownRelayServerSetting = (dataDir) => `RELAY_TOKEN_KEYS='${ownRelayTokenKeys(ownRelayKey(dataDir))}'`;
+
+/** A token under a throwaway host id: the relay answers it with `hello` only when it holds this computer's public key,
+ * and the host it names is never this computer's, so asking never takes the place of this computer's own connection. */
+export function mintOwnRelayProbe(key, nowMs = Date.now()) {
+  return mintOwnRelayGrant({ ...key, hostId: randomBytes(16) }, [], nowMs, 5 * 60).token;
+}
+
 /** A relay grant shaped like the control plane's, signed here. */
-export function mintOwnRelayGrant(key, hosts, nowMs = Date.now()) {
+export function mintOwnRelayGrant(key, hosts, nowMs = Date.now(), lifetimeS = OWN_RELAY_TOKEN_TTL_S) {
   const iat = Math.floor(nowMs / 1000);
-  const exp = iat + OWN_RELAY_TOKEN_TTL_S;
+  const exp = iat + lifetimeS;
   const hid = b64u(key.hostId);
   const body = b64u(Buffer.from(JSON.stringify({ v: 1, kid: OWN_RELAY_KID, hid, iid: "ftbot-own-relay", iat, exp }), "utf8"));
   const token = `${body}.${b64u(sign(null, Buffer.from(body, "ascii"), key.privateKey))}`;

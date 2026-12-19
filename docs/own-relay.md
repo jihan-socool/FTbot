@@ -44,7 +44,11 @@ It should print the server's address. DNS can take a few minutes to update.
 
 ## 2. Make the Mac's relay key
 
-On the Mac, in Terminal, in this repository's folder (FTbot is not on npm, and this needs nothing installed):
+FTbot has no relay set up until you set one: there is no built-in address. In the desktop app, open **Settings → Phone
+& devices → Relay**. **Key for the relay server** shows the line for step 3 with a **Copy** button, before you enter an
+address, so the relay can hold the key before the Mac switches to it. You save the address in step 4.
+
+Or, without the desktop app, on the Mac in Terminal, in this repository's folder (FTbot is not on npm, and this needs nothing installed):
 
 ```sh
 git checkout main && git pull
@@ -105,12 +109,26 @@ Logs: `journalctl -t omb-relay -f` for the relay and `journalctl -t omb-relay-ca
    **Actions → Build FTbot for Mac → Run workflow** on `main`. When it finishes, download the `FTbot-mac-arm64`
    artifact, open the DMG and drag FTbot to Applications. The app is not notarized: the first time, right-click it
    and choose **Open**.
-2. Quit FTbot and open it again, so it reads the relay you set up in step 2.
+2. If you set up the relay with `cli-own-relay.ts` in step 2, quit FTbot and open it again, so it reads it.
 3. Open **Settings → Phone & devices**. If no phone is paired yet, choose **How your phone reaches this computer**
    to open the list. Turn on **Anywhere, through FTbot**. The app still uses the name FTbot in this label.
-4. In the same list, open **Relay**. **Relay server** should show your domain, with *Your own relay*. Choose
-   **Test connection**. It should say **Reached in** a number of milliseconds. If it shows a problem, see the table
-   below.
+4. In the same list, open **Relay**. In **Relay address**, enter your domain, such as `relay.example.com`, and choose
+   **Check**. Each of the four checks then shows its own result:
+   - **Reachable**: this Mac opened a TLS connection on port 443, and how long the handshake took. This is not the
+     time a message takes from the phone to the Mac.
+   - **Relay health**: the address answered `/healthz` as a relay, with its node name.
+   - **Accepts this computer**: the relay accepted a token signed with this Mac's key. The check uses a throwaway
+     host id, so it never replaces the Mac's own relay connection.
+   - **Phone session**: *Not verified* until the address is saved and a phone connects through it.
+
+   **Save** is available only once the first three pass. A failed check saves nothing and leaves the working
+   settings as they were. After saving, **Test connection** checks the saved address again; **Accepts this
+   computer** and **Phone session** then come from the Mac's live relay connection, and a phone on Wi-Fi or
+   Tailscale shows as *not through the relay*.
+
+   **Turn off relay** stops using it: phones still reach the Mac on the same Wi-Fi or over Tailscale, and no other
+   relay is used. FTbot keeps the address, and **Use … again** puts it back in the field, to check and save. The
+   address is in the pairing QR code, so after changing it, pair each phone again to reach the Mac away from Wi-Fi.
 5. Choose **Pair a phone**. Under the QR code, the relay row (labelled **FTbot Relay**) should say
    **from anywhere**. If it says *not available right now*, see the table below.
 
