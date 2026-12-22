@@ -50,6 +50,10 @@ jobs:
             codesign --verify --deep --strict "$RUNNER_TEMP/$from/FTbot.app"
             for key in CFBundleShortVersionString FTbotBuildId; do /usr/libexec/PlistBuddy -c "Print :$key" "$RUNNER_TEMP/$from/FTbot.app/Contents/Info.plist"; done
           done
+      - name: The newest script, as this job may have waited long for a Mac
+        run: |
+          git fetch --depth 1 origin "$GITHUB_REF_NAME" && git checkout FETCH_HEAD -- scripts/verify-packaged-app.ts
+          git rev-parse FETCH_HEAD
       - name: Open it as a person does
         run: >-
           node --disable-warning=ExperimentalWarning --experimental-strip-types scripts/verify-packaged-app.ts

@@ -70,8 +70,10 @@ const taken = (port: number) => new Promise<boolean>((done) => {
   socket.once("error", () => done(false));
 });
 
-interface Bot { id: string; name: string; title?: string; soul?: string; approvalMode?: string; threadId: string; messages?: Array<{ role?: string; text?: string }> }
-interface Phone { token: string }
+interface Bot { id: string; name: string; title?: string; soul?: string; approvalMode?: string; threadId: string }
+interface Descriptor { k: string; h?: string }
+/** What a phone keeps from pairing: its own credential, and where the computer is. */
+interface Phone { token: string; descriptor: Descriptor }
 
 class App {
   process!: ChildProcess;
@@ -243,36 +245,38 @@ async function newBot(app: App) {
 }
 
 type Session = E2ESession<never>;
-async function phoneDial(app: App, token: string, route: "relay" | "direct"): Promise<Session> {
-  const descriptor = (await app.bridge<{ e2e: { descriptor: { k: string; h?: string } } }>("state()")).e2e.descriptor;
+async function phoneDial(app: App, { token, descriptor }: Phone, route: "relay" | "direct"): Promise<Session> {
   const k = fromB64u(descriptor.k)!;
   const common = { remoteStatic: k, psk: psk(credentialHash(token), keyId(k)), app: "smoke/1" };
   if (route === "direct") return dial({ ...common, url: DIRECT, transportByte: TRANSPORT_DIRECT });
   const hostId = fromB64u(descriptor.h!)!;
   return dial({ ...common, url: `ws://127.0.0.1:${app.relayPort}/v1/phone`, transportByte: TRANSPORT_RELAY, relay: { hostId, adm: admission(credentialHash(token), hostId) } });
 }
-const reach = (app: App, token: string, route: "relay" | "direct") => eventually(`the phone gets in over ${route}`, () => phoneDial(app, token, route), 30_000);
+const reach = (app: App, phone: Phone, route: "relay" | "direct") => eventually(`the phone gets in over ${route}`, () => phoneDial(app, phone, route), 30_000);
 const healthy = async (session: Session, token: string) => (await http(session, "GET", "/api/health", { token })).status === 200;
 const relayUp = (app: App) => eventually("the app is connected to the relay", async () => (await app.bridge("state()")).e2e?.relay === "connected", 45_000);
 const relayKey = (serverSetting: string) => Buffer.from((JSON.parse(serverSetting.slice("RELAY_TOKEN_KEYS='".length, -1)) as { k1: string }).k1, "base64url");
 
 async function pair(app: App, route: "relay" | "direct"): Promise<Phone> {
   const token = (await app.bridge<{ pairing: { token: string } }>("pairing(true)")).pairing.token;
-  const session = await reach(app, token, route);
+  const descriptor = await eventually("the pairing code says where the computer is on the relay", async () => {
+    const found = (await app.bridge<{ e2e: { descriptor: Descriptor } }>("state()")).e2e.descriptor;
+    return found?.h ? found : null;
+  });
+  const session = await reach(app, { token, descriptor }, route);
   const paired = await http(session, "POST", "/api/pair", { body: JSON.stringify({ credential: token, deviceName: "Smoke phone" }), headers: { "content-type": "application/json" } });
   session.shutdown();
   check(paired.status === 201, `pairing: the reference phone paired over ${route === "relay" ? "the relay" : "the direct connection"} (${paired.status})`);
-  return { token: (json(paired) as { token: string }).token };
+  return { token: (json(paired) as { token: string }).token, descriptor };
 }
 
 async function phoneChat(app: App, phone: Phone, route: "relay" | "direct", text: string) {
-  const session = await reach(app, phone.token, route);
+  const session = await reach(app, phone, route);
   const list = json(await http(session, "GET", "/api/bots", { token: phone.token })) as unknown as { bots: Bot[] };
   const bot = list.bots[0]!;
   const sent = await http(session, "POST", `/api/bots/${bot.id}/messages`, { token: phone.token, body: JSON.stringify({ text }), headers: { "content-type": "application/json" } });
   const answered = await eventually("the phone sees the reply", async () => {
-    const now = json(await http(session, "GET", "/api/bots", { token: phone.token })) as unknown as { bots: Bot[] };
-    const messages = now.bots.find((one) => one.id === bot.id)?.messages ?? [];
+    const { messages } = json(await http(session, "GET", `/api/threads/${bot.threadId}/messages`, { token: phone.token })) as unknown as { messages: Array<{ text?: string }> };
     const asked = messages.findLastIndex((message) => message.text === text);
     return asked >= 0 && messages.slice(asked + 1).some((message) => message.text?.includes(REPLY));
   }, 60_000).catch(() => false);
@@ -282,14 +286,15 @@ async function phoneChat(app: App, phone: Phone, route: "relay" | "direct", text
 
 /** Turn off, restart, put back: what Settings does, with a phone connected throughout. */
 async function turnOff(app: App, phone: Phone, hosts: string[]) {
-  const [relayed, direct] = [await reach(app, phone.token, "relay"), await reach(app, phone.token, "direct")];
+  const [relayed, direct] = [await reach(app, phone, "relay"), await reach(app, phone, "direct")];
   const started = Date.now();
   await app.bridge("relayOff()");
   const closed = await Promise.race([relayed.closed.then(() => true), delay(5_000).then(() => false)]);
   check(closed, `Turn off: the open relay session closed (${Date.now() - started} ms)`);
   check(await healthy(direct, phone.token), "Turn off: the direct session stayed open and still answers");
-  const refused = async () => phoneDial(app, phone.token, "relay").then((session) => (session.shutdown(), "accepted"), (error: { code?: number }) => String(error.code ?? error));
-  check((await refused()) === "4404", "Turn off: a new relay session is refused (4404)");
+  const refused = async () => phoneDial(app, phone, "relay").then((session) => (session.shutdown(), "accepted"), (error: Error & { code?: number }) => String(error.code ?? error));
+  const now = await refused();
+  check(now === "4404", `Turn off: a new relay session is refused (${now})`);
   direct.shutdown();
   await app.quit();
   await app.open();
@@ -297,13 +302,14 @@ async function turnOff(app: App, phone: Phone, hosts: string[]) {
   await delay(3_000);
   const settings = await app.bridge<{ mode: string; hosts: string[]; previous: string[] }>("relaySettings()");
   check(settings.mode === "off" && settings.previous.join() === hosts.join(), `Turn off: still off after a restart, with ${hosts.join(", ")} to put back`);
-  check((await refused()) === "4404", "Turn off: after the restart a relay session is still refused");
-  const again = await reach(app, phone.token, "direct");
+  const later = await refused();
+  check(later === "4404", `Turn off: after the restart a relay session is still refused (${later})`);
+  const again = await reach(app, phone, "direct");
   check(await healthy(again, phone.token), "Turn off: after the restart the same pairing still works directly");
   again.shutdown();
   const restored = await app.bridge<{ mode: string; hosts: string[] }>(`saveRelay(${JSON.stringify(settings.previous)})`);
   await relayUp(app);
-  const back = await reach(app, phone.token, "relay");
+  const back = await reach(app, phone, "relay");
   check(restored.hosts.join() === hosts.join() && (await healthy(back, phone.token)), "Restore: the same addresses are back and the same pairing works through the relay");
   back.shutdown();
 }
@@ -348,12 +354,12 @@ async function fresh(work: string) {
     await phoneChat(app, phone, "relay", "Hello from the phone through the relay");
     await phoneChat(app, phone, "direct", "Hello from the phone directly");
 
-    const open = await reach(app, phone.token, "relay");
+    const open = await reach(app, phone, "relay");
     await relay.stop();
     await open.closed;
     relay = await spawnRelay(relayKey(first.serverSetting), relayPort);
     await relayUp(app);
-    const back = await reach(app, phone.token, "relay");
+    const back = await reach(app, phone, "relay");
     check(await healthy(back, phone.token), "reconnect: after the relay restarted, the app and the same pairing came back by themselves");
     back.shutdown();
     await turnOff(app, phone, hosts);
@@ -382,6 +388,7 @@ async function upgraded(work: string) {
     await pastWelcome(app);
     await chat(app, "Written before the upgrade", "earlier version");
     await app.bridge(`start(["wifi", "relay"])`);
+    await app.bridge("pairing(true)"); // it makes its keys when a person first pairs
     // That version has no relay settings in its window; its key file is where this version looks for it too.
     const keyFile = join(app.dataDir, "own-relay-key.json");
     await eventually("the earlier version made its relay key", async () => existsSync(keyFile));
