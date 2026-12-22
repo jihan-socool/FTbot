@@ -11,16 +11,16 @@ permissions:
   actions: read
 
 env:
-  BUILD_RUN: "50523765399"
+  BUILD_RUN: "51097444956"
 
 jobs:
   smoke:
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-15, macos-26]
+        os: [macos-14, macos-15, macos-26]
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 40
+    timeout-minutes: 70
     env:
       GH_TOKEN: ${{ github.token }}
     steps:
@@ -37,6 +37,7 @@ jobs:
           ELECTRON_SKIP_BINARY_DOWNLOAD: "1"
       - name: The candidate and the v0.1.182 baseline, out of their DMGs
         run: |
+          until [ "$(gh run view "$BUILD_RUN" --repo "$GITHUB_REPOSITORY" --json status -q .status)" = completed ]; do sleep 20; done
           gh run view "$BUILD_RUN" --repo "$GITHUB_REPOSITORY" --json headSha,conclusion
           gh run download "$BUILD_RUN" --repo "$GITHUB_REPOSITORY" --name FTbot-mac-arm64 --dir candidate
           gh release download v0.1.182 --repo "$GITHUB_REPOSITORY" --pattern '*.dmg' --dir earlier
