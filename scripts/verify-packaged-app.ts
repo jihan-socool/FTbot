@@ -47,6 +47,10 @@ const REPLY = "Round trip complete.";
 const SERVER_PORTS = [8799, 18799, 28799];
 const DIRECT = "ws://127.0.0.1:8810/v1/e2e";
 
+// A Linux package runs the same steps, to try them where runners are plentiful; the Mac's are what counts.
+const MAC = process.platform === "darwin";
+const executable = (bundle: string) => join(bundle, MAC ? "Contents/MacOS/FTbot" : "ftbot");
+
 let failures = 0;
 const check = (ok: unknown, line: string) => {
   console.log(`${ok ? "PASS" : "FAIL"} ${line}`);
@@ -84,11 +88,12 @@ class App {
   async open() {
     for (const port of [...SERVER_PORTS, 8810, 8811]) if (await taken(port)) throw new Error(`port ${port} is taken: an FTbot runs here`);
     const debug = await freePort();
-    this.process = spawn(join(this.bundle, "Contents/MacOS/FTbot"), [`--user-data-dir=${join(this.home, "user-data")}`, "--use-mock-keychain", `--remote-debugging-port=${debug}`], {
+    this.process = spawn(executable(this.bundle), [`--user-data-dir=${join(this.home, "user-data")}`, MAC ? "--use-mock-keychain" : "--password-store=basic", `--remote-debugging-port=${debug}`], {
       env: {
         PATH: `${dirname(process.execPath)}:/usr/bin:/bin:/usr/sbin:/sbin`, HOME: this.home, OMB_DATA_DIR: this.dataDir, TMPDIR: process.env.TMPDIR ?? tmpdir(), LANG: "en_US.UTF-8",
         OMB_EXTRA_PATH: dirname(process.execPath), OMB_COMPANION_RELAY_URL: `ws://127.0.0.1:${this.relayPort}`,
         OMB_DISABLE_ANNOUNCEMENTS: "1", OMB_DISABLE_MODEL_MANIFEST_FETCH: "1", OMB_BUG_REPORT_URL: "http://127.0.0.1:9/",
+        ...(MAC ? {} : { DISPLAY: process.env.DISPLAY, XAUTHORITY: process.env.XAUTHORITY }),
       },
       stdio: "ignore",
     });
@@ -160,7 +165,7 @@ class App {
     const gone = new Promise<void>((done) => (this.process.exitCode !== null ? done() : this.process.once("exit", () => done())));
     this.process.kill("SIGTERM");
     await Promise.race([gone, delay(15_000)]);
-    try { execFileSync("pkill", ["-9", "-f", `${this.bundle}/Contents`]); } catch { /* none left */ }
+    try { execFileSync("pkill", ["-9", "-f", this.bundle + (MAC ? "/Contents" : "/")]); } catch { /* none left */ }
     await eventually("its ports are free again", async () => !(await Promise.all([this.port, 8810, 8811].map(taken))).some(Boolean), 30_000);
   }
 }
@@ -362,7 +367,7 @@ async function fresh(work: string) {
 }
 
 async function upgraded(work: string) {
-  const version = (bundle: string) => execFileSync("/usr/libexec/PlistBuddy", ["-c", "Print :CFBundleShortVersionString", "-c", "Print :FTbotBuildId", join(bundle, "Contents/Info.plist")], { encoding: "utf8" }).trim().split("\n").join(" build ");
+  const version = (bundle: string) => !MAC ? bundle : execFileSync("/usr/libexec/PlistBuddy", ["-c", "Print :CFBundleShortVersionString", "-c", "Print :FTbotBuildId", join(bundle, "Contents/Info.plist")], { encoding: "utf8" }).trim().split("\n").join(" build ");
   console.log(`\n== A profile made by FTbot ${version(earlier)}, opened by ${version(candidate)}`);
   const home = join(work, "upgraded");
   const relayPort = await freePort();
@@ -420,7 +425,7 @@ try {
   }
 } finally {
   for (const name of ["fresh", "upgraded"]) {
-    const log = join(work, name, "Library/Logs/FTbot/server.log");
+    const log = [join(work, name, "Library/Logs/FTbot/server.log"), join(work, name, "user-data/logs/server.log")].find(existsSync) ?? "";
     if (failures && existsSync(log)) console.log(`\n--- ${name}: the end of the app's log\n${readFileSync(log, "utf8").split("\n").slice(-60).join("\n")}`);
   }
   rmSync(work, { recursive: true, force: true });

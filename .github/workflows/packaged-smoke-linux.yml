@@ -1,0 +1,77 @@
+# Verification only, never merged: tries the packaged smoke's own steps on a Linux package of the same commits, so that a
+# mistake in the script does not cost one of the scarce hosted Macs. It says nothing about the Mac build.
+name: Packaged smoke, tried on Linux
+
+on:
+  push:
+    branches: [verify/relay-1.0-packaged-smoke]
+
+permissions:
+  contents: read
+  actions: read
+
+env:
+  ELECTRON_SKIP_BINARY_DOWNLOAD: "1"
+
+jobs:
+  package:
+    strategy:
+      matrix:
+        include:
+          - { name: candidate, ref: d9783e83138cfd101a1855585777681cab378f47 }
+          - { name: earlier, ref: v0.1.182 }
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ matrix.ref }}
+          persist-credentials: false
+      - uses: pnpm/action-setup@ff378ebe6b225b0680b81c1ad4498ae0d1d3a5e3 # v6.0.10
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm package:linux:dir
+      - run: tar -C release/linux-unpacked -czf "$RUNNER_TEMP/${{ matrix.name }}.tgz" .
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: linux-${{ matrix.name }}
+          path: ${{ runner.temp }}/${{ matrix.name }}.tgz
+          retention-days: 3
+          compression-level: 0
+
+  try:
+    needs: package
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@ff378ebe6b225b0680b81c1ad4498ae0d1d3a5e3 # v6.0.10
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: |
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+          sudo apt-get update && sudo apt-get install -y xvfb
+          for name in candidate earlier; do
+            gh run download "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY" --name "linux-$name" --dir "$RUNNER_TEMP/dl"
+            mkdir "$RUNNER_TEMP/$name" && tar -C "$RUNNER_TEMP/$name" -xzf "$RUNNER_TEMP/dl/$name.tgz"
+            sudo chown root:root "$RUNNER_TEMP/$name/chrome-sandbox" && sudo chmod 4755 "$RUNNER_TEMP/$name/chrome-sandbox"
+          done
+      - run: >-
+          xvfb-run -a -s "-screen 0 1440x900x24" node --disable-warning=ExperimentalWarning --experimental-strip-types
+          scripts/verify-packaged-app.ts --app "$RUNNER_TEMP/candidate" --earlier "$RUNNER_TEMP/earlier" --shots "$RUNNER_TEMP/shots"
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        if: always()
+        with:
+          name: packaged-smoke-linux
+          path: ${{ runner.temp }}/shots
+          retention-days: 14
