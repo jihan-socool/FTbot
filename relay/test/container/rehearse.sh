@@ -18,7 +18,17 @@ GOOD=ftbot-relay:sha-$COMMIT
 
 step() { printf '\n== %s\n' "$*"; }
 pass() { printf 'PASS %s\n' "$*"; printf '| %s | pass |\n' "$*" >> "$SUMMARY"; }
-fail() { printf 'FAIL %s\n' "$*" >&2; printf '| %s | **fail** |\n' "$*" >> "$SUMMARY"; exit 1; }
+fail() {
+  local container
+  printf 'FAIL %s\n' "$*" >&2; printf '| %s | **fail** |\n' "$*" >> "$SUMMARY"
+  for container in $(docker ps -aq --filter label=com.docker.compose.project=omb-relay); do
+    docker ps -a --filter "id=$container" --format '--- {{.Names}} {{.Image}}: {{.Status}}' >&2
+    docker logs --tail 20 "$container" >&2 || true
+  done
+  echo '--- who holds the ports' >&2
+  sudo ss -tanp '( sport = :80 or sport = :443 or sport = :8080 or sport = :18080 )' >&2 || true
+  exit 1
+}
 field() { sed -n "s/^$2=//p" "$FTBOT_RELAY_ROOT/state/$1"; }
 revision() { sha256sum "$1" | cut -c1-12; }
 answers() { grep -q '"ok":true' <<< "$(curl -fsS --max-time 3 http://127.0.0.1:8080/healthz)"; }
@@ -134,15 +144,15 @@ mkdir "$EARLIER"
 cp "$REPO_DIR/relay/deploy/compose.yaml" "$REPO_DIR/relay/deploy/Caddyfile" "$EARLIER/"
 cp "$LIVE/relay.env" "$LIVE/compose.override.yaml" "$EARLIER/"
 printf 'RELAY_IMAGE=%s\nRELAY_DOMAIN=relay.test\n' "$GOOD" > "$EARLIER/.env"
-(cd "$EARLIER" && docker compose up -d) >/dev/null 2>&1
-for _ in $(seq 30); do answers && break; sleep 1; done
+through_caddy() { grep -q '"node":"relay1"' <<< "$(curl -fsS --cacert "$WORK/tls/ca.crt" https://relay.test/healthz)"; }
+(cd "$EARLIER" && docker compose up -d) > "$WORK/earlier.log" 2>&1 || { cat "$WORK/earlier.log"; fail "docker compose up, by hand"; }
+for _ in $(seq 30); do through_caddy 2>/dev/null && break; sleep 1; done
 earlier_runs() {
   local container
   container=$(docker ps -q --filter status=running --filter label=com.docker.compose.project=omb-relay --filter label=com.docker.compose.service=relay)
   [[ $(docker inspect -f '{{index .Config.Labels "com.docker.compose.project.working_dir"}}' "$container") == "$EARLIER" ]] && through_caddy \
     && [[ ! -L $FTBOT_RELAY_ROOT/current && ! -e $FTBOT_RELAY_ROOT/state/current && $(sum_live) == "$LIVE_BEFORE" ]]
 }
-through_caddy() { grep -q '"node":"relay1"' <<< "$(curl -fsS --cacert "$WORK/tls/ca.crt" https://relay.test/healthz)"; }
 check_that "a relay started by hand serves through Caddy" earlier_runs
 check_that "refused a first deployment over it whose compose up failed" refuses 1 "started before relay.sh.*is running again and healthy" deploy "$GOOD"
 check_that "the relay started by hand is back, serving through Caddy, and nothing else is active" earlier_runs
