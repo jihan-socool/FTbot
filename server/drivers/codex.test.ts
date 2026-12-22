@@ -192,7 +192,8 @@ describe("CodexDriver turns (fake app-server)", () => {
     ["neither", {}],
     ["NO_PROXY", { NO_PROXY: "build.example,localhost,127.0.0.1" }],
     ["no_proxy", { no_proxy: "localhost,127.0.0.1,.lan" }],
-    ["both, different", { NO_PROXY: "build.example,127.0.0.1", no_proxy: "localhost,.lan" }],
+    // Windows holds one value for both spellings, so they cannot differ there.
+    ...(process.platform === "win32" ? [] : [["both, different", { NO_PROXY: "build.example,127.0.0.1", no_proxy: "localhost,.lan" }] as [string, Record<string, string>]]),
   ];
   const inheritBypass = (inherited: Record<string, string>) => {
     for (const [name, value] of Object.entries(inherited)) vi.stubEnv(name, value);
