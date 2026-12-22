@@ -182,7 +182,24 @@ describe("CodexDriver turns (fake app-server)", () => {
   beforeEach(() => {
     chmodSync(FAKE_CLI, 0o755);
     scratch = mkdtempSync(join(tmpdir(), "omb-codex-test-"));
+    // A bot inherits this process's proxy settings, and a CI runner behind a proxy has some of its own. afterEach's
+    // unstubAllEnvs puts them back. By the names as spelled here, since Windows holds one spelling of each.
+    for (const name of Object.keys(process.env)) if (/^(?:https?_proxy|all_proxy|no_proxy|node_use_env_proxy)$/i.test(name)) vi.stubEnv(name, undefined);
   });
+
+  /** What this process may hold before a bot's own settings apply: neither spelling, either one, or both and different. */
+  const INHERITED_BYPASS: Array<[string, Record<string, string>]> = [
+    ["neither", {}],
+    ["NO_PROXY", { NO_PROXY: "build.example,localhost,127.0.0.1" }],
+    ["no_proxy", { no_proxy: "localhost,127.0.0.1,.lan" }],
+    ["both, different", { NO_PROXY: "build.example,127.0.0.1", no_proxy: "localhost,.lan" }],
+  ];
+  const inheritBypass = (inherited: Record<string, string>) => {
+    for (const [name, value] of Object.entries(inherited)) vi.stubEnv(name, value);
+  };
+  /** The `mcp_servers.<name>.env` table Codex was started with; TOML gives its keys no order. */
+  const mountEnv = (argv: string[], name: string) =>
+    Object.fromEntries([...argv.find((arg) => arg.startsWith(`mcp_servers.${name}.env=`))!.matchAll(/"([^"]+)" = "([^"]*)"/g)].map((match) => [match[1], match[2]]));
 
   it("says once when its team tools did not start", async () => {
     await create({ environment: { HOME: scratch, CODEX_HOME: join(scratch, ".codex"), FAKE_CODEX_MCP_FAILED: "agents" } });
@@ -1820,7 +1837,8 @@ process.stdout.write(JSON.stringify({jsonrpc:'2.0',id:m.id,result})+'\\n');});`)
       expect(recorder.events.filter((e) => e.type === "runtime.error" && e.turnId === turnId)).toHaveLength(1);
     });
 
-    it("passes the person's proxy settings to the proxy, which Codex would otherwise drop", async () => {
+    it.each(INHERITED_BYPASS)("passes the person's proxy settings to the proxy, which Codex would otherwise drop (inherited bypass: %s)", async (_name, inherited) => {
+      inheritBypass(inherited);
       plan();
       await create({ authMode: "chatgpt-plan", environment: { HTTPS_PROXY: "http://proxy.example.test:3128", NODE_EXTRA_CA_CERTS: "/etc/corp-ca.pem" } });
       const dump = join(scratch, "plan-proxy-env.json");
@@ -1832,10 +1850,16 @@ process.stdout.write(JSON.stringify({jsonrpc:'2.0',id:m.id,result})+'\\n');});`)
       const envVars = JSON.parse(seen.argv.find((arg: string) => arg.startsWith("mcp_servers.whop.env_vars=")).split("=").slice(1).join("="));
       expect(envVars).toEqual(expect.arrayContaining(["HTTPS_PROXY", "NODE_EXTRA_CA_CERTS"]));
       expect(envVars).not.toContain("NODE_USE_ENV_PROXY");
-      expect(seen.argv).toContain('mcp_servers.whop.env={ "NODE_USE_ENV_PROXY" = "1", "NO_PROXY" = "localhost,127.0.0.1,::1,[::1]", "no_proxy" = "localhost,127.0.0.1,::1,[::1]" }');
+      const whopEnv = mountEnv(seen.argv, "whop");
+      expect(Object.keys(whopEnv).sort()).toEqual(["NODE_USE_ENV_PROXY", "NO_PROXY", "no_proxy"]);
+      expect(whopEnv.NODE_USE_ENV_PROXY).toBe("1");
+      // Every host either spelling already exempted stays exempt, once, and loopback joins them.
+      const exempt = new Set([...Object.values(inherited).flatMap((list) => list.split(",")), "localhost", "127.0.0.1", "::1", "[::1]"]);
+      expect(whopEnv.NO_PROXY.split(",").sort()).toEqual([...exempt].sort());
+      expect(whopEnv.no_proxy).toBe(whopEnv.NO_PROXY);
       expect(seen.env.NODE_USE_ENV_PROXY).toBeUndefined();
       // Node 24's fetch hangs on a plain http request through an env proxy.
-      expect(seen.argv).toContain('mcp_servers.plain.env={ "NODE_USE_ENV_PROXY" = "0" }');
+      expect(mountEnv(seen.argv, "plain")).toEqual({ NODE_USE_ENV_PROXY: "0", ...inherited });
       expect(JSON.parse(seen.argv.find((arg: string) => arg.startsWith("mcp_servers.plain.env_vars=")).split("=").slice(1).join("="))).not.toContain("NODE_USE_ENV_PROXY");
       expect(seen.env.HTTPS_PROXY).toBe("http://proxy.example.test:3128");
       const exclusions = seen.calls.find((call: { method: string }) => call.method === "thread/start").params.config["shell_environment_policy.exclude"];
@@ -2076,7 +2100,8 @@ process.stdout.write(JSON.stringify({jsonrpc:'2.0',id:m.id,result})+'\\n');});`)
     expect(instance.adapter.capabilities.agentsMcp).toBe(true);
   });
 
-  it("with OMB_OWN_MCP_HTTP=1, starts the agents server by URL with the bot's settings and capability, the loopback out of any proxy", async () => {
+  it.each(INHERITED_BYPASS)("with OMB_OWN_MCP_HTTP=1, starts the agents server by URL with the bot's settings and capability, the loopback out of any proxy (inherited bypass: %s)", async (_name, inherited) => {
+    inheritBypass(inherited);
     vi.stubEnv(OWN_MCP_HTTP_ENV, "1");
     const seenAuth: Array<string | undefined> = [];
     const harness = createServer(async (req, res) => {
@@ -2101,7 +2126,11 @@ process.stdout.write(JSON.stringify({jsonrpc:'2.0',id:m.id,result})+'\\n');});`)
       expect(seen.mcpStartup.agents).toMatchObject({ status: "ready", tools: expect.arrayContaining(["coordinate_bots", "create_bot"]) });
       expect(seenAuth.length).toBeGreaterThan(0);
       expect(seenAuth.every((authorization) => authorization === "Bearer peer-comms-secret")).toBe(true);
-      expect(seen.env.NO_PROXY.split(",")).toEqual(["corp.internal", "127.0.0.1", "localhost", "::1"]);
+      // The bot's own NO_PROXY takes the inherited one's place; the other spelling's hosts and loopback join it.
+      const exempt = new Set(["corp.internal", ...(inherited.no_proxy?.split(",") ?? []), "127.0.0.1", "localhost", "::1"]);
+      expect(seen.env.NO_PROXY.split(",")[0]).toBe("corp.internal");
+      expect(seen.env.NO_PROXY.split(",").sort()).toEqual([...exempt].sort());
+      expect(seen.env.no_proxy).toBe(seen.env.NO_PROXY);
       expect(seen.argv.join(" ")).not.toContain("peer-comms-secret");
     } finally {
       await new Promise<void>((resolve) => harness.close(() => resolve()));
