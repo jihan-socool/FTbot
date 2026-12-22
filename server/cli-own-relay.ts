@@ -3,7 +3,7 @@ import { homedir } from "node:os";
 import { join, resolve } from "node:path";
 
 import {
-  ownRelayKey, ownRelayTokenKeys, readOwnRelayHosts, removeOwnRelayHosts, writeOwnRelayHosts,
+  ownRelayServerSetting, readOwnRelayHosts, removeOwnRelayHosts, writeOwnRelayHosts,
 } from "../electron/own-relay.mjs";
 
 export interface RelayIo {
@@ -18,7 +18,7 @@ export const RELAY_USAGE = "relay needs one of: use HOST [HOST…], status, off"
 /** `args` are the words after `relay`. 0 done, 1 no relay set up (status), 2 a usage or hostname error. */
 export function runRelay(args: readonly string[], dataDir: string, io: RelayIo = consoleIo): number {
   const [action, ...hosts] = args;
-  const keyLine = () => `RELAY_TOKEN_KEYS='${ownRelayTokenKeys(ownRelayKey(dataDir))}'`;
+  const keyLine = () => ownRelayServerSetting(dataDir);
   if (action === "off" && hosts.length === 0) {
     removeOwnRelayHosts(dataDir);
     io.log("phones no longer use a relay of your own; the signing key stays, so turning it back on keeps paired phones");

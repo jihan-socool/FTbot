@@ -213,13 +213,14 @@ companion.on("upgrade", (req, socket, head) =>
 const managedOrigin = PRIVATE_ORIGIN ? createServer(gzipTunnelReplies((req, res) => proxy(req, res, "origin"))) : null;
 managedOrigin?.on("upgrade", (req, socket, head) => proxy.upgrade(req, socket, head, "origin"));
 
-function applyRelay(config: RelayConfig | null): void {
+function applyRelay(config: RelayConfig | null, turnedOff = false): void {
   const sameHost = relay && config && e2e.relay?.hostId.equals(config.hostId);
   if (!config || !e2e.enabled || !sameHost) {
     relay?.stop();
     relay = null;
   }
   e2e.setRelay(config && e2e.enabled ? { hostId: config.hostId, nodes: config.nodes } : null);
+  if (turnedOff) e2e.closeRoute("relay");
   if (!config || !e2e.enabled) return;
   if (relay) return relay.setToken(config.token, config.nodes);
   allowFarRelay();
@@ -243,7 +244,7 @@ function configureE2E(message: Record<string, unknown>): void {
   const config = parseE2EMessage(message);
   if (!config) return void console.warn("e2e: ignored a malformed configuration");
   e2e.setKey(config.transportKey);
-  applyRelay(config.relay);
+  applyRelay(config.relay, config.relayOff);
 }
 
 /** A removal closes the device's sessions with an authenticated GoAway(3) first; the relay drops a session whose
@@ -313,7 +314,7 @@ const control = createControlServer({
   setRelay: (body) => {
     const config = parseRelayConfig(body);
     if (config === "invalid" || !e2e.enabled) return false;
-    applyRelay(config);
+    applyRelay(config, config === null);
     return true;
   },
 });

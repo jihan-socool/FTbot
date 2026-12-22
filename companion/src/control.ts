@@ -43,7 +43,7 @@ export interface ControlOptions {
   liveRoutes?: () => Record<string, LiveRoute>;
   /** After a device's allowed routes change: the relay admission set and its relay sessions follow. */
   routesChanged?: (deviceId: string, routes: DeviceRoutes) => void;
-  /** A standalone sidecar's relay identity and token (`PUT /e2e/relay`); false when refused. */
+  /** A standalone sidecar's relay identity and token (`PUT /e2e/relay`), or null to turn the relay off; false when refused. */
   setRelay?: (body: unknown) => boolean;
 }
 

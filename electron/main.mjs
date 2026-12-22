@@ -453,7 +453,7 @@ let logStream = null;
 let desktopShutdownStarted = false;
 import { companionAdvertisedHostedUrl, companionEnabledAtRest, companionOriginTarget, companionPairing, companionPairingRenew, companionDeviceRoutes, companionStartsAtLaunch, companionCloudDesktopAccess, companionRouteOn, dismissCompanionNotice, rememberCompanionRoute, setCompanionMigrationFacts,
   companionBrowserControlAccess, companionRevoke, companionRunning, companionSettings, companionState, rememberCompanionKeepAwake, setCompanionHostedUrl, setCompanionLifecycleListener, setCompanionProviderKeySaver, startCompanion, stopCompanion } from "./companion.mjs";
-import { createDesktopCompanionE2E, deviceCounts } from "./companion-e2e-desktop.mjs"; import { readOwnRelayHosts } from "./own-relay.mjs"; import { relayTestReport } from "./relay-check.mjs"; import { startCheckedManagedConnection } from "./managed-companion-start.mjs";
+import { createDesktopCompanionE2E, deviceCounts } from "./companion-e2e-desktop.mjs"; import { ownRelayServerSetting, readOwnRelayHosts } from "./own-relay.mjs"; import { ownRelayHandlers } from "./own-relay-ipc.mjs"; import { startCheckedManagedConnection } from "./managed-companion-start.mjs";
 import { autoStartCompanion } from "./companion-autostart.mjs";
 import { createPhoneLinkRoutes } from "./phone-link-routes.mjs"; import { reachableForKeepAwake } from "./keep-awake.mjs";
 import { createRoutineWakeHold, rememberRoutineWake, routineWakeSettings } from "./routine-wake.mjs";
@@ -751,7 +751,7 @@ function ensureCompanionAccountService() {
     onDemand: true,
     managedEndpointNeeded: async () =>
       companionRunning() ? managedEndpointNeed(await companionState().catch(() => null)) : null,
-    relay: { capable: () => companionE2E?.enabled === true, legacyDevices: async () => (companionRunning() ? deviceCounts(await companionState().catch(() => null)).legacy : null) }, installationChanged: () => void companionE2E?.prime(), ownRelayHosts: () => readOwnRelayHosts(desktopDataDir()),
+    relay: { capable: () => companionE2E?.enabled === true, legacyDevices: async () => (companionRunning() ? deviceCounts(await companionState().catch(() => null)).legacy : null) }, installationChanged: () => void companionE2E?.prime(), ownRelayHosts: () => readOwnRelayHosts(desktopDataDir()), ownRelaySetting: () => ownRelayServerSetting(desktopDataDir()),
     log: (line) => slog(line),
   });
   return companionAccountService;
@@ -2340,7 +2340,8 @@ function managedRemoteAccessRefusal() {
   return policy?.remoteAccess === false ? `${policy.organizationName} does not allow remote access to this computer.` : null;
 }
 ipcMain.handle("companion:start", localOnly("companion:start", (_event, routes) => startDesktopCompanion({ routes: Array.isArray(routes) ? routes : undefined })));
-ipcMain.handle("companion:stop", localOnly("companion:stop", () => stopDesktopCompanion())); ipcMain.handle("companion:relay-test", localOnly("companion:relay-test", () => relayTestReport({ e2e: companionE2E, ownHosts: () => readOwnRelayHosts(desktopDataDir()), state: desktopCompanionState })));
+ipcMain.handle("companion:stop", localOnly("companion:stop", () => stopDesktopCompanion()));
+for (const [channel, handle] of Object.entries(ownRelayHandlers({ dataDir: desktopDataDir, e2e: () => companionE2E, state: desktopCompanionState }))) ipcMain.handle(channel, localOnly(channel, handle));
 ipcMain.handle("companion:keep-awake", localOnly("companion:keep-awake", async (_event, enabled) => {
   rememberCompanionKeepAwake(Boolean(enabled));
   return desktopCompanionState();

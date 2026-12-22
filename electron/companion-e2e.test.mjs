@@ -301,7 +301,34 @@ describe("the desktop's end-to-end connection", () => {
     expect(fetchGrant).not.toHaveBeenCalled();
     expect(e2e.enabled).toBe(true);
     expect(readE2EIdentity(document)?.publicKey).toBe(e2e.publicKey);
-    expect(posted.at(-1)).toEqual({ type: "ftbot:companion-e2e", transportKey: readE2EIdentity(document).privateKey, relay: null });
+    expect(posted.at(-1)).toEqual({ type: "ftbot:companion-e2e", transportKey: readE2EIdentity(document).privateKey, relay: null, relayOff: true });
+    e2e.stop();
+  });
+
+  it("tells the sidecar the relay was turned off even while its state can't be read, and never names a relay with that", async () => {
+    const identity = createE2EIdentity();
+    const posted = [];
+    let off = false;
+    let state = { enabled: true, routes: { relay: { on: true, since: 1 } }, devices: [{ routes: "any" }], pairing: null };
+    const e2e = createCompanionE2E({
+      readCredentials: () => withE2EIdentity({}, identity),
+      updateCredentials: async () => {},
+      fetchGrant: async () => (off ? Promise.reject(Object.assign(new Error("off"), { code: "signed_out" })) : grant()),
+      companionState: async () => (state ? state : Promise.reject(new Error("not answering"))),
+      post: (message) => posted.push(message),
+      relayTurnedOff: () => off,
+      setTimer: () => 1,
+      clearTimer: () => {},
+    });
+    await e2e.start();
+    await new Promise((resolve) => setImmediate(resolve));
+    expect(posted.at(-1).relay).toMatchObject({ hostId: HOST_ID });
+    expect(posted.at(-1).relayOff).toBeUndefined();
+    off = true;
+    state = null;
+    await e2e.relayOff();
+    expect(posted.at(-1)).toEqual({ type: "ftbot:companion-e2e", transportKey: identity.privateKey, relay: null, relayOff: true });
+    expect(e2e.message()).toEqual(posted.at(-1));
     e2e.stop();
   });
 });
