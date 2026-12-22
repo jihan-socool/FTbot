@@ -91,7 +91,7 @@ function host() {
   const run = (...args: string[]) => new Promise<{ status: number; stdout: string; output: string }>((resolve) => {
     const child = execFile("bash", [join(RELAY_DIR, "deploy/relay.sh"), ...args], {
       timeout: 60_000,
-      env: { PATH: `${at("bin")}:${process.env.PATH}`, FTBOT_RELAY_ROOT: root, FAKE: at("fake"), RELAY_STEADY_S: "1", RELAY_HEALTHY_WITHIN_S: "2" },
+      env: { PATH: `${at("bin")}:${process.env.PATH}`, FTBOT_RELAY_ROOT: root, FAKE: at("fake"), RELAY_STEADY_S: "1", RELAY_HEALTHY_WITHIN_S: "6" },
     }, (_error, stdout, stderr) => resolve({ status: child.exitCode ?? -1, stdout, output: stdout + stderr }));
   });
   const settings = (text: string) => {

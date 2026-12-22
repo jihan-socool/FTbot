@@ -232,6 +232,7 @@ relay did not stay healthy. The last line and the exit status say how it ended:
 | Exit | What it says | What runs now |
 | --- | --- | --- |
 | 1 | `refused …; ftbot-relay:sha-… is running again and healthy` | the image and settings from before, checked again after they were put back |
+| 1 | `refused …; the relay started before relay.sh, in …, is running again and healthy` | that earlier relay, started again from its own folder |
 | 1 | `refused …; no relay is running` | nothing: it was the first deployment, and no relay ran before it. `live/` is as it was, so fix the cause and deploy again |
 | 1 | `nothing was changed` | the relay from before, never touched |
 | 3 | `RECOVERY FAILED` | no healthy relay. Read the lines above it, fix the cause, then deploy the image it names |

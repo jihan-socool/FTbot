@@ -136,7 +136,7 @@ steady() {
         ((SECONDS > deadline - STEADY_S)) && return 1
       fi
     fi
-    sleep 2
+    sleep 1
   done
   return 1
 }
