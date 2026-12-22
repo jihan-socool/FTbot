@@ -25,6 +25,8 @@ fail() {
     docker ps -a --filter "id=$container" --format '--- {{.Names}} {{.Image}}: {{.Status}}' >&2
     docker logs --tail 20 "$container" >&2 || true
   done
+  echo '--- who holds the ports' >&2
+  sudo ss -tanp '( sport = :80 or sport = :443 or sport = :8080 or sport = :18080 )' >&2 || true
   exit 1
 }
 field() { sed -n "s/^$2=//p" "$FTBOT_RELAY_ROOT/state/$1"; }
