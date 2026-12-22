@@ -2,8 +2,9 @@
 # The relay as a host runs it, on a CI runner: relay/deploy/relay.sh builds this commit from a clean relay/ export and
 # deploys it behind the bundled Caddy, with a throwaway CA's certificate for relay.test; then the protocol checks
 # (test/container.test.ts), with OMB_RELAY_SERVER_E2E=1 the FTbot server and the reference phone
-# (server/own-relay.e2e.test.ts), and a rehearsal of a failed image, failed settings, a relay that fails after the
-# switch and a rollback. Needs Docker with Compose v2, sudo for /etc/hosts, and ports 80, 443, 8080 and 18080 free.
+# (server/own-relay.e2e.test.ts), and a rehearsal of what goes wrong: a failed image, failed settings, a relay that
+# fails after the switch, `compose up` failing in a first deployment, an upgrade and a rollback, and a recovery that
+# fails too; between them an upgrade and a rollback that work, and at the end the protocol checks again. Needs Docker with Compose v2, sudo for /etc/hosts, and ports 80, 443, 8080 and 18080 free.
 set -euo pipefail
 
 REPO_DIR=$(git rev-parse --show-toplevel)
@@ -25,6 +26,35 @@ check_that() { # description, then a command that must succeed
   local what=$1; shift
   if "$@"; then pass "$what"; else fail "$what"; fi
 }
+# What runs, the live settings, the link, the records and `status` all say IMAGE with settings CONFIG, nothing is left
+# of a refused switch, and the relay answers on this host with those settings' metrics token.
+agrees() { # image, settings revision
+  local container id token
+  container=$(docker ps -q --filter label=com.docker.compose.project=omb-relay --filter label=com.docker.compose.service=relay)
+  id=$(docker image inspect -f '{{.Id}}' "$1")
+  token=$(sed -n 's/^RELAY_METRICS_TOKEN=//p' "$LIVE/relay.env")
+  [[ $(docker inspect -f '{{.Image}}' "$container") == "$id" ]] || { echo "running image: $(docker inspect -f '{{.Image}}' "$container"), not $id"; return 1; }
+  [[ $(field current IMAGE) == "$1" && $(field current IMAGE_ID) == "$id" && $(field current CONFIG) == "$2" ]] || { cat "$FTBOT_RELAY_ROOT/state/current"; return 1; }
+  [[ $(revision "$LIVE/relay.env") == "$2" ]] || { echo "live/relay.env is $(revision "$LIVE/relay.env")"; return 1; }
+  grep -qx "RELAY_IMAGE=$1" "$LIVE/.env" || { grep RELAY_IMAGE "$LIVE/.env"; return 1; }
+  [[ $(readlink "$FTBOT_RELAY_ROOT/current") == "$FTBOT_RELAY_ROOT/releases/${1#ftbot-relay:sha-}" ]] || { readlink "$FTBOT_RELAY_ROOT/current"; return 1; }
+  [[ ! -e $FTBOT_RELAY_ROOT/state/candidate ]] || { echo "state/candidate is still there"; return 1; }
+  curl -fsS --max-time 3 -H "Authorization: Bearer $token" http://127.0.0.1:8080/metrics >/dev/null || { echo "the running relay has other settings"; return 1; }
+  "$RELAY_SH" status > "$WORK/status" || { cat "$WORK/status"; return 1; }
+  grep -q "^current: $1 " "$WORK/status" && grep -q "^running: $1 " "$WORK/status"
+}
+# relay.sh with these arguments must exit with this status, and say this.
+refuses() { # exit status, words, then relay.sh arguments
+  local want=$1 words=$2 got=0; shift 2
+  "$RELAY_SH" "$@" > "$WORK/refused" 2>&1 || got=$?
+  sed 's/^/  /' "$WORK/refused"
+  [[ $got == "$want" ]] || { echo "exit $got, not $want"; return 1; }
+  grep -q "$words" "$WORK/refused"
+}
+# `compose up` of this release fails with a real error after Compose has replaced the relay: its Caddy asks for a device
+# the host does not have. relay.sh's own check starts only the relay, so it passes.
+break_release() { sed -i.whole 's|^  caddy:$|  caddy:\n    devices: ["/dev/ftbot-rehearsal-none:/dev/none"]|' "$FTBOT_RELAY_ROOT/releases/${1#ftbot-relay:sha-}/compose.yaml"; }
+mend_release() { mv "$FTBOT_RELAY_ROOT/releases/${1#ftbot-relay:sha-}/compose.yaml.whole" "$FTBOT_RELAY_ROOT/releases/${1#ftbot-relay:sha-}/compose.yaml"; }
 b64u_public() { openssl pkey -in "$1" -pubout -outform DER | tail -c 32 | base64 -w0 | tr '+/' '-_' | tr -d '='; }
 
 cleanup() {
@@ -86,19 +116,36 @@ pass "built $GOOD ($(sed -n 's/.*"imageId":"\([^"]*\)".*"platform":"\([^"]*\)".*
 live_private() { [[ $(stat -c %a "$LIVE/relay.env") == 600 && $(stat -c %a "$LIVE/.env") == 600 ]]; }
 check_that "live settings are 0600, outside the release directories" live_private
 
+step "A first deployment that Compose cannot start leaves nothing active, and a retry works"
+break_release "$GOOD"
+sum_live() { cat "$LIVE/.env" "$LIVE/relay.env" | sha256sum; }
+LIVE_BEFORE=$(sum_live)
+check_that "refused a first deployment whose compose up failed" refuses 1 "no relay is running" deploy "$GOOD"
+nothing_active() {
+  local path
+  for path in current state/current state/previous state/candidate; do [[ ! -e $FTBOT_RELAY_ROOT/$path && ! -L $FTBOT_RELAY_ROOT/$path ]] || { echo "$path is there"; return 1; }; done
+  [[ $(sum_live) == "$LIVE_BEFORE" && -z $(docker ps -q --filter label=com.docker.compose.project=omb-relay) ]] && ! answers && "$RELAY_SH" status > "$WORK/status" && grep -qx "running: nothing" "$WORK/status"
+}
+check_that "nothing active is left: no release link, record or container, and the host's settings are as they were" nothing_active
+mend_release "$GOOD"
+
 step "First deploy, behind Caddy"
 "$RELAY_SH" deploy "$GOOD"
 [[ $(field current IMAGE) == "$GOOD" ]] || fail "state names the deployed image"
 check_that "deployed and healthy: $GOOD, settings $FIRST_CONFIG" answers
 through_caddy() { grep -q '"node":"relay1"' <<< "$(curl -fsS --cacert "$WORK/tls/ca.crt" https://relay.test/healthz)"; }
 check_that "https://relay.test/healthz through Caddy with the test CA" through_caddy
+check_that "image, settings, link, records and status agree on $GOOD" agrees "$GOOD" "$FIRST_CONFIG"
 redirects() { [[ $(curl -s -o /dev/null -w '%{http_code}' http://relay.test/healthz) =~ ^30[178]$ ]]; }
 check_that "port 80 redirects to HTTPS" redirects
 
 step "The relay protocol through Caddy (test/container.test.ts)"
-(cd "$REPO_DIR/relay" && RELAY_CONTAINER_URL=wss://relay.test RELAY_CONTAINER_KID=k9 RELAY_CONTAINER_KEY="$WORK/keys/k9.pem" \
+protocol_checks() {
+  (cd "$REPO_DIR/relay" && RELAY_CONTAINER_URL=wss://relay.test RELAY_CONTAINER_KID=k9 RELAY_CONTAINER_KEY="$WORK/keys/k9.pem" \
   RELAY_CONTAINER_METRICS_TOKEN="$METRICS_TOKEN" RELAY_CONTAINER_RESTART="$RELAY_SH restart" NODE_EXTRA_CA_CERTS="$WORK/tls/ca.crt" \
-  node --disable-warning=ExperimentalWarning --test test/container.test.ts) || fail "protocol checks through Caddy"
+  node --disable-warning=ExperimentalWarning --test test/container.test.ts)
+}
+protocol_checks || fail "protocol checks through Caddy"
 pass "health, private metrics, omb-relay.v1 vectors, admission, binary both ways, wrong key 4401, revoked 4404, restart"
 
 if [[ ${OMB_RELAY_SERVER_E2E:-} == 1 ]]; then
@@ -114,7 +161,7 @@ BROKEN=ftbot-relay:sha-$(printf 'b%.0s' {1..40})
 printf 'FROM %s\nCMD ["-e", "process.exit(3)"]\n' "$GOOD" | docker build -q -t "$BROKEN" - >/dev/null
 cp -R "$FTBOT_RELAY_ROOT/releases/$COMMIT" "$FTBOT_RELAY_ROOT/releases/${BROKEN#ftbot-relay:sha-}"
 if "$RELAY_SH" deploy "$BROKEN"; then fail "a candidate that exits at once was deployed"; fi
-unchanged() { [[ $(field current IMAGE) == "$GOOD" && $(revision "$LIVE/relay.env") == "$FIRST_CONFIG" ]] && grep -q "^RELAY_IMAGE=$GOOD$" "$LIVE/.env" && answers; }
+unchanged() { agrees "$GOOD" "$FIRST_CONFIG" && through_caddy; }
 check_that "refused a candidate that exits: still $GOOD, settings $FIRST_CONFIG, healthy" unchanged
 
 step "Candidate settings the relay refuses are refused, and the live settings stay"
@@ -123,12 +170,13 @@ if "$RELAY_SH" deploy "$GOOD" --config "$WORK/bad.env"; then fail "settings with
 check_that "refused malformed settings: live settings still $FIRST_CONFIG" unchanged
 
 step "A candidate that passes the check but fails after the switch is undone, settings included"
+env_steady_40() { RELAY_STEADY_S=40 "$@"; }
 LATE=ftbot-relay:sha-$(printf 'c%.0s' {1..40})
 printf 'FROM %s\nCMD ["--disable-warning=ExperimentalWarning", "-e", "import(\\"/app/src/main.ts\\"); setTimeout(() => process.exit(1), 25000);"]\n' "$GOOD" \
   | docker build -q -t "$LATE" - >/dev/null
 cp -R "$FTBOT_RELAY_ROOT/releases/$COMMIT" "$FTBOT_RELAY_ROOT/releases/${LATE#ftbot-relay:sha-}"
 sed 's/^RELAY_METRICS_TOKEN=.*/RELAY_METRICS_TOKEN='"$(openssl rand -hex 24)"'/' "$LIVE/relay.env" > "$WORK/late.env" && chmod 600 "$WORK/late.env"
-if RELAY_STEADY_S=40 "$RELAY_SH" deploy "$LATE" --config "$WORK/late.env"; then fail "a relay that stops after 25 s was kept"; fi
+check_that "refused a relay that stops 25 s after the switch" env_steady_40 refuses 1 "is running again and healthy" deploy "$LATE" --config "$WORK/late.env"
 check_that "undid a switch that failed after the check: back on $GOOD with settings $FIRST_CONFIG" unchanged
 
 step "An upgrade with new settings, then a rollback to the image and settings before it"
@@ -137,12 +185,29 @@ docker tag "$GOOD" "$NEXT"
 cp -R "$FTBOT_RELAY_ROOT/releases/$COMMIT" "$FTBOT_RELAY_ROOT/releases/${NEXT#ftbot-relay:sha-}"
 sed 's/^RELAY_METRICS_TOKEN=.*/RELAY_METRICS_TOKEN='"$(openssl rand -hex 24)"'/' "$LIVE/relay.env" > "$WORK/next.env" && chmod 600 "$WORK/next.env"
 NEXT_CONFIG=$(revision "$WORK/next.env")
+break_release "$NEXT"
+check_that "refused an upgrade whose compose up failed after it replaced the relay" refuses 1 "is running again and healthy" deploy "$NEXT" --config "$WORK/next.env"
+check_that "the relay before it is back, serving through Caddy: $GOOD, settings $FIRST_CONFIG" unchanged
+mend_release "$NEXT"
 "$RELAY_SH" deploy "$NEXT" --config "$WORK/next.env"
-upgraded() { [[ $(field current IMAGE) == "$NEXT" && $(field previous IMAGE) == "$GOOD" && $(revision "$LIVE/relay.env") == "$NEXT_CONFIG" ]] && answers; }
+upgraded() { agrees "$NEXT" "$NEXT_CONFIG" && [[ $(field previous IMAGE) == "$GOOD" ]] && through_caddy; }
 check_that "upgraded to $NEXT with settings $NEXT_CONFIG; previous is $GOOD" upgraded
+break_release "$GOOD"
+check_that "refused a rollback whose compose up failed" refuses 1 "is running again and healthy" rollback
+check_that "still on $NEXT with settings $NEXT_CONFIG, with $GOOD to roll back to" upgraded
+break_release "$NEXT"
+check_that "a rollback that fails, and whose recovery fails, says so and exits 3" refuses 3 "RECOVERY FAILED" rollback
+no_claim() { ! grep -q "and healthy" "$WORK/refused" && ! "$RELAY_SH" status; }
+check_that "it never says a relay is healthy, and status exits 1" no_claim
+mend_release "$NEXT"
+"$RELAY_SH" deploy "$NEXT"
+check_that "with the cause gone, deploying $NEXT again recovers, and $GOOD is still there to roll back to" upgraded
+mend_release "$GOOD"
 "$RELAY_SH" rollback
-rolled_back() { [[ $(field current IMAGE) == "$GOOD" && $(field previous IMAGE) == "$NEXT" && $(revision "$LIVE/relay.env") == "$FIRST_CONFIG" ]] && answers; }
+rolled_back() { agrees "$GOOD" "$FIRST_CONFIG" && [[ $(field previous IMAGE) == "$NEXT" ]] && through_caddy; }
 check_that "rolled back to $GOOD with its settings $FIRST_CONFIG" rolled_back
+protocol_checks || fail "protocol checks after the failures, the recovery and the rollback"
+pass "phone and host sessions through Caddy still work after the failures, the recovery and the rollback"
 "$RELAY_SH" status
 no_values() { [[ $(stat -c %a "$LIVE/relay.env") == 600 ]] && ! grep -rq "$METRICS_TOKEN" "$FTBOT_RELAY_ROOT/state/history"; }
 check_that "settings stay 0600, and the history names revisions, never values" no_values

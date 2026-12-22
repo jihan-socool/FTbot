@@ -226,6 +226,19 @@ anything changes. One that answers there but does not stay healthy for 20 second
 and the settings before it are put back. Either way `relay.sh` ends with an error, the history in `state/history` says
 what happened, and the settings that worked stay in `state/configs/`.
 
+**When a switch fails.** `deploy` and `rollback` undo a switch by themselves, whether Compose could not start it or the
+relay did not stay healthy. The last line and the exit status say how it ended:
+
+| Exit | What it says | What runs now |
+| --- | --- | --- |
+| 1 | `refused …; ftbot-relay:sha-… is running again and healthy` | the image and settings from before, checked again after they were put back |
+| 1 | `refused …; no relay is running` | nothing: it was the first deployment. `live/` is as it was, so fix the cause and deploy again |
+| 1 | `nothing was changed` | the relay from before, never touched |
+| 3 | `RECOVERY FAILED` | no healthy relay. Read the lines above it, fix the cause, then deploy the image it names |
+
+`relay.sh status` compares the running image, the live settings and the `current` link with the record, and exits 1 when
+one does not match or the relay does not answer.
+
 **Roll back** to the image and settings that ran before the last switch:
 
 ```sh

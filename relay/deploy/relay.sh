@@ -4,7 +4,7 @@
 #   relay.sh build [COMMIT]                 image ftbot-relay:sha-COMMIT from relay/ at COMMIT, and its release directory
 #   relay.sh deploy IMAGE [--config FILE]   check IMAGE with FILE (default: the live relay.env), then switch to both
 #   relay.sh rollback                       switch back to the previous image and the settings it ran with
-#   relay.sh status                         what runs, what ran before, and whether it answers
+#   relay.sh status                         what runs, what ran before, and whether they match and answer (0) or not (1)
 #   relay.sh restart                        restart the relay (Caddy keeps its connections and certificate)
 #
 # Under $FTBOT_RELAY_ROOT (default /opt/ftbot-relay):
@@ -13,7 +13,8 @@
 #   current               a link to the running release
 #   live/                 .env, relay.env (both 0600) and an optional compose.override.yaml: the host's own settings
 #   state/                current and previous (image, image ID, settings revision), the settings each ran with, history
-# A failed check changes nothing. A switch whose relay does not stay healthy is undone, settings included.
+# A failed check changes nothing. A switch that Compose cannot start, or whose relay does not stay healthy, is undone,
+# settings included, and exits 1. Exit 3 means undoing it failed too, so no healthy relay is running.
 set -euo pipefail
 umask 077
 
@@ -34,6 +35,9 @@ valid_image() { [[ $1 =~ ^ftbot-relay:sha-[0-9a-f]{40}$ ]]; }
 commit_of() { printf '%s' "${1#ftbot-relay:sha-}"; }
 revision() { sha256sum "$1" | cut -c1-12; }
 live_value() { sed -n "s/^$1=//p" "$LIVE/.env" | tail -n 1; }
+field() { sed -n "s/^$2=//p" "$STATE/$1"; } # record (current, previous, candidate), name
+image_id() { docker image inspect -f '{{.Id}}' "$1" 2>/dev/null; }
+log_history() { printf '%s %s\n' "$(date -u +%FT%TZ)" "$*" >> "$STATE/history"; }
 
 compose() { # release_dir, then compose arguments
   local release=$1; shift
@@ -110,20 +114,23 @@ check() (
   docker logs --tail 20 "$name" 2>&1 | sed 's/^/  relay: /' >&2 || true
   fail "$image with settings $(revision "$config") did not answer on 127.0.0.1:$CHECK_PORT; nothing was changed")
 
+# By its Compose labels, so it is found whatever the current link points at.
+relay_container() { docker ps -q --filter label=com.docker.compose.project=omb-relay --filter label=com.docker.compose.service=relay | head -n 1; }
+
 # Waits until the running relay is healthy, then for $STEADY_S seconds of health with no restart.
 steady() {
-  local id status restarts first="" healthy_at=0 deadline=$((SECONDS + HEALTHY_WITHIN_S + STEADY_S))
+  local id status restarts first="" healthy_at="" deadline=$((SECONDS + HEALTHY_WITHIN_S + STEADY_S))
   while ((SECONDS < deadline)); do
-    id=$(compose "$ROOT/current" ps -q relay 2>/dev/null || true)
+    id=$(relay_container || true)
     if [[ -n $id ]]; then
       read -r status restarts < <(docker inspect -f '{{if .State.Health}}{{.State.Health.Status}}{{else}}none{{end}} {{.RestartCount}}' "$id")
       [[ -z $first ]] && first=$restarts
       if [[ $restarts != "$first" || $(docker inspect -f '{{.State.Running}}' "$id") != true ]]; then return 1; fi
       if [[ $status == healthy ]] && curl -fsS --max-time 2 http://127.0.0.1:8080/healthz >/dev/null 2>&1; then
-        ((healthy_at == 0)) && healthy_at=$SECONDS
+        [[ -z $healthy_at ]] && healthy_at=$SECONDS
         ((SECONDS - healthy_at >= STEADY_S)) && return 0
       else
-        healthy_at=0
+        healthy_at=""
         ((SECONDS > deadline - STEADY_S)) && return 1
       fi
     fi
@@ -132,26 +139,87 @@ steady() {
   return 1
 }
 
-# Points current, live/.env and live/relay.env at a deployment record (state/<name>), and starts it.
+# Everything that does not match a record, one line each; nothing when the running relay and the live files all do.
+differences() {
+  local image id config container running
+  image=$(field "$1" IMAGE) id=$(field "$1" IMAGE_ID) config=$(field "$1" CONFIG)
+  container=$(relay_container || true)
+  if [[ -z $container ]]; then
+    say "no relay is running"
+  else
+    running=$(docker inspect -f '{{.Image}}' "$container")
+    [[ $running == "$id" ]] || say "the running relay's image $running does not match $id"
+  fi
+  [[ $(live_value RELAY_IMAGE) == "$image" ]] || say "RELAY_IMAGE in $LIVE/.env does not match $image"
+  [[ $(revision "$LIVE/relay.env") == "$config" ]] || say "$LIVE/relay.env does not match settings $config"
+  [[ $(readlink "$ROOT/current") == "$RELEASES/$(commit_of "$image")" ]] || say "$ROOT/current does not match $image"
+}
+
+# Points an image name back at the image a record was made from, in case it was built again since.
+pin_image() {
+  local image id
+  image=$(field "$1" IMAGE) id=$(field "$1" IMAGE_ID)
+  [[ $(image_id "$image") == "$id" ]] || docker tag "$id" "$image"
+}
+
+# Points current, live/.env and live/relay.env at a record, starts it, and succeeds only once that image is healthy
+# with those settings. Called where a failure is handled, so `set -e` is off in here: every step says `|| return 1`.
 switch_to() {
-  local record=$1 image config release
-  image=$(sed -n 's/^IMAGE=//p' "$record")
-  config=$(sed -n 's/^CONFIG=//p' "$record")
-  release=$RELEASES/$(commit_of "$image")
-  install -m 600 "$STATE/configs/$config.env" "$LIVE/relay.env.new"
-  mv "$LIVE/relay.env.new" "$LIVE/relay.env"
-  sed -e '/^RELAY_IMAGE=/d' "$LIVE/.env" > "$LIVE/.env.new"
-  printf 'RELAY_IMAGE=%s\n' "$image" >> "$LIVE/.env.new"
-  chmod 600 "$LIVE/.env.new" && mv "$LIVE/.env.new" "$LIVE/.env"
-  ln -sfn "$release" "$ROOT/current.new" && mv -T "$ROOT/current.new" "$ROOT/current"
+  local image config different
+  image=$(field "$1" IMAGE) config=$(field "$1" CONFIG)
+  pin_image "$1" || return 1
+  install -m 600 "$STATE/configs/$config.env" "$LIVE/relay.env.new" || return 1
+  mv "$LIVE/relay.env.new" "$LIVE/relay.env" || return 1
+  { sed -e '/^RELAY_IMAGE=/d' "$LIVE/.env" && printf 'RELAY_IMAGE=%s\n' "$image"; } > "$LIVE/.env.new" || return 1
+  mv "$LIVE/.env.new" "$LIVE/.env" || return 1
+  ln -sfn "$RELEASES/$(commit_of "$image")" "$ROOT/current.new" || return 1
+  mv -T "$ROOT/current.new" "$ROOT/current" || return 1
   # shellcheck disable=SC2046
-  compose "$ROOT/current" up -d --remove-orphans $(services)
+  compose "$ROOT/current" up -d --remove-orphans $(services) || return 1
   if [[ $(services) == relay ]]; then compose "$ROOT/current" rm -sf caddy >/dev/null 2>&1 || true; fi
+  if ! steady; then
+    compose "$ROOT/current" logs --no-color --tail 20 relay 2>&1 | sed 's/^/  /' >&2
+    return 1
+  fi
+  different=$(differences "$1")
+  [[ -z $different ]] || { say "$different" >&2; return 1; }
+}
+
+# After a refused switch: puts back what state/current names, or before a first deployment the host's own files with
+# nothing running. It always exits: 1 when that worked, 3 when it did not.
+undo() {
+  local refused back
+  refused="$(field candidate IMAGE) with settings $(field candidate CONFIG)"
+  if [[ -f $STATE/current ]]; then
+    back="$(field current IMAGE) with settings $(field current CONFIG)"
+    say "$refused did not start and stay healthy: putting back $back" >&2
+    if switch_to current; then
+      rm -f "$STATE/candidate"
+      log_history "refused $refused, kept $back"
+      fail "refused $refused; $back is running again and healthy"
+    fi
+    rm -f "$STATE/candidate"
+    log_history "refused $refused, recovery failed for $back"
+    say "relay.sh: RECOVERY FAILED: refused $refused, and $back did not come back. $(differences current | paste -sd ';')" >&2
+    say "relay.sh: phones cannot use this relay now. See relay.sh status and the lines above, then: relay.sh deploy $(field current IMAGE)" >&2
+    exit 3
+  fi
+  say "$refused did not start and stay healthy, and nothing ran before it: stopping it" >&2
+  # Without -v: Caddy's certificate stays for the next try.
+  compose "$ROOT/current" down >&2 || true
+  mv "$STATE/before/.env" "$LIVE/.env" && mv "$STATE/before/relay.env" "$LIVE/relay.env"
+  rm -rf "$ROOT/current" "$STATE/candidate" "$STATE/before"
+  if [[ -n $(relay_container || true) ]]; then
+    log_history "refused $refused, could not stop it"
+    say "relay.sh: RECOVERY FAILED: refused $refused, and its container could not be stopped: docker ps" >&2
+    exit 3
+  fi
+  log_history "refused $refused, nothing deployed"
+  fail "refused $refused; no relay is running, and $LIVE is as it was"
 }
 
 record() { # image, settings revision -> a deployment record on stdout
-  local image=$1 config=$2
-  printf 'IMAGE=%s\nIMAGE_ID=%s\nCONFIG=%s\nAT=%s\n' "$image" "$(docker image inspect -f '{{.Id}}' "$image")" "$config" "$(date -u +%FT%TZ)"
+  printf 'IMAGE=%s\nIMAGE_ID=%s\nCONFIG=%s\nAT=%s\n' "$1" "$(image_id "$1")" "$2" "$(date -u +%FT%TZ)"
 }
 
 deploy() {
@@ -159,61 +227,63 @@ deploy() {
   require_live
   mkdir -p "$STATE/configs"
   check "$image" "$config"
-  local rev
+  local rev running
   rev=$(revision "$config")
   install -m 600 "$config" "$STATE/configs/$rev.env"
   record "$image" "$rev" > "$STATE/candidate"
-  # The settings running now are kept before anything moves, so a failed switch can put them back.
-  if [[ -f $STATE/current ]]; then
-    local running
-    running=$(revision "$LIVE/relay.env")
-    [[ -f $STATE/configs/$running.env ]] || install -m 600 "$LIVE/relay.env" "$STATE/configs/$running.env"
+  # The host's own files are kept before anything moves: settings edited in place since the last deployment stay under
+  # state/configs, and a first deployment that fails puts both files back.
+  running=$(revision "$LIVE/relay.env")
+  [[ -f $STATE/configs/$running.env ]] || install -m 600 "$LIVE/relay.env" "$STATE/configs/$running.env"
+  if [[ ! -f $STATE/current ]]; then
+    mkdir -p "$STATE/before"
+    cp -p "$LIVE/.env" "$LIVE/relay.env" "$STATE/before/"
   fi
-  switch_to "$STATE/candidate"
-  if steady; then
-    [[ -f $STATE/current ]] && mv "$STATE/current" "$STATE/previous"
-    mv "$STATE/candidate" "$STATE/current"
-    printf '%s deployed %s settings %s\n' "$(date -u +%FT%TZ)" "$image" "$rev" >> "$STATE/history"
-    say "running $image with settings $rev"
-    return 0
+  switch_to candidate || undo
+  rm -rf "$STATE/before"
+  # Deploying what is already current again, after a repair, keeps the one before it to roll back to.
+  if [[ -f $STATE/current && "$(field current IMAGE_ID) $(field current CONFIG)" != "$(field candidate IMAGE_ID) $rev" ]]; then
+    mv "$STATE/current" "$STATE/previous"
   fi
-  compose "$ROOT/current" logs --no-color --tail 20 relay 2>&1 | sed 's/^/  /' >&2 || true
-  if [[ -f $STATE/current ]]; then
-    say "the relay did not stay healthy on $image: putting back $(sed -n 's/^IMAGE=//p' "$STATE/current") and its settings" >&2
-    switch_to "$STATE/current"
-    steady || fail "the previous relay did not come back healthy either: relay.sh status"
-    printf '%s refused %s settings %s, kept %s\n' "$(date -u +%FT%TZ)" "$image" "$rev" "$(sed -n 's/^IMAGE=//p' "$STATE/current")" >> "$STATE/history"
-  fi
-  rm -f "$STATE/candidate"
-  fail "$image with settings $rev did not stay healthy"
+  mv "$STATE/candidate" "$STATE/current"
+  log_history "deployed $image settings $rev"
+  say "running $image with settings $rev"
 }
 
 rollback() {
   require_live
   [[ -f $STATE/previous ]] || fail "no earlier deployment to go back to"
   local image config
-  image=$(sed -n 's/^IMAGE=//p' "$STATE/previous")
-  config=$(sed -n 's/^CONFIG=//p' "$STATE/previous")
+  image=$(field previous IMAGE)
+  config=$(field previous CONFIG)
+  pin_image previous || fail "the image of the earlier deployment is gone: $image ($(field previous IMAGE_ID)); nothing was changed"
   check "$image" "$STATE/configs/$config.env"
   cp "$STATE/previous" "$STATE/candidate"
-  switch_to "$STATE/candidate"
-  steady || { switch_to "$STATE/current"; steady || true; rm -f "$STATE/candidate"; fail "$image did not stay healthy; kept the running relay"; }
+  switch_to candidate || undo
   mv "$STATE/current" "$STATE/previous.new" && mv "$STATE/candidate" "$STATE/current" && mv "$STATE/previous.new" "$STATE/previous"
-  printf '%s rolled back to %s settings %s\n' "$(date -u +%FT%TZ)" "$image" "$config" >> "$STATE/history"
+  log_history "rolled back to $image settings $config"
   say "running $image with settings $config again"
 }
 
 status() {
+  local name container different="" health
   for name in current previous; do
     if [[ -f $STATE/$name ]]; then
-      say "$name: $(sed -n 's/^IMAGE=//p' "$STATE/$name") ($(sed -n 's/^IMAGE_ID=//p' "$STATE/$name" | cut -c1-19)) settings $(sed -n 's/^CONFIG=//p' "$STATE/$name"), since $(sed -n 's/^AT=//p' "$STATE/$name")"
+      say "$name: $(field "$name" IMAGE) ($(field "$name" IMAGE_ID | cut -c1-19)) settings $(field "$name" CONFIG), since $(field "$name" AT)"
     else
       say "$name: none"
     fi
   done
+  container=$(relay_container || true)
+  if [[ -n $container ]]; then say "running: $(docker inspect -f '{{.Config.Image}} ({{.Image}})' "$container")"; else say "running: nothing"; fi
   [[ -f $LIVE/relay.env ]] && say "live settings: $(revision "$LIVE/relay.env")"
+  [[ -f $STATE/candidate ]] && say "a switch to $(field candidate IMAGE) was interrupted: deploy the image you want again"
   [[ -e $ROOT/current ]] && compose "$ROOT/current" ps
-  say "local /healthz: $(curl -fsS --max-time 3 http://127.0.0.1:8080/healthz 2>&1 || echo 'no answer')"
+  health=$(curl -fsS --max-time 3 http://127.0.0.1:8080/healthz 2>&1) || health="no answer"
+  say "local /healthz: $health"
+  if [[ -f $STATE/current ]]; then different=$(differences current); elif [[ -n $container ]]; then different="the running relay does not match any deployment"; fi
+  [[ -z $different ]] || { say "$different"; return 1; }
+  [[ ! -f $STATE/current || $health != "no answer" ]]
 }
 
 case ${1:-} in
