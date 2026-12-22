@@ -37,6 +37,9 @@ cloudflare/control-plane/worker-configuration.d.ts
 
 # per-tenant deploy settings (see deploy/.env.example)
 deploy/.env
+# the relay's live settings: relay/deploy/.env.example and relay.env.example
+relay/deploy/.env
+relay/deploy/relay.env
 # update.sh's journal, log and the settings it keeps for a rollback
 deploy/.update/
 deploy/podman/.env

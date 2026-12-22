@@ -1,7 +1,9 @@
 // The real relay (relay/src/main.ts) holding only this computer's public key, the real server with OMB_PHONE_RELAY=1 set
 // up by `ftbot relay use`, no control plane at all, and the reference phone pairing and connecting through the relay.
-import { spawn, type ChildProcess } from "node:child_process";
-import { closeSync, mkdirSync, mkdtempSync, openSync, readFileSync, writeFileSync } from "node:fs";
+// With OMB_OWN_RELAY_E2E_URL, the relay is one already running (the built image behind Caddy, relay/test/container/
+// rehearse.sh) that holds the key `cli-own-relay.ts use` made in OMB_OWN_RELAY_E2E_DATA_DIR.
+import { execFileSync, spawn, type ChildProcess } from "node:child_process";
+import { closeSync, cpSync, mkdirSync, mkdtempSync, openSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -19,24 +21,32 @@ import { runRelay } from "./cli-own-relay.ts";
 import { removeTempDir, waitForExit } from "./testing/cleanup.ts";
 import { freePortBlock } from "./testing/ports.ts";
 
-const HOST = "relay.example.com";
+const EXTERNAL = process.env.OMB_OWN_RELAY_E2E_URL;
+/** The relay hostname this computer was set up with: what `cli-own-relay.ts use` saved there, for a relay elsewhere. */
+const HOST = EXTERNAL
+  ? (JSON.parse(readFileSync(join(process.env.OMB_OWN_RELAY_E2E_DATA_DIR!, "own-relay.json"), "utf8")) as { hosts: string[] }).hosts[0]!
+  : "relay.example.com";
 let dataDir: string;
-let relay: RelayProcess;
+let relay: Pick<RelayProcess, "url" | "stop">;
 let server: ChildProcess;
 let base: string;
 let logPath: string;
 
 beforeAll(async () => {
   dataDir = mkdtempSync(join(tmpdir(), "own-relay-e2e-"));
+  if (EXTERNAL) cpSync(process.env.OMB_OWN_RELAY_E2E_DATA_DIR!, dataDir, { recursive: true });
   mkdirSync(join(dataDir, "tmp"), { recursive: true });
   writeFileSync(join(dataDir, "config.json"), JSON.stringify({
     features: { smartSetupChoices: false },
     instances: { claude: { driver: "claudeAgent", displayName: "Verification fixture", config: { cli: fileURLToPath(new URL("./testing/fake-claude-cli.ts", import.meta.url)) } } },
   }));
-  expect(runRelay(["use", HOST], dataDir, { log: () => {}, error: () => {} })).toBe(0);
-
-  const keys = JSON.parse(ownRelayTokenKeys(ownRelayKey(dataDir))) as { k1: string };
-  relay = await spawnRelay(Buffer.from(keys.k1, "base64url"), await freePortBlock([0]));
+  if (EXTERNAL) {
+    relay = { url: EXTERNAL, stop: async () => {} };
+  } else {
+    expect(runRelay(["use", HOST], dataDir, { log: () => {}, error: () => {} })).toBe(0);
+    const keys = JSON.parse(ownRelayTokenKeys(ownRelayKey(dataDir))) as { k1: string };
+    relay = await spawnRelay(Buffer.from(keys.k1, "base64url"), await freePortBlock([0]));
+  }
 
   const port = await freePortBlock([0, 1]);
   const env = {
@@ -45,6 +55,8 @@ beforeAll(async () => {
     OMB_PHONE_RELAY_URL: relay.url,
     // No account service: an empty override turns the control plane off.
     OMB_CONTROL_PLANE_URL: "",
+    // A relay elsewhere may hold a certificate from a test CA; the server's own environment leaves the CA out.
+    ...(EXTERNAL && process.env.NODE_EXTRA_CA_CERTS ? { NODE_EXTRA_CA_CERTS: process.env.NODE_EXTRA_CA_CERTS } : {}),
   };
   logPath = join(dataDir, "server.log");
   const fd = openSync(logPath, "a", 0o600);
@@ -60,13 +72,19 @@ afterAll(async () => {
   if (dataDir) await removeTempDir(dataDir);
 });
 
+/** Waits for the server's relay connection; on a timeout, says what the server logged about the relay. */
+const relayConnected = () => waitFor(async () => (await owner("/api/auth/pairing")).body.relay?.relay === "connected", 15_000).catch((error: unknown) => {
+  const lines = readFileSync(logPath, "utf8").split("\n").filter((line) => line.includes("phone relay")).slice(-10);
+  throw new Error(`${String(error)}; the server logged:\n${lines.join("\n") || "(nothing about the relay)"}`);
+});
+
 const owner = async (path: string, init: RequestInit = {}) => {
   const res = await fetch(`${base}${path}`, { ...init, headers: { "content-type": "application/json", ...init.headers } });
   return { status: res.status, body: (await res.json()) as Record<string, any> };
 };
 
 it("pairs and reconnects a phone through a relay of the person's own, with no account", async () => {
-  await waitFor(async () => (await owner("/api/auth/pairing")).body.relay?.relay === "connected", 15_000);
+  await relayConnected();
   expect(readFileSync(logPath, "utf8")).toContain(`phone relay: connected via ${HOST}`);
 
   const minted = await owner("/api/auth/pairing", { method: "POST", body: JSON.stringify({ scopes: ["client"], label: "iPhone" }) });
@@ -97,7 +115,7 @@ it("pairs and reconnects a phone through a relay of the person's own, with no ac
 }, 60_000);
 
 it("lets a phone run a chat on another of the computer's models through the relay; the engines' sign-ins never leave it", async () => {
-  await waitFor(async () => (await owner("/api/auth/pairing")).body.relay?.relay === "connected", 15_000);
+  await relayConnected();
   const hostId = ownRelayKey(dataDir).hostId;
   const phoneWith = async (scopes: string[]) => {
     const minted = await owner("/api/auth/pairing", { method: "POST", body: JSON.stringify({ scopes, label: "iPhone" }) });
@@ -151,3 +169,25 @@ it("lets a phone run a chat on another of the computer's models through the rela
   chatOnly.session.shutdown();
 }, 90_000);
 
+
+it.runIf(Boolean(EXTERNAL && process.env.OMB_OWN_RELAY_E2E_RESTART))("connects to the relay again by itself after the relay restarts, and a paired phone reaches it", async () => {
+  await relayConnected();
+  const minted = await owner("/api/auth/pairing", { method: "POST", body: JSON.stringify({ scopes: ["client"], label: "iPhone" }) });
+  const k = fromB64u(JSON.parse(fromB64u(new URL(minted.body.inviteUrl).searchParams.get("e2e")!)!.toString("utf8")).k)!;
+  const hostId = ownRelayKey(dataDir).hostId;
+  const phone = (token: string) => dial({
+    url: `${relay.url}/v1/phone`, transportByte: TRANSPORT_RELAY, remoteStatic: k, psk: psk(credentialHash(token), keyId(k)), app: "ios/test",
+    relay: { hostId, adm: admission(credentialHash(token), hostId) },
+  });
+  const pairing = await waitFor(() => phone(minted.body.credential).catch(() => null), 8_000);
+  const reply = json(await http(pairing, "POST", "/api/pair", { body: JSON.stringify({ credential: minted.body.credential, deviceName: "iPhone" }), headers: { "content-type": "application/json" } })) as { token: string };
+  pairing.shutdown();
+
+  const restarted = Date.now();
+  execFileSync("bash", ["-c", process.env.OMB_OWN_RELAY_E2E_RESTART!], { stdio: "ignore" });
+  const session = await waitFor(() => phone(reply.token).catch(() => null), 45_000);
+  expect((await http(session, "GET", "/api/auth/session", { token: reply.token })).status).toBe(200);
+  console.log(`# relay restart: the paired phone reached the computer again ${Date.now() - restarted} ms after the restart began`);
+  session.shutdown();
+  expect((await owner("/api/auth/pairing")).body.relay?.relay).toBe("connected");
+}, 90_000);

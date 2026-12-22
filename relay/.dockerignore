@@ -3,3 +3,5 @@ test
 load
 deploy
 *.md
+.env
+*.env
