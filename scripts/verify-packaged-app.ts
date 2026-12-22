@@ -122,6 +122,8 @@ class App {
     };
     this.socket.onclose = () => { for (const call of this.#waiting.values()) call.fail(new Error("the window closed")); this.#waiting.clear(); };
     await this.send("Page.enable");
+    // The target has its address before its page: until the app has drawn, a relative fetch has nothing to be relative to.
+    await eventually("the window has drawn", () => this.eval<boolean>(`location.origin === "http://127.0.0.1:${this.port}" && document.readyState === "complete" && document.querySelector("#root")?.childElementCount > 0`), 60_000);
     // Offers and one-time notices would sit over what is clicked.
     await this.send("Page.addScriptToEvaluateOnNewDocument", { source: `try { for (const notice of ${JSON.stringify(NOTICES)}) localStorage.setItem(notice, "1"); } catch {}` });
   }
