@@ -237,7 +237,7 @@ relay did not stay healthy. The last line and the exit status say how it ended:
 | 3 | `RECOVERY FAILED` | no healthy relay. Read the lines above it, fix the cause, then deploy the image it names |
 
 `relay.sh status` compares the running image, the live settings and the `current` link with the record, and exits 1 when
-one does not match or the relay does not answer.
+one does not match, the relay does not answer, or the bundled Caddy is not running.
 
 **Roll back** to the image and settings that ran before the last switch:
 

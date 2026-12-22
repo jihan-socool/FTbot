@@ -115,7 +115,8 @@ check() (
   fail "$image with settings $(revision "$config") did not answer on 127.0.0.1:$CHECK_PORT; nothing was changed")
 
 # By its Compose labels, so it is found whatever the current link points at.
-relay_container() { docker ps -q --filter label=com.docker.compose.project=omb-relay --filter label=com.docker.compose.service=relay | head -n 1; }
+container_of() { docker ps -q --filter status=running --filter label=com.docker.compose.project=omb-relay --filter "label=com.docker.compose.service=$1" | head -n 1; }
+relay_container() { container_of relay; }
 
 # Waits until the running relay is healthy, then for $STEADY_S seconds of health with no restart.
 steady() {
@@ -150,6 +151,8 @@ differences() {
     running=$(docker inspect -f '{{.Image}}' "$container")
     [[ $running == "$id" ]] || say "the running relay's image $running does not match $id"
   fi
+  # The relay can answer on this host while nothing passes phones on to it.
+  [[ $(services) == relay || -n $(container_of caddy || true) ]] || say "Caddy is not running, so nothing reaches the relay from outside"
   [[ $(live_value RELAY_IMAGE) == "$image" ]] || say "RELAY_IMAGE in $LIVE/.env does not match $image"
   [[ $(revision "$LIVE/relay.env") == "$config" ]] || say "$LIVE/relay.env does not match settings $config"
   [[ $(readlink "$ROOT/current") == "$RELEASES/$(commit_of "$image")" ]] || say "$ROOT/current does not match $image"

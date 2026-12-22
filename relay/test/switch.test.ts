@@ -17,7 +17,7 @@ echo "$*" >> "$FAKE/log"
 listed() { grep -qxF "$2" "$FAKE/$1" 2>/dev/null; }
 id_of() { printf 'sha256:%s' "$(printf %s "$1" | sha256sum | cut -c1-64)"; }
 case $1 in
-  ps) [[ -f $FAKE/running ]] && echo c1; exit 0 ;;
+  ps) [[ $* == *service=caddy* && -f $FAKE/no-caddy ]] && exit 0; [[ -f $FAKE/running ]] && echo c1; exit 0 ;;
   tag) exit 0 ;;
   image) [[ $2 == inspect ]]; image=\${*: -1}; listed missing "$image" && exit 1; id_of "$image"; echo; exit 0 ;;
   inspect)
@@ -196,5 +196,16 @@ describe("relay.sh when a switch fails", { concurrency: true }, () => {
     const status = await h.run("status");
     assert.notEqual(status.status, 0, status.output);
     assert.match(status.output, /does not match/);
+  });
+
+  test("a relay that answers on the host while Caddy is down does not count as running, unless another proxy is used", async () => {
+    const h = host();
+    writeFileSync(h.at("fake/no-caddy"), "");
+    const refused = await h.run("deploy", A);
+    assert.equal(refused.status, 1, refused.output);
+    assert.match(refused.output, /Caddy is not running/);
+    writeFileSync(h.at("live/.env"), `${h.read("live/.env")}RELAY_PROXY=external\n`, { mode: 0o600 });
+    await expect(0, h.run("deploy", A));
+    await h.agrees(A, h.FIRST);
   });
 });
