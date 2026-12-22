@@ -93,6 +93,8 @@ check() (
   release=$RELEASES/$(commit_of "$image")
   [[ -f $release/compose.yaml ]] || fail "no release directory $release: relay.sh build $(commit_of "$image")"
   [[ -f $config ]] || fail "no settings file $config"
+  ! curl -fsS --max-time 2 "http://127.0.0.1:$CHECK_PORT/healthz" >/dev/null 2>&1 ||
+    fail "something already answers on 127.0.0.1:$CHECK_PORT, so the check would ask it instead (docker ps: an omb-relay-check-… left by an interrupted run?); nothing was changed"
   local env_file name="omb-relay-check-$$"
   env_file=$(mktemp)
   trap 'rm -f "$env_file"; docker rm -f "$name" >/dev/null 2>&1 || true' EXIT
@@ -103,12 +105,11 @@ check() (
   docker compose -p omb-relay-check --project-directory "$release" -f "$release/compose.yaml" --env-file "$env_file" \
     run -d --no-deps --name "$name" -e RELAY_PORT="$CHECK_PORT" relay >/dev/null
   local deadline=$((SECONDS + 15)) answer
-  while ((SECONDS < deadline)); do
+  while ((SECONDS < deadline)) && [[ $(docker inspect -f '{{.State.Running}}' "$name" 2>/dev/null) == true ]]; do
     if answer=$(curl -fsS --max-time 2 "http://127.0.0.1:$CHECK_PORT/healthz" 2>/dev/null) && [[ $answer == *'"ok":true'* ]]; then
       say "checked $image with settings $(revision "$config"): it answers"
       return 0
     fi
-    [[ $(docker inspect -f '{{.State.Running}}' "$name" 2>/dev/null) == true ]] || break
     sleep 1
   done
   docker logs --tail 20 "$name" 2>&1 | sed 's/^/  relay: /' >&2 || true
@@ -188,8 +189,29 @@ switch_to() {
   [[ -z $different ]] || { say "$different" >&2; return 1; }
 }
 
-# After a refused switch: puts back what state/current names, or before a first deployment the host's own files with
-# nothing running. It always exits: 1 when that worked, 3 when it did not.
+# A relay started by hand with `docker compose up` in a clone (docs/own-relay.md, Coming from the earlier layout) has no
+# record here. What Compose needs to start it again is on its container, which the first switch replaces.
+note_earlier() {
+  local container label=com.docker.compose.project
+  container=$(relay_container || true)
+  [[ -n $container ]] || return 0
+  docker inspect -f "DIR={{index .Config.Labels \"$label.working_dir\"}}
+FILES={{index .Config.Labels \"$label.config_files\"}}
+ENV={{index .Config.Labels \"$label.environment_file\"}}
+IMAGE_ID={{.Image}}" "$container" > "$STATE/before/earlier"
+}
+
+start_earlier() {
+  local dir files env file args=()
+  dir=$(field before/earlier DIR) files=$(field before/earlier FILES) env=$(field before/earlier ENV)
+  while IFS= read -r file; do args+=(-f "$file"); done < <(tr ',' '\n' <<< "$files")
+  [[ -z $env ]] || while IFS= read -r file; do args+=(--env-file "$file"); done < <(tr ',' '\n' <<< "$env")
+  docker compose --project-directory "$dir" "${args[@]}" up -d || return 1
+  steady && [[ $(docker inspect -f '{{.Image}}' "$(relay_container)") == "$(field before/earlier IMAGE_ID)" ]]
+}
+
+# After a refused switch: puts back what state/current names, or for a first deployment the host's own files and the
+# relay started by hand before it, if there was one. It always exits: 1 when that worked, 3 when it did not.
 undo() {
   local refused back
   refused="$(field candidate IMAGE) with settings $(field candidate CONFIG)"
@@ -207,11 +229,23 @@ undo() {
     say "relay.sh: phones cannot use this relay now. See relay.sh status and the lines above, then: relay.sh deploy $(field current IMAGE)" >&2
     exit 3
   fi
-  say "$refused did not start and stay healthy, and nothing ran before it: stopping it" >&2
+  say "$refused did not start and stay healthy: stopping this first deployment" >&2
   # Without -v: Caddy's certificate stays for the next try.
   compose "$ROOT/current" down >&2 || true
   mv "$STATE/before/.env" "$LIVE/.env" && mv "$STATE/before/relay.env" "$LIVE/relay.env"
-  rm -rf "$ROOT/current" "$STATE/candidate" "$STATE/before"
+  rm -f "$ROOT/current" "$STATE/candidate"
+  if [[ -f $STATE/before/earlier ]]; then
+    back="the relay started before relay.sh, in $(field before/earlier DIR),"
+    if start_earlier; then
+      rm -rf "$STATE/before"
+      log_history "refused $refused, kept the relay started before relay.sh"
+      fail "refused $refused; $back is running again and healthy"
+    fi
+    log_history "refused $refused, recovery failed for the relay started before relay.sh"
+    say "relay.sh: RECOVERY FAILED: refused $refused, and $back did not come back. See the lines above, then run docker compose up -d there" >&2
+    exit 3
+  fi
+  rm -rf "$STATE/before"
   if [[ -n $(relay_container || true) ]]; then
     log_history "refused $refused, could not stop it"
     say "relay.sh: RECOVERY FAILED: refused $refused, and its container could not be stopped: docker ps" >&2
@@ -239,8 +273,9 @@ deploy() {
   running=$(revision "$LIVE/relay.env")
   [[ -f $STATE/configs/$running.env ]] || install -m 600 "$LIVE/relay.env" "$STATE/configs/$running.env"
   if [[ ! -f $STATE/current ]]; then
-    mkdir -p "$STATE/before"
+    rm -rf "$STATE/before" && mkdir -p "$STATE/before"
     cp -p "$LIVE/.env" "$LIVE/relay.env" "$STATE/before/"
+    note_earlier
   fi
   switch_to candidate || undo
   rm -rf "$STATE/before"
@@ -284,7 +319,7 @@ status() {
   [[ -e $ROOT/current ]] && compose "$ROOT/current" ps
   health=$(curl -fsS --max-time 3 http://127.0.0.1:8080/healthz 2>&1) || health="no answer"
   say "local /healthz: $health"
-  if [[ -f $STATE/current ]]; then different=$(differences current); elif [[ -n $container ]]; then different="the running relay does not match any deployment"; fi
+  if [[ -f $STATE/current ]]; then different=$(differences current); elif [[ -n $container ]]; then different="the running relay was not deployed by relay.sh"; fi
   [[ -z $different ]] || { say "$different"; return 1; }
   [[ ! -f $STATE/current || $health != "no answer" ]]
 }

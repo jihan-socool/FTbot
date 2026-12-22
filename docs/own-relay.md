@@ -232,7 +232,7 @@ relay did not stay healthy. The last line and the exit status say how it ended:
 | Exit | What it says | What runs now |
 | --- | --- | --- |
 | 1 | `refused …; ftbot-relay:sha-… is running again and healthy` | the image and settings from before, checked again after they were put back |
-| 1 | `refused …; no relay is running` | nothing: it was the first deployment. `live/` is as it was, so fix the cause and deploy again |
+| 1 | `refused …; no relay is running` | nothing: it was the first deployment, and no relay ran before it. `live/` is as it was, so fix the cause and deploy again |
 | 1 | `nothing was changed` | the relay from before, never touched |
 | 3 | `RECOVERY FAILED` | no healthy relay. Read the lines above it, fix the cause, then deploy the image it names |
 
@@ -280,7 +280,9 @@ restart, a rollback or a new metrics token needs none.
 
 A relay started with `docker compose up -d` in `relay/deploy/` of a clone keeps running as it is. To move it under
 `relay.sh`, set it up as in step 3 with the same `RELAY_DOMAIN` and your existing `relay.env`, then deploy: the Compose
-project is still `omb-relay`, so the new containers replace the old ones and Caddy keeps its certificate.
+project is still `omb-relay`, so the new containers replace the old ones and Caddy keeps its certificate. If that first
+deployment fails, `relay.sh` starts the earlier relay again from its own folder, so keep the clone and its `.env` and
+`relay.env` until the new one runs.
 
 ## If something is wrong
 

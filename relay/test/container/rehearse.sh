@@ -127,13 +127,31 @@ nothing_active() {
   [[ $(sum_live) == "$LIVE_BEFORE" && -z $(docker ps -q --filter label=com.docker.compose.project=omb-relay) ]] && ! answers && "$RELAY_SH" status > "$WORK/status" && grep -qx "running: nothing" "$WORK/status"
 }
 check_that "nothing active is left: no release link, record or container, and the host's settings are as they were" nothing_active
+
+step "A first deployment over a relay started by hand, as docs/own-relay.md once said, puts that relay back"
+EARLIER=$WORK/earlier
+mkdir "$EARLIER"
+cp "$REPO_DIR/relay/deploy/compose.yaml" "$REPO_DIR/relay/deploy/Caddyfile" "$EARLIER/"
+cp "$LIVE/relay.env" "$LIVE/compose.override.yaml" "$EARLIER/"
+printf 'RELAY_IMAGE=%s\nRELAY_DOMAIN=relay.test\n' "$GOOD" > "$EARLIER/.env"
+(cd "$EARLIER" && docker compose up -d) >/dev/null 2>&1
+for _ in $(seq 30); do answers && break; sleep 1; done
+earlier_runs() {
+  local container
+  container=$(docker ps -q --filter status=running --filter label=com.docker.compose.project=omb-relay --filter label=com.docker.compose.service=relay)
+  [[ $(docker inspect -f '{{index .Config.Labels "com.docker.compose.project.working_dir"}}' "$container") == "$EARLIER" ]] && through_caddy \
+    && [[ ! -L $FTBOT_RELAY_ROOT/current && ! -e $FTBOT_RELAY_ROOT/state/current && $(sum_live) == "$LIVE_BEFORE" ]]
+}
+through_caddy() { grep -q '"node":"relay1"' <<< "$(curl -fsS --cacert "$WORK/tls/ca.crt" https://relay.test/healthz)"; }
+check_that "a relay started by hand serves through Caddy" earlier_runs
+check_that "refused a first deployment over it whose compose up failed" refuses 1 "started before relay.sh.*is running again and healthy" deploy "$GOOD"
+check_that "the relay started by hand is back, serving through Caddy, and nothing else is active" earlier_runs
 mend_release "$GOOD"
 
 step "First deploy, behind Caddy"
 "$RELAY_SH" deploy "$GOOD"
 [[ $(field current IMAGE) == "$GOOD" ]] || fail "state names the deployed image"
-check_that "deployed and healthy: $GOOD, settings $FIRST_CONFIG" answers
-through_caddy() { grep -q '"node":"relay1"' <<< "$(curl -fsS --cacert "$WORK/tls/ca.crt" https://relay.test/healthz)"; }
+check_that "deployed and healthy, in place of the relay started by hand: $GOOD, settings $FIRST_CONFIG" answers
 check_that "https://relay.test/healthz through Caddy with the test CA" through_caddy
 check_that "image, settings, link, records and status agree on $GOOD" agrees "$GOOD" "$FIRST_CONFIG"
 redirects() { [[ $(curl -s -o /dev/null -w '%{http_code}' http://relay.test/healthz) =~ ^30[178]$ ]]; }

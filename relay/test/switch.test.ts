@@ -22,19 +22,25 @@ case $1 in
   image) [[ $2 == inspect ]]; image=\${*: -1}; listed missing "$image" && exit 1; id_of "$image"; echo; exit 0 ;;
   inspect)
     format=$3 image=$(cat "$FAKE/running" 2>/dev/null || true)
-    [[ $4 == omb-relay-check-* ]] && { echo true; exit 0; }
+    [[ $4 == omb-relay-check-* ]] && { [[ -f $FAKE/check ]] && echo true || echo false; exit 0; }
     [[ -n $image ]] || exit 1
     format=\${format//'{{if .State.Health}}{{.State.Health.Status}}{{else}}none{{end}}'/$(listed sick "$image" && echo unhealthy || echo healthy)}
     format=\${format//'{{.RestartCount}}'/0}
     format=\${format//'{{.State.Running}}'/true}
     format=\${format//'{{.Image}}'/$(id_of "$image")}
     format=\${format//'{{.Config.Image}}'/$image}
+    format=\${format//'{{index .Config.Labels "com.docker.compose.project.working_dir"}}'/$(cat "$FAKE/dir")}
+    format=\${format//'{{index .Config.Labels "com.docker.compose.project.config_files"}}'/$(cat "$FAKE/dir")/compose.yaml}
+    format=\${format//'{{index .Config.Labels "com.docker.compose.project.environment_file"}}'/}
     echo "$format"; exit 0 ;;
-  logs|rm) exit 0 ;;
+  logs) exit 0 ;;
+  rm) rm -f "$FAKE/check"; exit 0 ;;
 esac
 [[ $1 == compose ]]; shift
-env_file=""
-while [[ $1 == -* ]]; do [[ $1 == --env-file ]] && env_file=$2; shift 2; done
+env_file="" dir=""
+while [[ $1 == -* ]]; do [[ $1 == --env-file ]] && env_file=$2; [[ $1 == --project-directory ]] && dir=$2; shift 2; done
+settings=$FAKE/../live/relay.env
+[[ -n $env_file ]] || { env_file=$dir/.env settings=$dir/relay.env; }
 image=$(sed -n 's/^RELAY_IMAGE=//p' "$env_file" | tail -n 1)
 case $1 in
   ps) [[ -f $FAKE/running ]] && echo c1 || true ;;
@@ -43,15 +49,16 @@ case $1 in
       # Compose removes the old container before it starts the new one.
       rm -f "$FAKE/running"; echo "Error response from daemon: cannot start $image" >&2; exit 1
     fi
-    printf %s "$image" > "$FAKE/running"; cp "$FAKE/../live/relay.env" "$FAKE/running.env" ;;
+    printf %s "$image" > "$FAKE/running"; printf %s "$dir" > "$FAKE/dir"; cp "$settings" "$FAKE/running.env" ;;
+  run) listed exits "$image" || touch "$FAKE/check" ;;
   down) rm -f "$FAKE/running" ;;
   rm|stop) [[ " $* " == *" relay "* ]] && rm -f "$FAKE/running" || true ;;
 esac
 `;
-/** /healthz answers on the check port always, and on 8080 while a relay that is not sick runs. */
+/** /healthz answers on the check port while a candidate (or `squatter`) runs, and on 8080 while a relay that is not sick runs. */
 const CURL = `#!/usr/bin/env bash
 url=\${*: -1}
-if [[ $url == *:18080/* ]]; then echo '{"ok":true}'; exit 0; fi
+if [[ $url == *:18080/* ]]; then [[ -f $FAKE/check || -f $FAKE/squatter ]] || exit 7; echo '{"ok":true}'; exit 0; fi
 image=$(cat "$FAKE/running" 2>/dev/null) || exit 7
 grep -qxF "$image" "$FAKE/sick" 2>/dev/null && exit 22
 echo '{"ok":true}'
@@ -91,7 +98,7 @@ function host() {
     writeFileSync(at("next.env"), text, { mode: 0o600 });
     return at("next.env");
   };
-  const mark = (list: "up-fails" | "sick", ...images: string[]) => writeFileSync(at("fake", list), images.map((name) => `${name}\n`).join(""));
+  const mark = (list: "up-fails" | "sick" | "exits", ...images: string[]) => writeFileSync(at("fake", list), images.map((name) => `${name}\n`).join(""));
   const field = (record: string, name: string) => new RegExp(`^${name}=(.*)$`, "m").exec(read("state", record))?.[1];
   /** Everything that names what runs says `name` with `config`, and nothing is left of a refused switch. */
   const agrees = async (name: string, config: string) => {
@@ -188,6 +195,46 @@ describe("relay.sh when a switch fails", { concurrency: true }, () => {
       }
     });
   }
+
+  for (const [how, list] of [["Compose cannot start it", "up-fails"], ["it never becomes healthy", "sick"]] as const) {
+    test(`a first deployment over a relay started by hand: ${how}, so that relay is back, from its own folder and settings`, async () => {
+      const h = host();
+      const own = "RELAY_NODE=by-hand\n";
+      mkdirSync(h.at("clone"));
+      writeFileSync(h.at("clone/.env"), `RELAY_IMAGE=${C}\n`);
+      writeFileSync(h.at("clone/relay.env"), own);
+      for (const [name, text] of [["running", C], ["running.env", own], ["dir", h.at("clone")]] as const) writeFileSync(h.at("fake", name), text);
+      h.mark(list, A);
+      const refused = await h.run("deploy", A);
+      assert.equal(refused.status, 1, refused.output);
+      assert.match(refused.output, /started before relay\.sh, in .*clone, is running again and healthy/);
+      assert.deepEqual([h.read("fake/running"), h.read("fake/running.env"), h.read("fake/dir")], [C, own, h.at("clone")]);
+      for (const path of ["current", "state/current", "state/candidate", "state/before"]) assert.ok(!existsSync(h.at(path)), path);
+
+      h.mark(list, A, C);
+      const lost = await h.run("deploy", A);
+      assert.equal(lost.status, 3, lost.output);
+      assert.match(lost.output, /RECOVERY FAILED/);
+      h.mark(list);
+      await expect(0, h.run("deploy", A));
+      await h.agrees(A, h.FIRST);
+    });
+  }
+
+  test("the check asks the candidate itself: not another relay on its port, and not one that has exited", async () => {
+    const h = host();
+    await expect(0, h.run("deploy", A));
+    h.mark("exits", B);
+    await expect(1, h.run("deploy", B));
+    writeFileSync(h.at("fake/squatter"), "");
+    for (const name of [B, C]) {
+      const refused = await h.run("deploy", name);
+      assert.equal(refused.status, 1, refused.output);
+      assert.match(refused.output, /already answers on 127\.0\.0\.1:18080.*nothing was changed/);
+    }
+    rmSync(h.at("fake/squatter"));
+    await h.agrees(A, h.FIRST);
+  });
 
   test("a relay running another image than the record names is not taken for the recorded one", async () => {
     const h = host();
