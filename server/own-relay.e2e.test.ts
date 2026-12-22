@@ -185,7 +185,10 @@ it.runIf(Boolean(EXTERNAL && process.env.OMB_OWN_RELAY_E2E_RESTART))("connects t
 
   const restarted = Date.now();
   execFileSync("bash", ["-c", process.env.OMB_OWN_RELAY_E2E_RESTART!], { stdio: "ignore" });
-  const session = await waitFor(() => phone(reply.token).catch(() => null), 45_000);
+  // Once a second: the server and this phone share an address, and the relay takes 60 new sockets a minute from one. A
+  // phone that redials without a pause would use them all, and the server's own redial would be told to wait 30 s.
+  const redial = async () => (await phone(reply.token).catch(() => null)) ?? (await new Promise<null>((resolve) => setTimeout(resolve, 1_000, null)));
+  const session = await waitFor(redial, 45_000);
   expect((await http(session, "GET", "/api/auth/session", { token: reply.token })).status).toBe(200);
   console.log(`# relay restart: the paired phone reached the computer again ${Date.now() - restarted} ms after the restart began`);
   session.shutdown();
