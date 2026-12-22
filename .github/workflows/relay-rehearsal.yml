@@ -1,0 +1,30 @@
+# Verification only, never merged: the relay rehearsal by itself, with a record of who holds port 443.
+name: Relay rehearsal
+on:
+  push:
+    branches: [verify/relay-1.0-rehearsal]
+permissions:
+  contents: read
+jobs:
+  rehearse:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, ubuntu-24.04-arm]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: pnpm/action-setup@ff378ebe6b225b0680b81c1ad4498ae0d1d3a5e3 # v6.0.10
+        with:
+          package_json_file: relay/package.json
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: 24
+      - run: pnpm install --frozen-lockfile
+        working-directory: relay
+      - run: |
+          sudo ss -tlnp; echo; sudo ss -tanp '( sport = :443 or sport = :80 )'
+          (last=; while sleep 0.5; do now=$(sudo ss -tanHp '( sport = :443 or sport = :80 )'; docker ps -a --format '{{.Names}} {{.Status}}'); [ "$now" = "$last" ] || { date -u +%T.%N; echo "$now"; }; last=$now; done > "$RUNNER_TEMP/ports.log" 2>&1) &
+          code=0; bash relay/test/container/rehearse.sh || code=$?
+          echo "== ports"; head -c 20000 "$RUNNER_TEMP/ports.log"; exit $code
