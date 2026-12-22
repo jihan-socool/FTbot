@@ -172,6 +172,8 @@ class App {
   }
 }
 
+/** How often the reply is in the window: every reply is the same text. */
+const replies = (app: App) => app.eval<number>(`document.body.innerText.split(${JSON.stringify(REPLY)}).length - 1`);
 const inDialog = (text: string) => `[...document.querySelectorAll("[role=dialog] button")].find((b) => b.textContent.trim() === ${JSON.stringify(text)})`;
 const dialogs = (app: App) => app.eval<number>(`document.querySelectorAll("[role=dialog]").length`);
 
@@ -179,7 +181,7 @@ function writeProfile(home: string) {
   mkdirSync(join(home, ".ftbot"), { recursive: true });
   writeFileSync(join(home, ".ftbot", "config.json"), JSON.stringify({
     features: { smartSetupChoices: false },
-    instances: { claude: { driver: "claudeAgent", displayName: "Test engine", config: { cli: ENGINE }, environment: { FAKE_CLAUDE_MODE: "happy", FAKE_CLAUDE_REPLIES: JSON.stringify([REPLY]) } } },
+    instances: { claude: { driver: "claudeAgent", displayName: "Test engine", config: { cli: ENGINE }, environment: { FAKE_CLAUDE_MODE: "happy", FAKE_CLAUDE_REPLIES: JSON.stringify(Array(50).fill(REPLY)) } } },
   }));
 }
 /** Past the welcome and the tours, by the record they leave. */
@@ -190,10 +192,11 @@ async function pastWelcome(app: App) {
 }
 
 async function chat(app: App, text: string, label: string) {
+  const before = await replies(app);
   await app.click("the composer", `document.querySelector('textarea[aria-label^="Message "]')`);
   await app.send("Input.insertText", { text });
   await app.enter();
-  await eventually("the reply in the window", () => app.eval<boolean>(`document.body.innerText.includes(${JSON.stringify(text)}) && document.body.innerText.includes(${JSON.stringify(REPLY)})`), 60_000);
+  await eventually("the reply in the window", async () => (await app.eval<boolean>(`document.body.innerText.includes(${JSON.stringify(text)})`)) && (await replies(app)) > before, 60_000);
   check(true, `${label}: a message typed in the window got its reply in the window`);
 }
 
@@ -404,6 +407,9 @@ async function upgraded(work: string) {
     app = new App(candidate, home, relayPort);
     await app.open();
     await app.at("the sidebar", `document.querySelector('[aria-label="New or share"]')`, 60_000);
+    // Its offer to add the FTbot helper is new to this profile's window; a person says no and goes on.
+    await delay(3_000);
+    if (await dialogs(app)) await app.click("Not now", inDialog("Not now"));
     const after = await app.bots();
     check(before.every((bot) => after.some((one) => one.id === bot.id && one.name === bot.name)) && after.length === before.length, `upgrade: the same ${before.length} bot(s)`);
     check(await eventually("the old message", () => app.eval<boolean>(`document.body.innerText.includes("Written before the upgrade")`)).catch(() => false), "upgrade: the conversation from before is in the window");
