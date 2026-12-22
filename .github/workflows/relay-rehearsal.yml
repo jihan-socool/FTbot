@@ -11,6 +11,7 @@ jobs:
       fail-fast: false
       matrix:
         os: [ubuntu-24.04, ubuntu-24.04-arm]
+        try: [1, 2]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 25
     steps:
@@ -25,6 +26,8 @@ jobs:
         working-directory: relay
       - run: |
           sudo ss -tlnp; echo; sudo ss -tanp '( sport = :443 or sport = :80 )'
-          (last=; while sleep 0.5; do now=$(sudo ss -tanHp '( sport = :443 or sport = :80 )'; docker ps -a --format '{{.Names}} {{.Status}}'); [ "$now" = "$last" ] || { date -u +%T.%N; echo "$now"; }; last=$now; done > "$RUNNER_TEMP/ports.log" 2>&1) &
+          (last=; while sleep 0.5; do now=$(sudo ss -tanHpe '( sport = :443 or sport = :80 )'; sudo ss -tanHpeB '( sport = :443 or sport = :80 )' 2>/dev/null; docker ps -a --format '{{.Names}} {{.Status}}'); [ "$now" = "$last" ] || { date -u +%T.%N; echo "$now"; }; last=$now; done > "$RUNNER_TEMP/ports.log" 2>&1) &
+          cat /proc/sys/net/ipv4/ip_local_port_range
+          (cd relay && pnpm check && RELAY_FUZZ_MS=20000 pnpm test > "$RUNNER_TEMP/tests.log" 2>&1; grep -E 'ℹ (pass|fail)' "$RUNNER_TEMP/tests.log")
           code=0; bash relay/test/container/rehearse.sh || code=$?
           echo "== ports"; head -c 20000 "$RUNNER_TEMP/ports.log"; exit $code
