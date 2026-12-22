@@ -134,15 +134,15 @@ mkdir "$EARLIER"
 cp "$REPO_DIR/relay/deploy/compose.yaml" "$REPO_DIR/relay/deploy/Caddyfile" "$EARLIER/"
 cp "$LIVE/relay.env" "$LIVE/compose.override.yaml" "$EARLIER/"
 printf 'RELAY_IMAGE=%s\nRELAY_DOMAIN=relay.test\n' "$GOOD" > "$EARLIER/.env"
-(cd "$EARLIER" && docker compose up -d) >/dev/null 2>&1
-for _ in $(seq 30); do answers && break; sleep 1; done
+through_caddy() { grep -q '"node":"relay1"' <<< "$(curl -fsS --cacert "$WORK/tls/ca.crt" https://relay.test/healthz)"; }
+(cd "$EARLIER" && docker compose up -d) > "$WORK/earlier.log" 2>&1 || { cat "$WORK/earlier.log"; fail "docker compose up, by hand"; }
+for _ in $(seq 30); do through_caddy 2>/dev/null && break; sleep 1; done
 earlier_runs() {
   local container
   container=$(docker ps -q --filter status=running --filter label=com.docker.compose.project=omb-relay --filter label=com.docker.compose.service=relay)
   [[ $(docker inspect -f '{{index .Config.Labels "com.docker.compose.project.working_dir"}}' "$container") == "$EARLIER" ]] && through_caddy \
     && [[ ! -L $FTBOT_RELAY_ROOT/current && ! -e $FTBOT_RELAY_ROOT/state/current && $(sum_live) == "$LIVE_BEFORE" ]]
 }
-through_caddy() { grep -q '"node":"relay1"' <<< "$(curl -fsS --cacert "$WORK/tls/ca.crt" https://relay.test/healthz)"; }
 check_that "a relay started by hand serves through Caddy" earlier_runs
 check_that "refused a first deployment over it whose compose up failed" refuses 1 "started before relay.sh.*is running again and healthy" deploy "$GOOD"
 check_that "the relay started by hand is back, serving through Caddy, and nothing else is active" earlier_runs
