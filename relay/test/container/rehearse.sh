@@ -18,7 +18,15 @@ GOOD=ftbot-relay:sha-$COMMIT
 
 step() { printf '\n== %s\n' "$*"; }
 pass() { printf 'PASS %s\n' "$*"; printf '| %s | pass |\n' "$*" >> "$SUMMARY"; }
-fail() { printf 'FAIL %s\n' "$*" >&2; printf '| %s | **fail** |\n' "$*" >> "$SUMMARY"; exit 1; }
+fail() {
+  local container
+  printf 'FAIL %s\n' "$*" >&2; printf '| %s | **fail** |\n' "$*" >> "$SUMMARY"
+  for container in $(docker ps -aq --filter label=com.docker.compose.project=omb-relay); do
+    docker ps -a --filter "id=$container" --format '--- {{.Names}} {{.Image}}: {{.Status}}' >&2
+    docker logs --tail 20 "$container" >&2 || true
+  done
+  exit 1
+}
 field() { sed -n "s/^$2=//p" "$FTBOT_RELAY_ROOT/state/$1"; }
 revision() { sha256sum "$1" | cut -c1-12; }
 answers() { grep -q '"ok":true' <<< "$(curl -fsS --max-time 3 http://127.0.0.1:8080/healthz)"; }
