@@ -18,6 +18,9 @@ export interface E2EConfig {
   /** Null turns end-to-end off. */
   transportKey: KeyPair | null;
   relay: RelayConfig | null;
+  /** The person turned the relay off, so sessions through it close too. Null `relay` alone means only that this computer
+   * holds no token now, and live sessions carry on. */
+  relayOff: boolean;
 }
 
 const TOKEN = /^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/;
@@ -36,7 +39,7 @@ export function parseRelayConfig(value: unknown): RelayConfig | null | "invalid"
 }
 
 /** The desktop app's `ftbot:companion-e2e` message: `{transportKey, relay}`, the key as b64u of the 32-byte
- * private scalar. */
+ * private scalar, with `relayOff: true` when a person turned the relay off. */
 export function parseE2EMessage(message: Record<string, unknown>): E2EConfig | null {
   let transportKey: KeyPair | null = null;
   if (message.transportKey !== null) {
@@ -49,8 +52,9 @@ export function parseE2EMessage(message: Record<string, unknown>): E2EConfig | n
     }
   }
   const relay = parseRelayConfig(message.relay);
-  if (relay === "invalid" || (relay && !transportKey)) return null;
-  return { transportKey, relay };
+  const relayOff = message.relayOff === true;
+  if (relay === "invalid" || (relay && (!transportKey || relayOff))) return null;
+  return { transportKey, relay, relayOff };
 }
 
 const KEY_FILE = () => join(DATA_DIR, "e2e-key.json");

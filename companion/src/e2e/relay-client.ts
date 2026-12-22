@@ -147,7 +147,8 @@ export class RelayClient {
     for (const interval of this.#intervals) interval.unref?.();
   }
 
-  /** Data sockets already spliced keep running; their sessions end on their own. */
+  /** Data sockets already spliced keep running: a token that ran out or a newer socket must not cut a phone off. When a
+   * person turns the relay off, `E2ERegistry.closeRoute` ends their sessions. */
   stop(): void {
     this.#stopped = true;
     this.#clearTimers();

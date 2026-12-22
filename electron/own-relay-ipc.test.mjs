@@ -14,8 +14,9 @@ afterEach(() => rmSync(dir, { recursive: true, force: true }));
 
 function handlers(check = vi.fn(async (host) => ({ host, reach: { host, ok: true, ms: 1, problem: null }, relay: null, key: null }))) {
   const prime = vi.fn(async () => {});
-  const handle = ownRelayHandlers({ dataDir: () => dir, e2e: () => ({ prime }), state: async () => ({}), check });
-  return { handle, prime, check };
+  const relayOff = vi.fn(async () => {});
+  const handle = ownRelayHandlers({ dataDir: () => dir, e2e: () => ({ prime, relayOff }), state: async () => ({}), check });
+  return { handle, prime, relayOff, check };
 }
 
 describe("the relay settings the renderer can reach", () => {
@@ -51,11 +52,23 @@ describe("the relay settings the renderer can reach", () => {
     expect(prime).toHaveBeenCalledTimes(1);
   });
 
+  it("restores exactly the list before the last change, after the app was opened again", async () => {
+    const first = ["a.example.com", "b.example.com"];
+    const reopened = () => handlers().handle;
+    for (const next of [["a.example.com", "c.example.com"], ["b.example.com", "a.example.com"]]) {
+      await reopened()["companion:relay-save"]({}, first);
+      await reopened()["companion:relay-save"]({}, next);
+      const { previous } = await reopened()["companion:relay-settings"]();
+      expect(previous).toEqual(first);
+      expect(await reopened()["companion:relay-save"]({}, previous)).toMatchObject({ mode: "custom", hosts: first });
+    }
+  });
+
   it("turns off without another relay, keeps the address to put back, and survives a restart", async () => {
     writeOwnRelayHosts(dir, ["relay.example.com"]);
-    const { handle, prime } = handlers();
+    const { handle, relayOff } = handlers();
     expect(await handle["companion:relay-off"]()).toMatchObject({ mode: "off", hosts: [], previous: ["relay.example.com"] });
-    expect(prime).toHaveBeenCalledTimes(1);
+    expect(relayOff).toHaveBeenCalledTimes(1);
     // A new process (the app opened again, or a new version) reads the same choice.
     expect(await ownRelayHandlers({ dataDir: () => dir, e2e: () => null, state: async () => ({}) })["companion:relay-settings"]())
       .toMatchObject({ mode: "off", hosts: [], previous: ["relay.example.com"] });

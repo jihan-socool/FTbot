@@ -66,21 +66,24 @@ export function normalizeOwnRelayHosts(hosts) {
 
 const savedHosts = (value) => (Array.isArray(value) && value.every((host) => typeof host === "string" && RELAY_HOST.test(host)) ? value : []);
 
+/** The same hosts in the same order: phones try them in order, so another order is another setting. */
+const sameHosts = (a, b) => a.join(",") === b.join(",");
+
 /** How the relay of this computer's own stands. `unset`: never set up (no default ever fills it in). `custom`: `hosts`
- * are in use. `off`: turned off on purpose, kept so, across restarts and upgrades. `previous`: the hosts in use
- * before the last change, so they can be put back. */
+ * are in use. `off`: turned off on purpose, kept so, across restarts and upgrades. `previous`: the whole list in use
+ * before the last change, in its order, so exactly that can be put back. */
 export function readOwnRelaySettings(dataDir) {
   const document = readJson(path.join(dataDir, OWN_RELAY_FILE));
   const hosts = readOwnRelayHosts(dataDir);
   const saved = document?.v === 1 && Array.isArray(document.hosts);
   const mode = hosts.length > 0 ? "custom" : saved && document.hosts.length === 0 ? "off" : "unset";
-  const previous = savedHosts(document?.previous).filter((host) => !hosts.includes(host));
-  return { mode, hosts, previous };
+  const before = savedHosts(document?.previous);
+  return { mode, hosts, previous: sameHosts(before, hosts) ? [] : before };
 }
 
 function saveOwnRelay(dataDir, hosts) {
   const { hosts: current, previous } = readOwnRelaySettings(dataDir);
-  const before = current.length > 0 && current.join(",") !== hosts.join(",") ? current : previous;
+  const before = current.length > 0 && !sameHosts(current, hosts) ? current : previous;
   const document = { v: 1, hosts, ...(before.length > 0 ? { previous: before } : {}) };
   writePrivate(path.join(dataDir, OWN_RELAY_FILE), `${JSON.stringify(document, null, 2)}\n`);
 }

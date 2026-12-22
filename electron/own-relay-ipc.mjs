@@ -1,6 +1,6 @@
 // The Settings side of the relay of this computer's own: what `ftbot relay use`, `status` and `off` do, for the renderer.
 // The renderer gets the public relay.env line, never the key. A change applies at the next relay grant, which priming
-// asks for now, so the running connection moves without a restart.
+// asks for now, so the running connection moves without a restart. Turning off also closes what runs through the relay.
 import { normalizeOwnRelayHosts, ownRelayKey, ownRelayServerSetting, readOwnRelayHosts, readOwnRelaySettings, removeOwnRelayHosts, writeOwnRelayHosts } from "./own-relay.mjs";
 import { checkRelayCandidate, relayTestReport } from "./relay-check.mjs";
 
@@ -38,7 +38,8 @@ export function ownRelayHandlers({ dataDir, e2e, state, check = checkRelayCandid
     },
     "companion:relay-off": async () => {
       removeOwnRelayHosts(dataDir());
-      return changed();
+      await e2e()?.relayOff().catch(() => {});
+      return view();
     },
   };
 }

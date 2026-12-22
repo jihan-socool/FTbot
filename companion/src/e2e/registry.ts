@@ -53,7 +53,8 @@ export class E2ERegistry {
   readonly #live = new Set<Live>();
   #key: KeyPair | null = null;
   #relay: RelayIdentity | null = null;
-  #pending = 0;
+  /** Handshakes in progress: not in `#live` yet, and closed with their route like the rest. */
+  readonly #pending = new Set<Live>();
   readonly #admissionListeners = new Set<() => void>();
   /** Admission hashes kept a moment after their device lost the relay, so what the computer says inside the session
    * reaches the phone before the relay closes it. */
@@ -157,11 +158,15 @@ export class E2ERegistry {
     connectOrigin: (context: E2EContext) => Promise<Duplex>,
   ): E2ESession<Peer> | null {
     const key = this.#key;
-    if (!key || this.#pending >= MAX_PENDING_HANDSHAKES) {
+    if (!key || this.#pending.size >= MAX_PENDING_HANDSHAKES) {
       transport.close(CLOSE.rejected);
       return null;
     }
-    this.#pending += 1;
+    // A relay socket that was still connecting when the relay went away.
+    if (transportByte === TRANSPORT_RELAY && !this.#relay) {
+      transport.close(CLOSE.normal);
+      return null;
+    }
     const live: Live = { context: { peer: { kind: "pairing", admHash: null }, route }, session: null as unknown as E2ESession<Peer>, pairingAdmission: null };
     live.session = E2ESession.computer<Peer>({
       transport,
@@ -184,12 +189,8 @@ export class E2ERegistry {
         void live.session.closed.then(() => clearTimeout(timer));
       },
     });
-    let counted = true;
-    const settle = () => {
-      if (!counted) return;
-      counted = false;
-      this.#pending -= 1;
-    };
+    this.#pending.add(live);
+    const settle = () => void this.#pending.delete(live);
     live.session.ready.then(settle, settle);
     void live.session.closed.then(() => {
       settle();
@@ -213,6 +214,11 @@ export class E2ERegistry {
       if (code === CLOSE.rejected) live.session.remove();
       else live.session.close(code);
     }
+  }
+
+  /** Ends every session on this route at once, handshakes in progress included. */
+  closeRoute(route: LiveRoute): void {
+    for (const live of [...this.#pending, ...this.#live]) if (live.context.route === route) live.session.shutdown();
   }
 
   /** The best live route per device, for "Connected · Wi-Fi". */

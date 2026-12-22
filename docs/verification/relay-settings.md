@@ -22,9 +22,13 @@ It checks:
 - The relay that holds the key: reached, healthy, key accepted.
 - Checking saves nothing, and a refused save leaves the settings as they were.
 - After a save and a restart, the address is kept.
+- After two addresses, replacing one or changing their order remembers the whole list before, and Restore puts back
+  exactly that list, also after a restart.
 - Replacing the address remembers the one before. Turning the relay off, then restarting, keeps it off with no other
   relay filled in, and the previous address can be put back.
 - An address an earlier build saved is kept after opening the new build: no default replaces it.
 
 It does not click through the Settings window, take screenshots or pair a real phone. The Settings row's own behavior
-is covered by `src/components/RelaySettingsRow.dom.test.ts`.
+is covered by `src/components/RelaySettingsRow.dom.test.ts`. What **Turn off relay** does to a connected phone is
+covered by `companion/test/e2e/relay-off.test.ts`: the desktop's own handlers and messages, the real sidecar and relay
+processes, and the reference phone.

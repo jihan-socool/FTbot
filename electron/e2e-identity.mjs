@@ -57,11 +57,12 @@ export function withE2EIdentity(credentials, identity) {
 
 /** The private half travels only over Electron's in-memory utility-process port: never argv, env, logs, renderer IPC,
  * companion state or a QR. `relay` is null until this computer holds a relay token. */
-export function companionE2EMessage(identity, relay) {
+export function companionE2EMessage(identity, relay, relayOff = false) {
   const verified = identity ? readE2EIdentity({ [E2E_TRANSPORT_KEY_FIELD]: identity }) : null;
   return {
     type: "ftbot:companion-e2e",
     transportKey: verified?.privateKey ?? null,
     relay: verified && relay ? { hostId: relay.hostId, nodes: [...relay.nodes], relayToken: relay.token } : null,
+    ...(relayOff ? { relayOff: true } : {}),
   };
 }

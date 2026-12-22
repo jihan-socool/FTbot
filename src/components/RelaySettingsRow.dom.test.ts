@@ -269,6 +269,22 @@ it("turns the relay off without another relay, and puts the earlier address back
   expect(companion.saveRelay).toHaveBeenLastCalledWith(["relay.example.com"]);
 });
 
+it("offers the whole list before the last change, also when it shares addresses with the one in use", async () => {
+  for (const hosts of [["a.example.com", "c.example.com"], ["b.example.com", "a.example.com"]]) {
+    const { companion, c } = settingsBridge({ mode: "custom", hosts, previous: ["a.example.com", "b.example.com"] });
+    render(c, base);
+    await vi.waitFor(() => expect(q("[data-relay-previous]")?.textContent).toBe("Use a.example.com, b.example.com again"));
+    button("previous").click();
+    await vi.waitFor(() => expect((q("[data-relay-address]") as HTMLInputElement).value).toBe("a.example.com, b.example.com"));
+    button("check").click();
+    await vi.waitFor(() => expect(button("save").disabled).toBe(false));
+    button("save").click();
+    await vi.waitFor(() => expect(companion.saveRelay).toHaveBeenLastCalledWith(["a.example.com", "b.example.com"]));
+    flushSync(() => root.unmount());
+    root = createRoot(host);
+  }
+});
+
 it("reads the saved relay's key and phone stages from the live connection, for that host only", async () => {
   const { c } = settingsBridge({ mode: "custom", hosts: ["relay.example.com", "backup.example.com"], previous: [] });
   const phone = { id: "p1", name: "iPhone", createdAt: 1, lastSeenAt: 1, cloudDesktopAccess: false };

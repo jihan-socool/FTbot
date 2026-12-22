@@ -75,6 +75,20 @@ describe("a relay of the person's own", () => {
     expect(readOwnRelaySettings(dir).previous).toEqual(["old.example.com"]);
   });
 
+  it.each([
+    ["one address replaced", ["a.example.com", "c.example.com"]],
+    ["the order changed", ["b.example.com", "a.example.com"]],
+    ["one address removed", ["b.example.com"]],
+    ["one address added", ["a.example.com", "b.example.com", "c.example.com"]],
+  ])("puts back the whole list in its order: %s", (_name, next) => {
+    const first = ["a.example.com", "b.example.com"];
+    writeOwnRelayHosts(dir, first);
+    writeOwnRelayHosts(dir, next);
+    expect(readOwnRelaySettings(dir)).toEqual({ mode: "custom", hosts: next, previous: first });
+    writeOwnRelayHosts(dir, readOwnRelaySettings(dir).previous);
+    expect(readOwnRelaySettings(dir)).toEqual({ mode: "custom", hosts: first, previous: next });
+  });
+
   it("names what is wrong with an address in one word a screen can say", () => {
     const problem = (hosts: string[]) => { try { normalizeOwnRelayHosts(hosts); return null; } catch (error) { return (error as { problem?: string }).problem; } };
     expect(problem(["relay.example.com:443"])).toBe("hostname");

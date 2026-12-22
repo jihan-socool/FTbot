@@ -126,8 +126,10 @@ Logs: `journalctl -t omb-relay -f` for the relay and `journalctl -t omb-relay-ca
    computer** and **Phone session** then come from the Mac's live relay connection, and a phone on Wi-Fi or
    Tailscale shows as *not through the relay*.
 
-   **Turn off relay** stops using it: phones still reach the Mac on the same Wi-Fi or over Tailscale, and no other
-   relay is used. FTbot keeps the address, and **Use … again** puts it back in the field, to check and save. The
+   **Turn off relay** stops using it at once: a phone connected through the relay is disconnected and can't come back
+   through it, also after FTbot is opened again. Phones still reach the Mac on the same Wi-Fi or over Tailscale, they
+   stay paired, and no other relay is used. FTbot keeps the addresses it used before the last change, all of them in
+   their order, and **Use … again** puts them back in the field, to check and save. The
    address is in the pairing QR code, so after changing it, pair each phone again to reach the Mac away from Wi-Fi.
 5. Choose **Pair a phone**. Under the QR code, the relay row (labelled **FTbot Relay**) should say
    **from anywhere**. If it says *not available right now*, see the table below.

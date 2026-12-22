@@ -139,6 +139,17 @@ try {
   const restored = await handle["companion:relay-save"]({}, stillOff.previous);
   check(restored.mode === "custom" && restored.hosts.join() === "second.relay.invalid", "put the previous address back");
 
+  // Two addresses, then one replaced, then the other order: each time the whole list comes back, the app reopened between.
+  const pair = ["good.relay.invalid", "second.relay.invalid"];
+  await handle["companion:relay-save"]({}, pair);
+  await handle["companion:relay-save"]({}, ["good.relay.invalid", "third.relay.invalid"]);
+  await openApp("restart after one of two addresses was replaced");
+  await handle["companion:relay-save"]({}, (await settings()).previous);
+  check(JSON.stringify((await settings()).hosts) === JSON.stringify(pair), `restored exactly ${pair.join(", ")} after one address was replaced`);
+  await handle["companion:relay-save"]({}, [...pair].reverse());
+  await handle["companion:relay-save"]({}, (await settings()).previous);
+  check(JSON.stringify((await settings()).hosts) === JSON.stringify(pair), `restored exactly ${pair.join(", ")} after their order was changed`);
+
   // A profile an earlier build wrote: a saved address is kept as it is.
   writeFileSync(join(dataDir, "own-relay.json"), JSON.stringify({ v: 1, hosts: ["earlier.relay.invalid"] }));
   await openApp("open over an earlier build's settings");
