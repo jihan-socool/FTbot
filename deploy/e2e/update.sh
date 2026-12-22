@@ -123,7 +123,7 @@ wait_version "$FROM" || fail "$FROM did not come up"
 OLD_ID=$(running_image)
 cp "$DIR/.env" "$OUT/env.before"
 STABLE=$(docker image inspect -f '{{range .RepoDigests}}{{println .}}{{end}}' "$REPO:v$TO" | grep "^$REPO@" | head -n 1)
-# As promote-stable.yml writes it: the history names older versions after the current one.
+# As scripts/stable-channel.mjs writes it: the history names older versions after the current one.
 printf '{\n  "channel": "stable",\n  "version": "%s",\n  "image": "%s",\n  "history": [\n    { "version": "%s", "promotedAt": "2026-11-12T00:00:00.000Z" },\n    { "version": "%s", "promotedAt": "2026-11-05T00:00:00.000Z" },\n    { "version": "0.1.140", "promotedAt": "2026-10-01T00:00:00.000Z" }\n  ]\n}\n' "$TO" "$STABLE" "$TO" "$FROM" >"$OUT/stable.json"
 export OMB_STABLE_URL="file://$OUT/stable.json"
 echo "the stable record names $STABLE"

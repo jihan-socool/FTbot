@@ -260,6 +260,16 @@ export const MAIN_SCOPE = {
   ],
 };
 
+/** Areas whose change can reach the relay: its own package, the vectors it shares, and a path no rule names (a workflow
+ * or the root package.json among them). */
+const RELAY_AREAS = new Set(Object.entries(AREA_CHECKS).filter(([, checks]) => checks.includes("relay")).map(([area]) => area));
+
+/** Main's checks for a push or a merge group, and the relay's when `files` can reach it. Unknown files can. */
+export function mainScope(files) {
+  const relay = !Array.isArray(files) || files.length === 0 || files.some((file) => RELAY_AREAS.has(areaOf(file)));
+  return relay ? { areas: [...MAIN_SCOPE.areas, "relay"], checks: [...MAIN_SCOPE.checks, "relay"] } : MAIN_SCOPE;
+}
+
 /** A push whose commit already passed the CI gate in the merge queue: only the control-plane checks the broker deploy needs. */
 export const QUEUED_SCOPE = { areas: ["tested in the merge queue"], checks: ["control-plane"] };
 
@@ -271,7 +281,7 @@ export function selectCiScope(files) {
 }
 
 /** True when two package.json texts differ only in the top-level "version"
- * (the release bump, prepare-release.yml). Anything else that changed, a
+ * (the version bump, scripts/bump-version.mjs). Anything else that changed, a
  * reordered key included, or text that is not a JSON object, is false. */
 export function versionOnlyPackageJson(before, after) {
   let a, b;
@@ -431,7 +441,7 @@ async function passedMergeQueue(sha) {
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const lane = laneOf(process.env.GITHUB_EVENT_NAME);
-  let scope = lane === "main" ? MAIN_SCOPE : FULL_SCOPE;
+  let scope = lane === "main" ? mainScope(undefined) : FULL_SCOPE;
   let vitestOs = lane === "main" ? LINUX_OS : ALL_OS;
   if (lane === "pr") {
     try {
@@ -456,7 +466,9 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
         throw new Error("Missing or invalid push commit SHAs");
       }
       const revs = { before, after };
-      const selected = selectPushScope(changedFiles(`${before}..${after}`), (rev, path) => git(["show", `${revs[rev]}:${path}`]));
+      const files = changedFiles(`${before}..${after}`);
+      scope = mainScope(files);
+      const selected = selectPushScope(files, (rev, path) => git(["show", `${revs[rev]}:${path}`]));
       if (await passedMergeQueue(after)) {
         scope = QUEUED_SCOPE;
       } else if (!selected.runtime && !(await previousCommitGreen(before))) {
@@ -466,6 +478,17 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
       }
     } catch (error) {
       console.warn(`CI scope: using main's checks because the push diff or its CI is unavailable: ${error.message}`);
+    }
+  }
+  if (process.env.GITHUB_EVENT_NAME === "merge_group") {
+    try {
+      const { merge_group: group } = JSON.parse(readFileSync(process.env.GITHUB_EVENT_PATH, "utf8"));
+      if (![group?.base_sha, group?.head_sha].every((sha) => typeof sha === "string" && SHA.test(sha))) {
+        throw new Error("Missing or invalid merge group commit SHAs");
+      }
+      scope = mainScope(changedFiles(`${group.base_sha}..${group.head_sha}`));
+    } catch (error) {
+      console.warn(`CI scope: running the relay's checks too because the merge group diff is unavailable: ${error.message}`);
     }
   }
   const linuxInStatic = process.env.OMB_CI_LINUX_IN_STATIC === "true";
