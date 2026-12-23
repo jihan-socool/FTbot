@@ -12,7 +12,7 @@ import { t } from "@/lib/i18n";
 import type { LocaleKey } from "@/locales";
 import { useOwnerOrAdmin } from "@/lib/use-owner-or-admin";
 import { useAdvancedMode } from "@/lib/interface-mode";
-import { announceNewBot, reportsToFor, startingTemplate, type BotDefaultsAnswer } from "@/lib/new-bot";
+import { announceNewBot, freeName, reportsToFor, startingTemplate, type BotDefaultsAnswer } from "@/lib/new-bot";
 import { useShowThreads } from "@/lib/thread-preferences";
 import { useTeamPeople } from "@/state/team-people";
 import { visibilityFromForm, type VisibilityMode } from "./bot-settings/VisibilitySection";
@@ -41,8 +41,8 @@ const SECTION_KEYS: Record<Section, LocaleKey> = {
   Model: "botSettings.sections.model", Permissions: "botSettings.sections.permissions", "Voice & alerts": "botSettings.sections.voice",
 };
 
-/** The bot editor over the New bot defaults: saving them (`defaultsMode`), or a ready-made bot from Templates to review
- * before it is created. */
+/** The bot editor over the New bot defaults: saving them (`defaultsMode`), a new bot, or a ready-made bot from Templates
+ * to review before it is created. */
 export function NewBotDialog(props: NewBotDialogProps) {
   return <Layer modal><NewBotEditor {...props} /></Layer>;
 }
@@ -51,11 +51,13 @@ interface NewBotDialogProps {
   defaultsMode?: boolean; onClose: () => void; onCreated?: (bot: Bot) => void | Promise<void>;
   /** A ready-made bot from the Templates gallery, filled in over the person's New bot defaults. */
   readyBotId?: string;
+  section?: string;
 }
 
-function NewBotEditor({ defaultsMode = false, onClose, onCreated, readyBotId }: NewBotDialogProps) {
+function NewBotEditor({ defaultsMode = false, onClose, onCreated, readyBotId, section }: NewBotDialogProps) {
   const isTop = useIsTopLayer();
   const parent = useStore();
+  const botsAtOpen = useRef(parent.state.bots);
   const [, render] = useState(0);
   const [draft, setDraft] = useState(() => new BotCreationDraft(EMPTY_BOT_DEFAULTS, () => render(value => value + 1)));
   const [active, setActive] = useState<Section>("Identity");
@@ -87,6 +89,10 @@ function NewBotEditor({ defaultsMode = false, onClose, onCreated, readyBotId }: 
       .then(result => {
         if (cancelled) return;
         const defaults = startingTemplate(result, !defaultsMode);
+        if (!defaultsMode && !ready) {
+          if (defaults.profile.name) defaults.profile.name = freeName(defaults.profile.name, botsAtOpen.current);
+          if (section !== undefined) defaults.profile.section = section;
+        }
         const template = ready ? readyBotTemplate(defaults, ready) : defaults;
         const start = ready?.checker ? checkerTemplate(template, result.checkerModelSelection) : template;
         const next = new BotCreationDraft(start, () => render(value => value + 1));
@@ -96,7 +102,7 @@ function NewBotEditor({ defaultsMode = false, onClose, onCreated, readyBotId }: 
         setReady(true);
       }).catch(cause => { if (!cancelled) setError(String(cause)); });
     return () => { cancelled = true; };
-  }, [defaultsMode, readyBotId]);
+  }, [defaultsMode, readyBotId, section]);
   useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
   useEffect(() => () => draft.dispose(), [draft]);
   // Disabling the focused Create button drops focus to the page in Chromium.
