@@ -19,7 +19,11 @@ export declare function readOwnRelayHosts(dataDir: string): string[];
 export declare function normalizeOwnRelayHosts(hosts: readonly string[]): string[];
 export declare function writeOwnRelayHosts(dataDir: string, hosts: readonly string[]): string[];
 export declare function removeOwnRelayHosts(dataDir: string): void;
+export interface OwnRelaySettings { mode: "unset" | "custom" | "off"; hosts: string[]; previous: string[] }
+export declare function readOwnRelaySettings(dataDir: string): OwnRelaySettings;
+export declare function mintOwnRelayProbe(key: OwnRelayKey, nowMs?: number): string;
 export declare function ownRelayKey(dataDir: string): OwnRelayKey;
 export declare function ownRelayTokenKeys(key: OwnRelayKey): string;
-export declare function mintOwnRelayGrant(key: OwnRelayKey, hosts: readonly string[], nowMs?: number): RelayGrant;
+export declare function ownRelayServerSetting(dataDir: string): string;
+export declare function mintOwnRelayGrant(key: OwnRelayKey, hosts: readonly string[], nowMs?: number, lifetimeS?: number): RelayGrant;
 export declare function ownRelayGrant(dataDir: string, nowMs?: number): RelayGrant | null;

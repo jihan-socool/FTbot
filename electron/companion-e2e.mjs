@@ -32,6 +32,7 @@ export function createCompanionE2E({
   fetchGrant,
   companionState,
   post,
+  relayTurnedOff = () => false,
   setTimer = setInterval,
   clearTimer = clearInterval,
   log = () => {},
@@ -41,9 +42,15 @@ export function createCompanionE2E({
   let lastState = null;
   let interval = null;
 
+  /** A relay a person turned off (their own, or Anywhere) closes its live sessions too. A token that merely ran out or
+   * was refused does not: those sessions carry on until a new one comes. */
+  const message = () => {
+    const off = relayTurnedOff() || lastState?.routes?.relay?.on === false;
+    return companionE2EMessage(identity, off ? null : tokens.grant, off);
+  };
   const sync = () => {
     if (!identity && !tokens.grant) return;
-    post(companionE2EMessage(identity, tokens.grant));
+    post(message());
   };
 
   let creating = null;
@@ -105,7 +112,7 @@ export function createCompanionE2E({
       return tokens.grant?.nodes ?? [];
     },
     /** For a new sidecar: null while the encrypted connection is off. */
-    message: () => (identity ? companionE2EMessage(identity, tokens.grant) : null),
+    message: () => (identity ? message() : null),
     start() {
       interval ??= setTimer(() => void reconcile(), RECHECK_MS);
       interval.unref?.();
@@ -129,6 +136,13 @@ export function createCompanionE2E({
       if (lastState.routes?.relay?.on !== true) return;
       if (tokens.running) return tokens.refreshNow();
       tokens.start();
+    },
+    /** The person turned their relay off, and `relayTurnedOff` says so: the sidecar hears it now, whatever state it is
+     * in and whether or not a token was held. */
+    relayOff() {
+      tokens.stop();
+      sync();
+      return this.prime();
     },
     /** A fresh sidecar knows nothing yet. */
     spawned: sync,
