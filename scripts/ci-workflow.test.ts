@@ -7,7 +7,7 @@ import { SELECTABLE_JOBS, vitestMatrix } from "./ci-scope.mjs";
 import { interpolate } from "./testing/github-expression.ts";
 
 const workflow = parse(readFileSync(new URL("../.github/workflows/ci.yml", import.meta.url), "utf8"));
-const requiredRuntimeJobs = ["build", "vitest", "behavior-evals", "packaged-server", "electron-smokes"];
+const requiredRuntimeJobs = ["build", "vitest", "behavior-evals", "packaged-server", "electron-smokes", "relay"];
 
 function runGate(needs: Record<string, unknown>) {
   // Execute the actual gate, not a duplicate of its success/failure logic.
@@ -154,30 +154,6 @@ describe("CI concurrency", () => {
     expect(delegated).not.toContain("/tasks/${peerThread.threadId}`");
   });
 
-  it("makes a release wait for its commit's CI gate before any draft", () => {
-    const release = parse(readFileSync(new URL("../.github/workflows/release.yml", import.meta.url), "utf8"));
-    expect(release.jobs.assemble.needs).toContain("ci");
-    expect(release.jobs.ci.needs).toBe("prepare");
-    expect(release.jobs.ci.permissions).toEqual({ actions: "write", contents: "write" });
-    const wait = release.jobs.ci.steps.find((step: { run?: string }) => step.run === "node scripts/release-ci.mjs");
-    expect(wait.if).toBe("${{ !inputs.ship_without_ci }}");
-    expect(wait.env).toMatchObject({ SHA: "${{ needs.prepare.outputs.sha }}", VERSION: "${{ needs.prepare.outputs.version }}" });
-    // The script reads ci.yml's gate by its job name.
-    expect(readFileSync(new URL("./release-ci.mjs", import.meta.url), "utf8")).toContain(`job.name === "${workflow.jobs.gate.name}"`);
-    // The release lane is a branch, so its runs get their own concurrency group.
-    expect(workflow.on).toHaveProperty("workflow_dispatch");
-  });
-
-  it("checks out every module the release gate imports", () => {
-    const release = parse(readFileSync(new URL("../.github/workflows/release.yml", import.meta.url), "utf8"));
-    const checkout = release.jobs.ci.steps.find((step: { uses?: string }) => step.uses?.startsWith("actions/checkout@"));
-    const sparse = (checkout.with["sparse-checkout"] as string).split("\n").map((line) => line.trim()).filter(Boolean);
-    const imports = [...readFileSync(new URL("./release-ci.mjs", import.meta.url), "utf8").matchAll(/^import .* from "\.\/([^"]+)";$/gm)]
-      .map((match) => `scripts/${match[1]}`);
-    expect(imports).toContain("scripts/ci-scope.mjs");
-    expect(sparse.sort()).toEqual(["scripts/release-ci.mjs", ...imports].sort());
-  });
-
   it("lets the scope read the previous commit's CI and a pull request's labels, and nothing more", () => {
     // ci-scope.mjs runs a push's docs- or version-only diff without the runtime
     // jobs only when the commit before it has its own green run.
@@ -279,34 +255,38 @@ describe("CI concurrency", () => {
     )).toBe(true);
     for (const [name, job] of Object.entries(workflow.jobs) as [string, { needs?: string | string[]; if?: string }][]) {
       if (["static", "gate"].includes(name)) continue;
-      // The one deploy job: after the control-plane checks, on main pushes only. It is
-      // not part of the merge gate.
-      if (name === "deploy-composio-broker") {
-        expect(job.needs).toEqual(["control-plane"]);
-        expect(job.if).toBe("github.event_name == 'push' && github.ref == 'refs/heads/main'");
-        expect(workflow.jobs.gate.needs).not.toContain(name);
-        // Without the Cloudflare token the deploy is skipped with a warning, not failed:
-        // every step after the token check waits on it.
-        const [check, ...rest] = job.steps as { id?: string; if?: string; env?: Record<string, string>; run?: string }[];
-        expect(check.id).toBe("token");
-        expect(check.env).toEqual({ CLOUDFLARE_API_TOKEN: "${{ secrets.CLOUDFLARE_API_TOKEN }}" });
-        expect(check.run).toContain("::warning");
-        for (const step of rest) expect(step.if).toBe("steps.token.outputs.present == 'true'");
-        // The broker is typechecked and tested in the same checkout it deploys.
-        const runs = rest.map((step) => step.run);
-        const deploy = rest.findIndex((step) => (step as { uses?: string }).uses?.startsWith("cloudflare/wrangler-action@"));
-        expect(runs.indexOf("pnpm broker:check")).toBeGreaterThan(-1);
-        expect(runs.indexOf("pnpm broker:check")).toBeLessThan(deploy);
-        expect(runs.indexOf("pnpm broker:test")).toBeGreaterThan(-1);
-        expect(runs.indexOf("pnpm broker:test")).toBeLessThan(deploy);
-        continue;
-      }
       expect(job.needs).toBe("static");
       expect(job.if).toBe(`contains(needs.static.outputs.jobs, '"${name}"')`);
     }
     // ci-scope selects exactly the jobs the workflow has.
-    expect(Object.keys(workflow.jobs).filter((name) => !["static", "gate", "deploy-composio-broker"].includes(name)).sort())
+    expect(Object.keys(workflow.jobs).filter((name) => !["static", "gate"].includes(name)).sort())
       .toEqual([...SELECTABLE_JOBS].sort());
+  });
+
+  it("is FTbot's alone: nothing in .github/workflows publishes for the original project or dispatches a publish", () => {
+    const files = readdirSync(new URL("../.github/workflows/", import.meta.url)).filter((name) => name.endsWith(".yml")).sort();
+    expect(files).toEqual([
+      "build-mac.yml", "ci-stop-closed.yml", "ci.yml", "connector-e2e.yml", "contributors.yml", "docker.yml", "docs.yml", "npm-package.yml",
+      "package-linux.yml", "podman-service.yml", "server-installer.yml", "server-update-e2e.yml",
+    ]);
+    for (const name of files) {
+      const text = readFileSync(new URL(`../.github/workflows/${name}`, import.meta.url), "utf8");
+      expect(text, name).not.toMatch(/openmausbot-releases|gh workflow run (?:docker|npm-package|connector-release)|npm publish|wrangler-action/);
+      expect(parse(text).on ?? parse(text)[true as unknown as string], name).not.toHaveProperty("release");
+    }
+  });
+
+  it.each(["docker.yml", "npm-package.yml", "connector-e2e.yml"])("keeps %s a manual check that publishes nothing, on a version tag too", (name) => {
+    const text = readFileSync(new URL(`../.github/workflows/${name}`, import.meta.url), "utf8");
+    const checks = parse(text);
+    expect(checks.on).toEqual({ workflow_dispatch: null });
+    expect(checks.permissions).toEqual({ contents: "read" });
+    for (const [job, body] of Object.entries(checks.jobs) as [string, { permissions?: unknown; if?: string }][]) {
+      expect(body.permissions, job).toBeUndefined();
+      // No job or step looks at the ref it runs on, so a manual run on a tag does exactly what one on a branch does.
+      expect(JSON.stringify(body), job).not.toMatch(/github\.ref|refs\/tags|github\.event_name/);
+    }
+    expect(text).not.toMatch(/packages: write|id-token: write|contents: write|docker\/login-action|build-push-action|push: true|gh release/);
   });
 
   it("pins every external action to a full commit SHA", () => {

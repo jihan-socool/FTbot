@@ -8,7 +8,7 @@ import { fileURLToPath } from "node:url";
 import { afterEach, describe, expect, it } from "vitest";
 import { parse } from "yaml";
 import {
-  ALL_OS, AREA_CHECKS, ciOutputs, FULL_LANE_EVENTS, FULL_SCOPE, laneOf, LINUX_OS, MAIN_SCOPE, moveLinuxIntoStatic, QUEUED_SCOPE, SELECTABLE_JOBS,
+  ALL_OS, AREA_CHECKS, ciOutputs, FULL_LANE_EVENTS, FULL_SCOPE, laneOf, LINUX_OS, MAIN_SCOPE, mainScope, moveLinuxIntoStatic, QUEUED_SCOPE, SELECTABLE_JOBS,
   selectCiScope,
   selectPushScope, SRC_OUTSIDE_RENDERER, versionOnlyPackageJson, VITEST_SUBSETS, vitestMatrix,
 } from "./ci-scope.mjs";
@@ -69,7 +69,50 @@ const everything = (oses: string[]) => ({ jobs: SELECTABLE_JOBS, vitest_os: oses
 const staticOnly = (oses: string[], build: boolean) => ({ jobs: build ? ["build"] : [], vitest_os: oses, packaged_server_os: packaged(oses), vitest_matrix: vitestMatrix(oses) });
 /** What a push to main and a merge group run: Linux's shards, the macOS smokes and the short Linux checks. */
 const MAIN_JOBS = ["build", "vitest", "behavior-evals", "packaged-server", "electron-smokes", "foss", "control-plane", "ui-smoke", "browser-identity"];
-const mainLane = () => ({ jobs: MAIN_JOBS, vitest_os: MAIN, packaged_server_os: MAIN, vitest_matrix: vitestMatrix(MAIN) });
+/** `relay`: the push or merge group can reach the relay, or what it changes is unknown. */
+const mainLane = (relay = false) => ({
+  jobs: relay ? SELECTABLE_JOBS.filter((job) => [...MAIN_JOBS, "relay"].includes(job)) : MAIN_JOBS,
+  vitest_os: MAIN, packaged_server_os: MAIN, vitest_matrix: vitestMatrix(MAIN),
+});
+
+describe("the relay's checks", () => {
+  const jobsFor = (files: string[]) => ciOutputs(selectCiScope(files), PR).jobs;
+
+  it("are all a relay-only pull request runs, on GitHub's Linux runners, with no vitest or Mac job", () => {
+    expect(jobsFor(["relay/src/server.ts", "relay/deploy/compose.yaml"])).toEqual(["relay"]);
+  });
+
+  it("are left out of a renderer-only pull request", () => {
+    expect(jobsFor(["src/components/AboutDialog.tsx"])).not.toContain("relay");
+  });
+
+  it("run with the server's for a change to the vectors the relay shares", () => {
+    const jobs = jobsFor(["companion/src/e2e/vectors/e2e-v1.json"]);
+    expect(jobs).toContain("relay");
+    expect(jobs).toContain("packaged-server");
+  });
+
+  it("run for a workflow change and for any path no rule names", () => {
+    expect(jobsFor([".github/workflows/ci.yml"])).toContain("relay");
+    expect(jobsFor(["package.json"])).toContain("relay");
+  });
+
+  it("run on main and in a merge group only when the change can reach the relay, or is unknown", () => {
+    expect(mainScope(["relay/Dockerfile"]).checks).toContain("relay");
+    expect(mainScope(["companion/src/e2e/vectors/e2e-v1.json"]).checks).toContain("relay");
+    expect(mainScope([".github/workflows/ci.yml"]).checks).toContain("relay");
+    expect(mainScope(undefined).checks).toContain("relay");
+    expect(mainScope([]).checks).toContain("relay");
+    expect(mainScope(["src/components/AboutDialog.tsx"])).toBe(MAIN_SCOPE);
+    expect(mainScope(["server/index.ts", "docs/ci.md"])).toBe(MAIN_SCOPE);
+    expect(ciOutputs(mainScope(["relay/src/server.ts"]), MAIN).jobs).toEqual(mainLane(true).jobs);
+  });
+
+  it("run in every full-lane run: nightly and manual", () => {
+    for (const event of FULL_LANE_EVENTS) expect(laneOf(event)).toBe("full");
+    expect(ciOutputs(FULL_SCOPE, ALL).jobs).toContain("relay");
+  });
+});
 
 describe("vitest matrix", () => {
   it("gives Linux eight shards and macOS five, and only Linux every e2e file", () => {
@@ -633,9 +676,28 @@ describe("CI scope CLI", () => {
     expect(run(directory, event, {}).output).toEqual(everything(ALL));
   });
 
-  it("runs main's checks for a merge group, whatever it changes", () => {
+  it("runs main's checks and the relay's for a merge group whose diff it cannot read", () => {
     const { directory } = fixture("docs/guide.md");
-    expect(run(directory, "merge_group", { merge_group: { head_sha: "f".repeat(40) } }).output).toEqual(mainLane());
+    const { output, stderr } = run(directory, "merge_group", { merge_group: { head_sha: "f".repeat(40) } });
+    expect(output).toEqual(mainLane(true));
+    expect(stderr).toContain("merge group diff is unavailable");
+  });
+
+  it.each([
+    ["the relay", "relay/src/server.ts", true],
+    ["the vectors the relay shares", "companion/src/e2e/vectors/e2e-v1.json", true],
+    ["a workflow", ".github/workflows/ci.yml", true],
+    ["the renderer only", "src/components/Thing.tsx", false],
+    ["docs only", "docs/guide.md", false],
+  ])("runs main's checks for a merge group that changes %s, and the relay's only when it can reach it", (_, file, relay) => {
+    const { directory, git, base } = fixture();
+    mkdirSync(dirname(join(directory, file)), { recursive: true });
+    writeFileSync(join(directory, file), "change\n");
+    git("add", "--all");
+    git("commit", "--quiet", "-m", "change");
+    const { output, stderr } = run(directory, "merge_group", { merge_group: { base_sha: base, head_sha: git("rev-parse", "HEAD") } });
+    expect(output).toEqual(mainLane(relay));
+    expect(stderr).toBe("");
   });
 });
 
@@ -787,7 +849,8 @@ describe("CI scope CLI on a push to main", () => {
     const api = await fakeRunsApi({ [before]: runs });
     try {
       const { output, stderr } = await runPush(directory, { before, after }, github(api));
-      expect(output).toEqual(mainLane());
+      // The root package.json is no area's: it can reach anything, the relay included.
+      expect(output).toEqual(mainLane(true));
       expect(stderr).toContain("has no green CI run of its own");
     } finally {
       await api.close();
@@ -797,20 +860,24 @@ describe("CI scope CLI on a push to main", () => {
   it("runs main's checks when the pushed commit's CI cannot be read", async () => {
     const { directory, before, after } = pushFixture(bump);
     const { output, stderr } = await runPush(directory, { before, after }, { GH_TOKEN: undefined, GITHUB_REPOSITORY: undefined });
-    expect(output).toEqual(mainLane());
+    expect(output).toEqual(mainLane(true));
     expect(stderr).toContain("using main's checks");
   });
 
   it.each([
-    ["a code change", code],
-    ["a version bump with a dependency", (directory: string) => writeFileSync(join(directory, "package.json"), pkg("0.1.101", { dependencies: { zod: "4" } }))],
-    ["a version bump with code", (directory: string) => { bump(directory); code(directory); }],
-  ])("runs main's checks for %s, asking GitHub only about the merge queue", async (_, change) => {
+    ["a code change", code, false],
+    ["a version bump with a dependency", (directory: string) => writeFileSync(join(directory, "package.json"), pkg("0.1.101", { dependencies: { zod: "4" } })), true],
+    ["a version bump with code", (directory: string) => { bump(directory); code(directory); }, true],
+    ["a relay change", (directory: string) => { mkdirSync(join(directory, "relay/src"), { recursive: true }); writeFileSync(join(directory, "relay/src/server.ts"), "x\n"); }, true],
+    ["a change to the vectors the relay shares", (directory: string) => { mkdirSync(join(directory, "companion/src/e2e/vectors"), { recursive: true }); writeFileSync(join(directory, "companion/src/e2e/vectors/e2e-v1.json"), "{}\n"); }, true],
+    ["a workflow change", (directory: string) => { mkdirSync(join(directory, ".github/workflows"), { recursive: true }); writeFileSync(join(directory, ".github/workflows/ci.yml"), "x\n"); }, true],
+    ["a renderer-only change", (directory: string) => { mkdirSync(join(directory, "src/components"), { recursive: true }); writeFileSync(join(directory, "src/components/Thing.tsx"), "x\n"); }, false],
+  ])("runs main's checks for %s, asking GitHub only about the merge queue", async (_, change, relay) => {
     const { directory, before, after } = pushFixture(change);
     const api = await fakeRunsApi({ [before]: green });
     try {
       const { output, stderr } = await runPush(directory, { before, after }, github(api));
-      expect(output).toEqual(mainLane());
+      expect(output).toEqual(mainLane(relay));
       expect(stderr).toBe("");
       expect(api.requests).toEqual([runsOf(after)]);
     } finally {
@@ -822,10 +889,10 @@ describe("CI scope CLI on a push to main", () => {
     ["a missing payload", {}],
     ["a new branch", { before: "0".repeat(40), after: "f".repeat(40) }],
     ["an unknown commit", { before: "f".repeat(40), after: "e".repeat(40) }],
-  ])("falls back loudly to main's checks for %s", async (_, payload) => {
+  ])("falls back loudly to main's checks, the relay's among them, for %s", async (_, payload) => {
     const { directory } = fixture();
     const { output, stderr } = await runPush(directory, payload, {});
-    expect(output).toEqual(mainLane());
+    expect(output).toEqual(mainLane(true));
     expect(stderr).toContain("using main's checks");
   });
 });

@@ -1,5 +1,5 @@
 // Lowers the numbers in the ratchet tests to what the tree has now, so a pull request that shrinks a file never
-// edits those lines. prepare-release.yml runs it on each release.
+// edits those lines. scripts/bump-version.mjs runs it on each version bump.
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 

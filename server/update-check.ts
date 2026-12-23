@@ -3,7 +3,7 @@ import { existsSync } from "node:fs";
 import { join, sep } from "node:path";
 
 export const LATEST_RELEASE_URL = "https://api.github.com/repos/jihan-socool/FTbot/releases/latest";
-/** Written by .github/workflows/promote-stable.yml: the released version our own Clouds have run for 48 hours. */
+/** The `stable` channel's record (scripts/stable-channel.mjs): the released version self-hosted servers follow. */
 export const STABLE_CHANNEL_URL = "https://raw.githubusercontent.com/jihan-socool/FTbot/channels/stable.json";
 const CACHE_MS = 60 * 60_000;
 /** A press of Check for updates looks again unless the last lookup is younger than this. Any session may press it, and

@@ -33,7 +33,7 @@ function tree(dir: string, prefix = ""): Record<string, string> {
   return files;
 }
 
-/** A stable.json as promote-stable.yml writes it: the newest entry first, then every version stable before it. */
+/** A stable.json as scripts/stable-channel.mjs writes it: the newest entry first, then every version stable before it. */
 function stableRecord(version: string, image: string, earlier: string[] = []) {
   const history = [version, ...earlier].map((entry, at) => ({ version: entry, promotedAt: `2026-11-${String(10 - at).padStart(2, "0")}T00:00:00.000Z` }));
   return JSON.stringify({ channel: "stable", version, image, cloudHomeImage: `${REPO}-cloud-home@${id("9")}`, platforms: ["linux/amd64", "linux/arm64"], promotedAt: history[0]!.promotedAt, history }, null, 2);
