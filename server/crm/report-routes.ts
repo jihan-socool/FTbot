@@ -164,7 +164,7 @@ export function submitCrmReport(crm: CrmStore, bot: { id: string; name: string }
         "If it is the same, send its id to change it. If it really is another one, send separate: true.");
     }
   }
-  const open = kind === "order" && !inquiry && customerId ? reports.openInquiries(customerId) : [];
+  const open = kind === "order" && !inquiry && customerId ? reports.openInquiries(customerId).filter((one) => one.at <= at) : [];
   const newCustomer = input.customer;
   const report = reports.add({ ...next, inquiryId: inquiry?.id ?? (open.length === 1 ? open[0]!.id : null) }, () =>
     customerId ?? (newCustomer && kind !== "spend" ? crm.insert({ ...newCustomer, status: "lead", channel: next.app, notes: "" }, [], { kind: "bot", name: bot.name }) : null));

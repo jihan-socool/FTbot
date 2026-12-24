@@ -70,6 +70,17 @@ describe("what a bot submits", () => {
     expect(submit({ ...bill, amount: "12" })).toMatchObject({ status: 200, report: { amount: 1_200 } });
   });
 
+  it("ties an order that names no inquiry to the one open before it, never to a later one", () => {
+    const { crm, submit } = setup();
+    const { report } = submit(inquiry);
+    const customerId = report.customer!.id!;
+    expect(submit({ ...order, customerId, at: iso(Date.now() - 20 * DAY) }).report.inquiryId).toBeNull();
+    expect(crm.reports.report(report.id)!.stage).toBe("open");
+    const earlier = submit({ ...inquiry, ref: "wa-0", at: iso(Date.now() - 10 * DAY), separate: true }).report;
+    expect(submit({ ...order, customerId, ref: "wa-10", at: iso(Date.now() - 9 * DAY), separate: true }).report.inquiryId).toBe(earlier.id);
+    expect(crm.reports.report(report.id)!.stage).toBe("open");
+  });
+
   it("asks before counting what looks like the same order twice", () => {
     const { crm, submit } = setup();
     const customerId = submit(inquiry).report.customer!.id!;
