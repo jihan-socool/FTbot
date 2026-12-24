@@ -15,7 +15,6 @@ import { UpdateIndicator } from "./UpdateIndicator";
 // SAFETY: Electron's -webkit-app-region is not in React's CSSProperties type; the renderer accepts it as an inline style.
 const NO_DRAG = { WebkitAppRegion: "no-drag" } as CSSProperties;
 
-/** The icon rail's foot: Connect apps, an update while one waits, Settings and the account. */
 export function ToolRailFoot() {
   const cloudHome = useStoreSelector((state) => state.config?.cloudHome === true);
   const archivedCount = useStoreSelector((state) => state.bots.filter((bot) => bot.hidden && !bot.movedTo).length);

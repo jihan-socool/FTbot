@@ -11,8 +11,6 @@ import { useCrmChanges } from "./crm-changes";
 import { CustomerAbout } from "./CustomerAbout";
 import { CustomerChat } from "./CustomerChat";
 
-/** One customer in place of the list: the conversation, and beside it everything kept about them. Bots keep all of it; a
- * person reads it, and may delete the customer. */
 export function CustomerView({ id, onClosed }: { id: string; onClosed: () => void }) {
   const back = useRef<HTMLButtonElement>(null);
   useEffect(() => { back.current?.focus({ preventScroll: true }); }, []);

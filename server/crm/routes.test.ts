@@ -221,7 +221,7 @@ describe("a customer's conversation", () => {
     const { crm, id, record } = await setup();
     const { status, body } = await record(reply, hello);
     expect(status).toBe(200);
-    expect(body.chat).toEqual({ olderCursor: null, messages: [
+    expect(body.chat).toEqual({ olderCursor: null, total: 2, messages: [
       expect.objectContaining({ from: "customer", text: hello.text, at: Date.UTC(2026, 0, 2, 1, 30, 12), app: "WhatsApp", by: { kind: "bot", name: "Sales bot" } }),
       expect.objectContaining({ from: "us", text: reply.text }),
     ] });
@@ -298,7 +298,7 @@ describe("CRM store", () => {
         notes: [{ id: "n1", text: "Wants navy", by: { kind: "bot", name: "Sales" }, at: 6 }],
         payments: [{ id: "p2", amount: 900, currency: "EUR", dueOn: null, paidAt: 8 }, { id: "p1", amount: 5_000, currency: "USD", dueOn: "2026-01-31", paidAt: null }],
         reports: [],
-        chat: { messages: [], olderCursor: null },
+        chat: { messages: [], total: 0, olderCursor: null },
       });
       crm.close();
     }

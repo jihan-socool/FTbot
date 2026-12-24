@@ -1,5 +1,3 @@
-// What a customer and the shop wrote to each other, in crm.db beside the customers. Bots copy it from the apps it was sent
-// in, and often read the same conversation twice, so a message already recorded is never listed again.
 import { randomUUID } from "node:crypto";
 import type { DatabaseSync } from "node:sqlite";
 
@@ -28,11 +26,9 @@ export interface NewMessage {
   text: string;
   at: number;
   app: string;
-  /** Its id in that app, when the app shows one. */
   ref?: string;
 }
 
-/** A message's place in the conversation. Messages can share a time, and then stay in the order they were recorded. */
 export interface MessagePosition {
   at: number;
   row: number;
@@ -43,8 +39,7 @@ export function parseMessageCursor(cursor: string): MessagePosition | null {
   return match ? { at: Number(match[1]), row: Number(match[2]) } : null;
 }
 
-/** What makes two readings the same message: its id in the app, else its words, sender and minute. Apps that show no ids
- * often show no seconds either. */
+// Messaging apps that show no message ids often show a time without its seconds.
 function sameness({ from, text, at, app, ref }: NewMessage): string {
   return ref ? JSON.stringify([app.toLowerCase(), ref]) : JSON.stringify([app.toLowerCase(), from, Math.floor(at / MINUTE_MS), text]);
 }
@@ -53,7 +48,6 @@ type Row = Record<string, unknown>;
 
 export function openCrmMessages(db: DatabaseSync, now: () => number, change: <T>(work: () => T) => T, author: (json: unknown) => CrmAuthor) {
   return {
-    /** Records what is new and returns how many that was. An edited message, known by its id, takes its new words. */
     add(customerId: string, messages: readonly NewMessage[], by: CrmAuthor): number {
       if (!messages.length) return 0;
       return change(() => {
@@ -78,11 +72,13 @@ export function openCrmMessages(db: DatabaseSync, now: () => number, change: <T>
         ORDER BY at DESC, rowid DESC LIMIT ?`)
         .all(customerId, ...(before ? [before.at, before.at, before.row] : []), CRM_LIMITS.messagePage + 1) as Row[];
       const shown = rows.slice(0, CRM_LIMITS.messagePage);
+      const { total } = db.prepare("SELECT COUNT(*) AS total FROM crm_messages WHERE customer_id = ?").get(customerId) as Row;
       const oldest = shown.at(-1);
       return {
         messages: shown.reverse().map((row): CrmMessage => ({
           id: String(row.id), from: row.side as CrmMessage["from"], text: String(row.text), at: Number(row.at), app: String(row.app), by: author(row.by),
         })),
+        total: Number(total),
         olderCursor: rows.length > shown.length && oldest ? `${oldest.at}.${oldest.place}` : null,
       };
     },

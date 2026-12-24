@@ -18,8 +18,6 @@ const KINDS = [["all", "sidebar.list.allChats"], ["bots", "sidebar.section.bots"
 
 type Listed = Pick<AppState, "activeView" | "selectedId" | "newChat" | "pendingQueued">;
 
-/** Which conversations Simple's list shows: its All and Unread tabs and the filter in its search field. `off` (Advanced,
- * the phone, the column of avatars, a search) lists everything and keeps the choice. */
 export function useSidebarListFilter({ state, bots, rooms, off }: { state: Listed; bots: readonly Bot[]; rooms: readonly Group[]; off: boolean }) {
   const [choice, setChoice] = useState(EVERYTHING);
   const openId = state.activeView === "chat" ? state.selectedId : null;
@@ -71,7 +69,6 @@ export function SidebarFilterButton({ choice, onChoice }: Props) {
   );
 }
 
-/** In place of the list when nothing matches: an empty Unread says so, a filter offers to be cleared. */
 export function SidebarListEmpty({ choice, onChoice }: Props) {
   const filtered = choice.kind !== "all" || choice.working;
   return (

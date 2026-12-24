@@ -96,6 +96,8 @@ export interface CrmMessage {
 /** GET /api/crm/customers/:id/messages: a stretch of the conversation, oldest first. */
 export interface CrmMessagePage {
   messages: CrmMessage[];
+  /** Messages in the whole conversation. */
+  total: number;
   /** Reads the stretch before this one as `?before=`; null at the start of the conversation. */
   olderCursor: string | null;
 }

@@ -52,8 +52,7 @@ export function CrmPage() {
     }
   };
 
-  // The list stays drawn under an open customer, so it is where it was when they close.
-  const rows = useRef<HTMLUListElement>(null);
+    const rows = useRef<HTMLUListElement>(null);
   const closeCustomer = useCallback(() => { setOpenId(null); void load(); }, [load]);
   const shownBefore = useRef<string | null>(null);
   useEffect(() => {

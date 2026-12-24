@@ -15,7 +15,6 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
   );
 }
 
-/** What the customer asked for or ordered: the goods, how many, for how much, and how far it is. */
 function Need({ report }: { report: CrmReport }) {
   const over = report.stage === "lost" || report.stage === "cancelled";
   return (
@@ -32,7 +31,6 @@ function Need({ report }: { report: CrmReport }) {
   );
 }
 
-/** Everything kept about the customer, to read: what they want first, then who they are, what they paid and what was noted. */
 export function CustomerAbout({ detail: { customer, payments, notes, reports } }: { detail: CrmCustomerDetail }) {
   const facts = [
     [t("crm.field.status"), t(STATUS_LABEL[customer.status])],

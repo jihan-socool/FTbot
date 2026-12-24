@@ -14,7 +14,7 @@ import { CrmPage } from "./CrmPage";
 const by = { kind: "bot", name: "Nova" };
 const customer = { id: "c1", number: 1, name: "Emily", status: "lead", stage: null, email: "", phone: "", country: "", channel: "WhatsApp", notes: "", tags: [], openPayments: 0, lastContactAt: null, latestNote: null, createdBy: by, createdAt: 1, updatedAt: 1 };
 const message = (id: string, from: string, text: string, at: number) => ({ id, from, text, at, app: "WhatsApp", by });
-let chat: { messages: unknown[]; olderCursor: string | null };
+let chat: { messages: unknown[]; total: number; olderCursor: string | null };
 const payments = [{ id: "p1", customerId: "c1", label: "Deposit", amount: 5_000, currency: "USD", dueOn: "2026-01-31", paidAt: null, createdBy: by, createdAt: 1 }];
 const reports = [{ id: "r1", kind: "order", stage: "confirmed", customer: { id: "c1", name: "Emily" }, what: "Navy caps, embroidered", said: "Yes, in 7 days?", quantity: "200", amount: 96_000, currency: "USD", at: 3_000, app: "WhatsApp", ref: "x", inquiryId: null, bot: { id: "b", name: "Nova" }, threadId: "t", excluded: false, createdAt: 1, updatedAt: 1 }];
 let root: Root;
@@ -23,9 +23,9 @@ const settle = () => act(() => new Promise((resolve) => setTimeout(resolve, 230)
 const click = (element: HTMLElement) => act(async () => { element.click(); });
 
 beforeEach(async () => {
-  chat = { messages: [message("m1", "customer", "Do you ship to Spain?", 1_000), message("m2", "us", "Yes, in 7 days.", 2_000)], olderCursor: null };
+  chat = { messages: [message("m1", "customer", "Do you ship to Spain?", 1_000), message("m2", "us", "Yes, in 7 days.", 2_000)], total: 2, olderCursor: null };
   fixture.dispatch.mockReset();
-  fixture.api.mockReset().mockImplementation(async (path: string) => path.includes("/messages?") ? { messages: [message("m0", "customer", "Hi", 500)], olderCursor: null }
+  fixture.api.mockReset().mockImplementation(async (path: string) => path.includes("/messages?") ? { messages: [message("m0", "customer", "Hi", 500)], total: 3, olderCursor: null }
     : path.startsWith("/api/crm/customers?") ? { customers: [customer], tags: [], more: false, nextCursor: null } : { customer, chat, payments, notes: [], reports });
   root = createRoot(document.body.appendChild(document.createElement("div")));
   await act(async () => { root.render(createElement(CrmPage)); });
@@ -68,7 +68,7 @@ it("shows what they want and who they are to read, with nothing to edit", async 
 
 it("says how messages get there while there are none", async () => {
   reports.length = 0;
-  chat = { messages: [], olderCursor: null };
+  chat = { messages: [], total: 0, olderCursor: null };
   await click($('[data-crm-row="c1"]')!);
   expect($("[data-crm-chat]")!.textContent).toContain("No messages yet");
 });

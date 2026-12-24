@@ -8,7 +8,6 @@ import { useStoreDispatch, useStoreSelector } from "@/state/store-select";
 
 import { TOOL_RAIL_BUTTON } from "./SidebarSimpleTop";
 
-/** Whether any app is connected, read again whenever the Apps page closes. */
 function useAnyAppConnected(pluginsOpen: boolean): boolean {
   const [connected, setConnected] = useState(false);
   useEffect(() => {
@@ -22,7 +21,6 @@ function useAnyAppConnected(pluginsOpen: boolean): boolean {
   return connected;
 }
 
-/** The way into the Apps page, on Simple's icon rail. */
 export function SidebarConnectApps() {
   const pluginsOpen = useStoreSelector((state) => state.pluginsOpen);
   const dispatch = useStoreDispatch();

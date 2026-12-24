@@ -10,14 +10,11 @@ import { DaySeparator } from "../DaySeparator";
 import { KIND_LABEL } from "./crm-labels";
 import { chatLines, withLatest, withOlder, type ChatLine, type ReadChat } from "./customer-chat";
 
-/** This near its end the conversation follows new messages. */
 const FOLLOW_PX = 80;
 
 const caption = (line: ChatLine) => [line.quotedIn && t(KIND_LABEL[line.quotedIn]), line.app, line.writer].filter(Boolean).join(" · ");
 const stamped = (line: ChatLine, before: ChatLine | undefined) => !before || localDay(before.at) !== localDay(line.at) || line.at - before.at >= STAMP_GAP_MS;
 
-/** What the customer and the shop wrote to each other: the customer on the left, us on the right. Bots record it; nobody
- * writes to a customer from here. */
 export function CustomerChat({ detail }: { detail: CrmCustomerDetail }) {
   const { customer, reports } = detail;
   const [read, setRead] = useState<ReadChat>(() => withLatest(null, detail.chat));
