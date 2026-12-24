@@ -683,6 +683,7 @@ describe("agents-proxy MCP surface", () => {
       "crm_find",
       "crm_customer",
       "crm_save",
+      "crm_submit",
       "report_bug",
       "share",
       "memory_update",

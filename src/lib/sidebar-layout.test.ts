@@ -28,7 +28,7 @@ import {
   unreadSinceByBot,
   userSectionId,
   userSectionName,
-  withPrimaryTile,
+  withMainRow,
   withUnreadSection,
 } from "./sidebar-layout";
 
@@ -305,25 +305,24 @@ describe("Simple-mode section order", () => {
   });
 });
 
-describe("the primary tile", () => {
+describe("the main bot's row", () => {
   const bot = (id: string, extra: Partial<{ chiefOfStaff: boolean; pinned: boolean; section: string }> = {}) => ({ id, ...extra });
 
-  it("is the unsectioned Chief of Staff, pinned or not, taken out of the lists", () => {
+  it("is the unsectioned Chief of Staff, pinned or not, listed once", () => {
     const parts = partitionSidebarBots([bot("chief", { chiefOfStaff: true, pinned: true }), bot("atlas", { pinned: true }), bot("bea")], { universalPins: true });
-    const tiled = withPrimaryTile(parts, undefined);
-    expect(tiled.primary?.id).toBe("chief");
-    expect(tiled.unsectionedChief).toBeNull();
+    const tiled = withMainRow(parts, undefined);
+    expect(tiled.unsectionedChief?.id).toBe("chief");
     expect(tiled.pinnedBots.map((candidate) => candidate.id)).toEqual(["atlas"]);
     expect(tiled.unsectionedBots.map((candidate) => candidate.id)).toEqual(["bea"]);
   });
 
   it("falls back to the person's FTbot, and leaves a department's Chief in its department", () => {
     const parts = partitionSidebarBots([bot("lead", { chiefOfStaff: true, section: "Work" }), bot("mausbot"), bot("bea")]);
-    const tiled = withPrimaryTile(parts, "mausbot");
-    expect(tiled.primary?.id).toBe("mausbot");
+    const tiled = withMainRow(parts, "mausbot");
+    expect(tiled.unsectionedChief?.id).toBe("mausbot");
     expect(tiled.unsectionedBots.map((candidate) => candidate.id)).toEqual(["bea"]);
     expect(tiled.sectionChiefs.map((candidate) => candidate.id)).toEqual(["lead"]);
-    expect(withPrimaryTile(parts, undefined).primary).toBeNull();
+    expect(withMainRow(parts, undefined)).toBe(parts);
   });
 });
 

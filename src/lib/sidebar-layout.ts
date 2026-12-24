@@ -133,14 +133,14 @@ export function partitionSidebarBots<T extends SidebarBot>(
   return { unsectionedChief, pinnedBots, sectionChiefs, sectionedBots, unsectionedBots };
 }
 
-export function withPrimaryTile<T extends SidebarBot>(parts: ReturnType<typeof partitionSidebarBots<T>>, defaultBotId: string | undefined) {
-  const primary = parts.unsectionedChief
+/** Simple's list: the person's main bot (the Chief, else their FTbot) is its first row, pinned or not. */
+export function withMainRow<T extends SidebarBot>(parts: ReturnType<typeof partitionSidebarBots<T>>, defaultBotId: string | undefined): ReturnType<typeof partitionSidebarBots<T>> {
+  const main = parts.unsectionedChief
     ?? parts.pinnedBots.find((bot) => bot.chiefOfStaff && !bot.section)
-    ?? [...parts.pinnedBots, ...parts.unsectionedBots].find((bot) => bot.id === defaultBotId)
-    ?? null;
-  if (!primary) return { ...parts, primary };
-  const others = (bots: T[]) => bots.filter((bot) => bot.id !== primary.id);
-  return { ...parts, primary, unsectionedChief: null, pinnedBots: others(parts.pinnedBots), unsectionedBots: others(parts.unsectionedBots) };
+    ?? [...parts.pinnedBots, ...parts.unsectionedBots].find((bot) => bot.id === defaultBotId);
+  if (!main) return parts;
+  const others = (bots: T[]) => bots.filter((bot) => bot.id !== main.id);
+  return { ...parts, unsectionedChief: main, pinnedBots: others(parts.pinnedBots), unsectionedBots: others(parts.unsectionedBots) };
 }
 
 /** Bots that are working or waiting on the person move to the top of their own list (pinned, main, each department),

@@ -1599,6 +1599,23 @@
               "former"
             ]
           },
+          "stage": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "enum": [
+              "to-reply",
+              "to-quote",
+              "to-sample",
+              "followed-up",
+              null
+            ]
+          },
+          "contactedAt": {
+            "type": "string",
+            "description": "Last spoken with, ISO 8601 with zone."
+          },
           "email": {
             "type": "string"
           },
@@ -1658,6 +1675,97 @@
             ]
           }
         }
+      }
+    },
+    {
+      "name": "crm_submit",
+      "description": "Submit an inquiry, a confirmed order or real spend to the Business board. The same ref or id changes the earlier one.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "inquiry",
+              "order",
+              "spend"
+            ]
+          },
+          "id": {
+            "type": "string"
+          },
+          "customerId": {
+            "type": "string"
+          },
+          "customer": {
+            "type": "object",
+            "properties": {
+              "name": {
+                "type": "string"
+              },
+              "email": {
+                "type": "string"
+              },
+              "phone": {
+                "type": "string"
+              },
+              "country": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "name"
+            ]
+          },
+          "what": {
+            "type": "string"
+          },
+          "said": {
+            "type": "string",
+            "description": "Customer's own words."
+          },
+          "quantity": {
+            "type": "string"
+          },
+          "amount": {
+            "type": "string"
+          },
+          "currency": {
+            "type": "string"
+          },
+          "at": {
+            "type": "string",
+            "description": "ISO 8601 with zone."
+          },
+          "app": {
+            "type": "string"
+          },
+          "ref": {
+            "type": "string",
+            "description": "The app's id for it."
+          },
+          "stage": {
+            "type": "string",
+            "enum": [
+              "open",
+              "quoted",
+              "ordered",
+              "lost",
+              "confirmed",
+              "cancelled",
+              "spent"
+            ]
+          },
+          "inquiryId": {
+            "type": "string"
+          },
+          "separate": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "kind"
+        ]
       }
     },
     {

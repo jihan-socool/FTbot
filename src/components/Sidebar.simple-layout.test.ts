@@ -124,15 +124,21 @@ describe("Simple-mode sidebar layout", () => {
     expect(tree.some((node) => node.type === SidebarTileGrid)).toBe(false);
   });
 
-  it("shows the Chief and the pinned bots as tiles above the rows, with no Pinned or Bots heading", () => {
+  it("shows the pinned bots as tiles above the rows and the Chief as the first row, with no Pinned or Bots heading", () => {
     fixture.state = { ...fixture.state, bots: [bot("chief", { chiefOfStaff: true, pinned: true }), bot("atlas", { pinned: true }), bot("bea"), bot("dodo", { section: "Work", pinned: true })] };
     const { tree } = render();
     const grid = tree.find((node) => node.type === SidebarTileGrid)!.props as Parameters<typeof SidebarTileGrid>[0];
-    expect(grid.primary?.id).toBe("chief");
     expect(grid.pinned.map((candidate) => candidate.id)).toEqual(["atlas", "dodo"]);
     expect(sectionOrder(tree)).toEqual([BOTS_SECTION_ID, CHANNELS_SECTION_ID, userSectionId("Work")]);
-    expect(listedBots(tree)).toEqual(["bea"]);
+    expect(listedBots(tree)).toEqual(["chief", "bea"]);
     expect(headers(tree).map((header) => header.props.name)).toEqual(["Group chats", "Work"]);
+  });
+
+  it("draws no tile for the Chief alone", () => {
+    fixture.state = { ...fixture.state, bots: [bot("chief", { chiefOfStaff: true, pinned: true }), bot("bea")] };
+    const { tree } = render();
+    expect(tree.some((node) => node.type === SidebarTileGrid)).toBe(false);
+    expect(listedBots(tree)).toEqual(["chief", "bea"]);
   });
 
   it("fades the list's edges in both modes, with the top buttons and the tiles fixed above it", () => {
@@ -319,8 +325,8 @@ describe("Simple-mode sidebar layout", () => {
     fixture.values = [];
     fixture.state = { ...fixture.state, bots: [bot("chief", { chiefOfStaff: true, pinned: true }), bot("atlas", { pinned: true }), bot("bea")] };
     const grid = render().tree.find((node) => node.type === SidebarTileGrid)!.props as Record<string, unknown>;
-    expect(Object.keys(grid).sort()).toEqual(["corner", "pinned", "primary", "row"]);
-    expect([(grid.primary as Bot).id, ...(grid.pinned as Bot[]).map((candidate) => candidate.id)]).toEqual(["chief", "atlas"]);
+    expect(Object.keys(grid).sort()).toEqual(["corner", "pinned", "row"]);
+    expect((grid.pinned as Bot[]).map((candidate) => candidate.id)).toEqual(["atlas"]);
     fixture.storage.delete("omb-web-panels");
   });
 
@@ -593,9 +599,9 @@ describe("the sidebar's Unread section", () => {
     ] };
     let tree = render().tree;
     const grid = tree.find((node) => node.type === SidebarTileGrid)!.props as Parameters<typeof SidebarTileGrid>[0];
-    expect([grid.primary?.id, ...grid.pinned.map((candidate) => candidate.id)]).toEqual(["chief", "atlas"]);
+    expect(grid.pinned.map((candidate) => candidate.id)).toEqual(["atlas"]);
     expect(sectionOrder(tree).slice(0, 2)).toEqual([UNREAD_SECTION_ID, BOTS_SECTION_ID]);
-    expect(listedBots(tree)).toEqual(["bea", "cora"]);
+    expect(listedBots(tree)).toEqual(["chief", "bea", "cora"]);
 
     fixture.advanced = true;
     tree = render().tree;

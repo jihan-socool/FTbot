@@ -7239,6 +7239,8 @@
   "webPanels.page.pageGone": "Questa pagina non può essere visualizzata in questo momento",
   "webPanels.page.refusedBody": "{site} non consente ad altre applicazioni di mostrarlo. Aprilo invece nel tuo browser.",
   "sidebar.nav.publishedApps": "App pubblicate",
+  "sidebar.nav.crm": "Clienti",
+  "business.title": "Attività commerciale",
   "sidebar.nav.teamFiles": "File del team",
   "teamFiles.title": "File di squadra",
   "teamFiles.intro": "Una cartella per tutti su {team} e i suoi bot: record, elenchi dei clienti, modelli, beni di marca.",

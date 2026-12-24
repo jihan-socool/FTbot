@@ -5935,6 +5935,8 @@
   "sidebar.update.restartAction": "Yeniden başlat",
   "sidebar.update.retryAction": "Tekrar dene",
   "sidebar.nav.publishedApps": "Yayınlanan uygulamalar",
+  "sidebar.nav.crm": "Müşteriler",
+  "business.title": "İşletme",
   "sidebar.nav.teamFiles": "Ekip dosyaları",
   "settings.followUp.subtitle": "Ekleme mesajını botun şu an yaptığına katar; sıraya alma tur bitince çalıştırır. {key} tek bir mesaj için diğerini yapar, Gönder'in yanındaki ok da turu yeniden başlatabilir. Yalnızca bu cihazda.",
   "settings.openAtLogin.subtitle": "Bu bilgisayarda oturum açtığında {app} uygulamasını açar, böylece botların ve rutinlerin sen açmadan hazır olur.",

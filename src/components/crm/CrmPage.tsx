@@ -1,18 +1,25 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { Contact, Trash2 } from "lucide-react";
 
-import { CRM_LIMITS, CRM_STATUSES, crmAmountText, type CrmCustomerDetail, type CrmList, type CrmStatus } from "../../../shared/crm";
+import { CRM_LIMITS, CRM_STAGES, CRM_STATUSES, crmAmountText, type CrmCustomerDetail, type CrmList, type CrmStage, type CrmStatus } from "../../../shared/crm";
 import { t } from "@/lib/i18n";
 import type { LocaleKey } from "@/locales";
 import { api, ApiError } from "@/state/api";
 import { useStoreDispatch } from "@/state/store-select";
 import { Select } from "../Select";
 import { TOOL_PAGE_TITLE, ToolPage, ToolPageHeader } from "../ToolPageShell";
+import { useCrmChanges } from "./crm-changes";
 
 const FIELD = "h-9 w-full rounded-lg border border-hairline bg-control px-3 text-[14px] text-ink outline-none focus:border-accent";
 const STATUS_LABEL: Record<CrmStatus, LocaleKey> = { lead: "crm.status.lead", customer: "crm.status.customer", former: "crm.status.former" };
+const STAGE_LABEL: Record<CrmStage, LocaleKey> = {
+  "to-reply": "crm.stage.toReply", "to-quote": "crm.stage.toQuote", "to-sample": "crm.stage.toSample", "followed-up": "crm.stage.followedUp",
+};
 const day = (at: number) => new Date(at).toLocaleDateString();
 const problem = (error: unknown) => (error instanceof ApiError && typeof error.body?.error === "string" ? error.body.error : t("crm.saveFailed"));
+
+/** A time as `datetime-local` writes it, in this computer's zone. */
+const localTime = (at: number) => new Date(at - new Date(at).getTimezoneOffset() * 60_000).toISOString().slice(0, 16);
 
 /** The shop's customers: who they are, their tags, notes and payments, kept by the person and their bots. */
 export function CrmPage() {
@@ -36,6 +43,7 @@ export function CrmPage() {
     }
   }, [query, status]);
   useEffect(() => { const timer = setTimeout(() => void load(), 200); return () => clearTimeout(timer); }, [load]);
+  useCrmChanges(load);
   useEffect(() => { back.current?.focus({ preventScroll: true }); }, []);
 
   const [name, setName] = useState("");
@@ -93,9 +101,10 @@ export function CrmPage() {
                     <span className="w-10 shrink-0 text-[12px] text-ink-tertiary">#{customer.number}</span>
                     <span className="min-w-0 flex-1">
                       <span className="block truncate text-[14px] font-medium text-ink">{customer.name}</span>
-                      <span className="block truncate text-[12px] text-ink-secondary">{[customer.country, customer.channel, ...customer.tags.map((tag) => `#${tag}`)].filter(Boolean).join(" · ")}</span>
+                      <span className="block truncate text-[12px] text-ink-secondary">{[customer.country, customer.channel, customer.lastContactAt && t("crm.contacted", { date: day(customer.lastContactAt) }), ...customer.tags.map((tag) => `#${tag}`)].filter(Boolean).join(" · ")}</span>
                     </span>
                     {customer.openPayments > 0 && <span className="ui-pill">{t("crm.unpaid", { count: customer.openPayments })}</span>}
+                    {customer.stage && <span className="ui-pill">{t(STAGE_LABEL[customer.stage])}</span>}
                     <span className="ui-chip">{t(STATUS_LABEL[customer.status])}</span>
                   </button>
                 </li>
@@ -121,6 +130,7 @@ function CustomerPanel({ id, onChanged, onClosed }: { id: string; onChanged: () 
     }
   }, [id, onClosed]);
   useEffect(() => { void load(); }, [load]);
+  useCrmChanges(load);
   const send = async (path: string, method: string, body?: unknown) => {
     try {
       await api(path, { method, ...(body === undefined ? {} : { body: JSON.stringify(body) }) });
@@ -160,6 +170,21 @@ function CustomerPanel({ id, onChanged, onClosed }: { id: string; onChanged: () 
         <Select className="mt-1 w-full" value={customer.status} onChange={(e) => save({ status: e.target.value })}>
           {CRM_STATUSES.map((one) => <option key={one} value={one}>{t(STATUS_LABEL[one])}</option>)}
         </Select>
+      </label>
+      <label className="block text-[12px] text-ink-secondary">{t("crm.field.stage")}
+        <Select className="mt-1 w-full" value={customer.stage ?? ""} onChange={(e) => save({ stage: e.target.value || null })}>
+          <option value="">{t("crm.stage.none")}</option>
+          {CRM_STAGES.map((one) => <option key={one} value={one}>{t(STAGE_LABEL[one])}</option>)}
+        </Select>
+      </label>
+      <label className="block text-[12px] text-ink-secondary">{t("crm.field.lastContact")}
+        <input key={customer.lastContactAt} type="datetime-local" className={`${FIELD} mt-1`} max={localTime(Date.now())}
+          defaultValue={customer.lastContactAt === null ? "" : localTime(customer.lastContactAt)}
+          onBlur={(e) => {
+            const { value } = e.target;
+            if (value === (customer.lastContactAt === null ? "" : localTime(customer.lastContactAt)) || e.target.validity.badInput) return;
+            save({ lastContactAt: value ? new Date(value).getTime() : null });
+          }} />
       </label>
       {text("name", CRM_LIMITS.name)}
       {text("email", CRM_LIMITS.field)}

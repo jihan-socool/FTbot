@@ -120,6 +120,7 @@ const TEAM_ACTION_KEYS: Record<string, string> = {
   crm_find: "activity.tool.team.crmFind",
   crm_customer: "activity.tool.team.crmCustomer",
   crm_save: "activity.tool.team.crmSave",
+  crm_submit: "activity.tool.team.crmSubmit",
   post_to_room: "activity.tool.team.postToRoom",
   post_to_thread: "activity.tool.team.postToThread",
   propose_bot_deletion: "activity.tool.team.proposeBotDeletion",

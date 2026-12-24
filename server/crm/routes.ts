@@ -2,15 +2,19 @@
 // and /api/internal/crm: the crm_* tools of a bot's turn.
 import { z } from "zod";
 
-import { CRM_CURRENCY, CRM_DATE, CRM_LIMITS, CRM_STATUSES, crmMinorUnits, type CrmAuthor } from "../../shared/crm.ts";
+import { CRM_CURRENCY, CRM_DATE, CRM_LIMITS, CRM_STAGES, CRM_STATUSES, crmMinorUnits, type CrmAuthor } from "../../shared/crm.ts";
 import type { RequestAuth } from "../request-auth.ts";
 import { PASS, type RouteHandler } from "../routes/table.ts";
-import type { CrmFields, CrmStore } from "./store.ts";
+import { pastIsoTime, pastTime, problem } from "./input.ts";
+import { crmReportRoute, submitCrmReport } from "./report-routes.ts";
+import { parseCrmCursor, type CrmFields, type CrmStore, type NewPayment } from "./store.ts";
 
 const text = (max: number) => z.string().trim().max(max);
 const fieldSchema = {
   name: z.string().trim().min(1).max(CRM_LIMITS.name),
   status: z.enum(CRM_STATUSES),
+  stage: z.enum(CRM_STAGES).nullable(),
+  lastContactAt: pastTime.nullable(),
   email: text(CRM_LIMITS.field),
   phone: text(CRM_LIMITS.field),
   country: text(CRM_LIMITS.field),
@@ -19,7 +23,7 @@ const fieldSchema = {
 };
 const tagsSchema = z.array(z.string().max(CRM_LIMITS.tag).refine((tag) => !tag.includes(","), "A tag can't contain a comma: the desktop separates tags with commas.")).max(CRM_LIMITS.tags);
 const patchSchema = z.object({ ...Object.fromEntries(Object.entries(fieldSchema).map(([key, schema]) => [key, schema.optional()])), tags: tagsSchema.optional() }).strict();
-const createSchema = z.object({ ...fieldSchema, status: fieldSchema.status.default("lead"), email: fieldSchema.email.default(""), phone: fieldSchema.phone.default(""),
+const createSchema = z.object({ ...fieldSchema, status: fieldSchema.status.default("lead"), stage: fieldSchema.stage.optional(), lastContactAt: fieldSchema.lastContactAt.optional(), email: fieldSchema.email.default(""), phone: fieldSchema.phone.default(""),
   country: fieldSchema.country.default(""), channel: fieldSchema.channel.default(""), notes: fieldSchema.notes.default(""), tags: tagsSchema.default([]) }).strict();
 const noteSchema = z.object({ text: z.string().trim().min(1).max(CRM_LIMITS.note) }).strict();
 const paymentSchema = z.object({
@@ -36,8 +40,6 @@ const listSchema = z.object({
   tag: z.string().max(CRM_LIMITS.tag).optional(),
   limit: z.number().int().min(1).max(CRM_LIMITS.page).optional(),
 }).strict();
-
-const problem = (error: z.ZodError) => error.issues[0] ? `${error.issues[0].path.join(".") || "body"}: ${error.issues[0].message}` : "Invalid request.";
 
 function newPayment(input: z.infer<typeof paymentSchema>, now: number) {
   return { label: input.label, amount: crmMinorUnits(input.amount, input.currency)!, currency: input.currency.toUpperCase(), dueOn: input.dueOn, paidAt: input.paid ? now : null };
@@ -66,15 +68,21 @@ export function createCrmRoutes(deps: CrmRouteDeps): RouteHandler {
       json(res, 400, { error: problem(parsed.error) });
       return null;
     };
+    const answered = await crmReportRoute({ reports: () => deps.crm().reports, path, method, params: url.searchParams, body: () => readBody(req, 4_000).catch(() => undefined) });
+    if (answered) return json(res, answered.status, answered.body);
     if (path === "/api/crm/customers") {
       if (method === "GET") {
         const status = url.searchParams.get("status");
         const limit = Number(url.searchParams.get("limit") ?? "");
+        const cursor = url.searchParams.get("cursor");
+        const after = cursor ? parseCrmCursor(cursor) : undefined;
+        if (after === null) return json(res, 400, { error: "cursor: Use the nextCursor of an earlier page." });
         return json(res, 200, deps.crm().list({
           query: url.searchParams.get("q")?.slice(0, CRM_LIMITS.query) ?? undefined,
           status: CRM_STATUSES.find((one) => one === status),
           tag: url.searchParams.get("tag")?.slice(0, CRM_LIMITS.tag) || undefined,
           limit: Number.isInteger(limit) && limit > 0 ? limit : undefined,
+          after,
         }));
       }
       if (method !== "POST") return json(res, 405, { error: "Use GET or POST." });
@@ -127,10 +135,20 @@ export function createCrmRoutes(deps: CrmRouteDeps): RouteHandler {
   };
 }
 
+/** A bot sends a payment again when it arrives: the one already listed is marked paid, never listed twice. */
+function savePayment(crm: CrmStore, customerId: string, payment: NewPayment, by: CrmAuthor): void {
+  const same = crm.detail(customerId)!.payments.filter((one) => one.amount === payment.amount && one.currency === payment.currency);
+  const due = same.find((one) => one.paidAt === null);
+  if (due && payment.paidAt !== null) crm.setPaid(due.id, true);
+  else if (!same.some((one) => one.label === payment.label)) crm.addPayment(customerId, payment, by);
+}
+
 const toolSaveSchema = z.object({
   customerId: z.string().max(64).optional(),
   name: fieldSchema.name.optional(),
   status: fieldSchema.status.optional(),
+  stage: fieldSchema.stage.optional(),
+  contactedAt: pastIsoTime.optional(),
   email: fieldSchema.email.optional(),
   phone: fieldSchema.phone.optional(),
   country: fieldSchema.country.optional(),
@@ -144,13 +162,15 @@ const toolSaveSchema = z.object({
 export interface CrmToolRouteDeps {
   crm: () => CrmStore;
   bot: { id: string; name: string };
+  /** The conversation the turn runs in. */
+  threadId: string;
   /** Null when this bot may use the customer list, else the reason it may not. */
   refusal: string | null;
   readBody: () => Promise<unknown>;
   now?: () => number;
 }
 
-/** POST /api/internal/crm/{find,customer,save}: the bot's own turn, already authorized by its capability. */
+/** POST /api/internal/crm/{find,customer,save,submit}: the bot's own turn, already authorized by its capability. */
 export function createCrmToolRoutes(deps: CrmToolRouteDeps): RouteHandler {
   const now = deps.now ?? Date.now;
   return async ({ res, path, method, json }) => {
@@ -170,10 +190,15 @@ export function createCrmToolRoutes(deps: CrmToolRouteDeps): RouteHandler {
       const detail = deps.crm().detail(parsed.data.customerId);
       return detail ? json(res, 200, detail) : json(res, 404, { error: "No customer has that id. Find it with crm_find." });
     }
+    if (path === "/api/internal/crm/submit") {
+      const { status, body } = submitCrmReport(deps.crm(), { id: deps.bot.id, name: deps.bot.name }, deps.threadId, raw);
+      return json(res, status, body);
+    }
     if (path === "/api/internal/crm/save") {
       const parsed = toolSaveSchema.safeParse(raw);
       if (!parsed.success) return json(res, 400, { error: problem(parsed.error) });
-      const { customerId, tags, note, payment, ...fields } = parsed.data;
+      const { customerId, tags, note, payment, contactedAt, ...rest } = parsed.data;
+      const fields = { ...rest, ...(contactedAt === undefined ? {} : { lastContactAt: contactedAt }) };
       const crm = deps.crm();
       let id = customerId;
       if (id) {
@@ -183,7 +208,7 @@ export function createCrmToolRoutes(deps: CrmToolRouteDeps): RouteHandler {
         id = crm.create({ status: "lead", email: "", phone: "", country: "", channel: "", notes: "", ...fields, name: fields.name }, tags ?? [], by).id;
       }
       if (note) crm.addNote(id, note, by);
-      if (payment) crm.addPayment(id, newPayment(payment, now()), by);
+      if (payment) savePayment(crm, id, newPayment(payment, now()), by);
       return json(res, 200, crm.detail(id));
     }
     return json(res, 404, { error: "No such CRM tool." });

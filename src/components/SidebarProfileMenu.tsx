@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import {
+  ChartNoAxesColumn,
+  Contact,
   ArrowUpRight,
   Archive,
   ArrowDownToLine,
@@ -310,13 +312,16 @@ export function phoneDevicesItem(state: PhonePlaceState, place: string, onSelect
   };
 }
 
-export function toolMenuItems({ activeView, automationsNeedYou, onAutomations, onTeamMap, onFiles, onPublishedApps, onSkillBurgers, onTeamFiles, archived }: {
+export function toolMenuItems({ activeView, automationsNeedYou, onAutomations, onTeamMap, onFiles, onBusiness, onCustomers, onPublishedApps, onSkillBurgers, onTeamFiles, archived }: {
   activeView: string;
   automationsNeedYou: boolean;
   onAutomations: () => void;
   onTeamMap: () => void;
   /** set once My Cloud's files are ready to open */
   onFiles?: () => void;
+  /** set off a Team Cloud, whose bots keep no business records yet */
+  onBusiness?: () => void;
+  onCustomers?: () => void;
   onPublishedApps?: () => void;
   onSkillBurgers?: () => void;
   /** set only on a Team Cloud: its shared folder */
@@ -324,6 +329,8 @@ export function toolMenuItems({ activeView, automationsNeedYou, onAutomations, o
   archived?: ArchivedBots;
 }): SidebarMenuItem[] {
   return [
+    ...(onBusiness ? [{ key: "business", label: t("business.title"), icon: <ChartNoAxesColumn size={16} />, active: activeView === "business", onSelect: onBusiness }] : []),
+    ...(onCustomers ? [{ key: "crm", label: t("sidebar.nav.crm"), icon: <Contact size={16} />, active: activeView === "crm", onSelect: onCustomers }] : []),
     { key: "automations", label: t("sidebar.nav.automations"), icon: <Zap size={16} />, active: activeView === "routines", attention: automationsNeedYou, onSelect: onAutomations },
     { key: "team-map", label: t("sidebar.nav.teamMap"), icon: <UsersRound size={16} />, active: activeView === "team-map", onSelect: onTeamMap },
     ...(onFiles ? [{ key: "files", label: t("sidebar.nav.files"), icon: <FolderOpen size={16} />, active: activeView === "files", onSelect: onFiles }] : []),
@@ -332,6 +339,26 @@ export function toolMenuItems({ activeView, automationsNeedYou, onAutomations, o
     ...(onTeamFiles ? [{ key: "team-files", label: t("sidebar.nav.teamFiles"), icon: <FolderTree size={16} />, active: activeView === "team-files", onSelect: onTeamFiles }] : []),
     ...(archived?.count ? [{ key: "archived", label: t("sidebar.archived.title"), icon: <Archive size={16} />, value: String(archived.count), onSelect: archived.open }] : []),
   ];
+}
+
+/** The places Simple mode offers, for the account menu and the window's icon rail (ToolRail). */
+export function useToolItems(): (extra: { automationsNeedYou: boolean; archived?: ArchivedBots }) => SidebarMenuItem[] {
+  const { state, dispatch } = useStore();
+  const filesReady = useCloudFilesReady();
+  const skillBurger = useFeature("skillBurger");
+  const team = Boolean(state.config?.team);
+  return (extra) => toolMenuItems({
+    ...extra,
+    activeView: state.activeView,
+    onAutomations: () => dispatch({ type: "showRoutines", view: "list" }),
+    onTeamMap: () => dispatch({ type: "showTeamMap" }),
+    onFiles: filesReady ? () => dispatch({ type: "showFiles" }) : undefined,
+    onBusiness: team ? undefined : () => dispatch({ type: "showBusiness" }),
+    onCustomers: team ? undefined : () => dispatch({ type: "showCrm" }),
+    onPublishedApps: () => dispatch({ type: "showPublishedApps" }),
+    onSkillBurgers: skillBurger ? () => dispatch({ type: "showSkillBurgers" }) : undefined,
+    onTeamFiles: team ? () => dispatch({ type: "showTeamFiles" }) : undefined,
+  });
 }
 
 /** The account button's name: the person, then whatever its dot is raised for, then the move to My Cloud while it goes.
@@ -541,7 +568,7 @@ export function SidebarProfileMenu({ iconOnly = false, rail = false, circle = fa
   const { state, dispatch } = useStore();
   const simple = account !== undefined;
   const [menuOpen, setMenuOpen] = useState(false);
-  const advancedMode = useAdvancedMode(), skillBurger = useFeature("skillBurger");
+  const advancedMode = useAdvancedMode(), toolItems = useToolItems();
   const automationsNeedYou = useAutomationsNeedYou();
   const planSnapshot = useCloudPlanSnapshot(usageBridge(state.config?.cloudHome === true) ?? (window.ogb?.remoteClient?.active ? undefined : window.ogb?.cloudPlan));
   const cloudUsage = cloudUsageSummary(planSnapshot);
@@ -575,7 +602,6 @@ export function SidebarProfileMenu({ iconOnly = false, rail = false, circle = fa
   const name = profileLabel(profile);
   const remote = window.ogb?.remoteClient?.active === true;
   const besideRail = railShown(usePlaces());
-  const filesReady = useCloudFilesReady();
   const desktop = Boolean(window.ogb);
   const planHere = !remote && (desktop ? Boolean(window.ogb?.cloudAccount || (window.ogb?.cloudPlan && state.config?.cloudHome === true))
     : state.config?.cloudHome === true && !state.config?.team && isOwnerOrAdmin(session));
@@ -603,17 +629,7 @@ export function SidebarProfileMenu({ iconOnly = false, rail = false, circle = fa
     accounts: accountMenuItems(accounts),
     // Simple's own places to go, at every width: the phone's round avatar has them too.
     ...(account || (circle && !advancedMode) ? { simple: {
-      tools: toolMenuItems({
-        activeView: state.activeView,
-        automationsNeedYou: account?.automationsNeedYou ?? automationsNeedYou,
-        onAutomations: () => dispatch({ type: "showRoutines", view: "list" }),
-        onTeamMap: () => dispatch({ type: "showTeamMap" }),
-        onFiles: filesReady ? () => dispatch({ type: "showFiles" }) : undefined,
-        onPublishedApps: () => dispatch({ type: "showPublishedApps" }),
-        onSkillBurgers: skillBurger ? () => dispatch({ type: "showSkillBurgers" }) : undefined,
-        onTeamFiles: state.config?.team ? () => dispatch({ type: "showTeamFiles" }) : undefined,
-        archived: account?.archived,
-      }),
+      tools: toolItems({ automationsNeedYou: account?.automationsNeedYou ?? automationsNeedYou, archived: account?.archived }),
     } } : {}),
     onSettings: () => openSettings("overview"),
     onShortcuts: () => {

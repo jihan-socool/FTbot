@@ -191,7 +191,8 @@ element's job and never a pixel value:
   variant.
 - **Sidebar rows:** Simple's rows have 8px padding and a 10px gap after the
   36px avatar; every row hovers at `bg-ink/[0.06]`. The sidebar is 280px wide
-  in both modes; pinned bots are 95 × 92px tiles with a 60px avatar. Pinned
+  in both modes; pinned bots are 95 × 92px tiles with a 60px avatar. The
+  main bot is a row like any other, first in the list. Pinned
   pages never join them: a bot's pages are in its bot panel's Library tab.
 - **The sidebar stays open beside a side panel** while the chat keeps 440px:
   from 1040px with a 320px panel (a room, Simple's inbox, Notifications), from
@@ -374,6 +375,9 @@ on. Simple is the default for new installs.
   hover. A second: Advanced mode's composer puts
   the field on its own line with a footer row under it, and the model and
   effort picker sits in that footer, next to the + menu both modes share.
+  A third: Simple's places (chats, Business, Customers, Automations and the
+  rest) are icons down the window's edge (`ToolRail`, 48px), where Advanced
+  lists them by name under Tools.
 - **Switching modes never loses data.**
 
 ## 14. Accessibility
