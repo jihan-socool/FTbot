@@ -192,14 +192,15 @@ function writeProfile(home: string) {
 /** Past the welcome and the tours, by the record they leave, in the chosen mode. */
 async function ready(app: App, advanced = false) {
   await app.api("/api/config", "PATCH", { onboarding: { completedAt: new Date().toISOString(), version: WELCOME_VERSION, hintsSeen: [...TOUR_STEPS.map((step) => step.id), ...SPOTLIGHTS] } });
+  // The starter bot's own introduction opens whenever it is ready, over whatever is on screen: marked as met, it never does.
+  const starters = await eventually("the starter bot", async () => { const found = (await app.api<{ bots: any[] }>("/api/bots")).bots.filter((bot) => bot.defaultBot); return found.length ? found : null; }, 15_000).catch(() => []);
+  for (const bot of starters) await app.api(`/api/bots/${bot.id}`, "PATCH", { welcomed: true });
+  console.log(`     starter bots marked as met: ${starters.length}`);
   await app.eval(`localStorage.setItem("omb-advanced-mode", ${JSON.stringify(advanced ? "1" : "0")})`);
   await app.send("Page.reload");
   await app.at("the sidebar", `document.querySelector('[aria-label="New or share"]')`, 60_000);
-  const notNow = `[...document.querySelectorAll("[role=dialog] button")].find((b) => b.textContent.trim() === "Not now")`;
-  if (await eventually("the introduction", () => app.eval(`!!(${notNow})`), 12_000).catch(() => false)) {
-    await app.click("Not now", notNow);
-    await eventually("the introduction closes", () => app.eval(`!document.querySelector("[role=dialog]")`));
-  }
+  await delay(1_000);
+  if (await app.eval(`!!document.querySelector("[role=dialog]")`)) throw new Error("a dialog covers the window");
 }
 
 interface Call { name: string; input: Record<string, unknown> }
