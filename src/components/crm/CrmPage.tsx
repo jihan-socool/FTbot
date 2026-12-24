@@ -97,15 +97,17 @@ export function CrmPage() {
               {list.customers.map((customer) => (
                 <li key={customer.id}>
                   <button type="button" aria-current={customer.id === openId || undefined} onClick={() => setOpenId(customer.id)}
-                    className="flex w-full items-center gap-3 px-4 py-3 text-left hover:bg-raised-hover aria-[current]:bg-accent/10">
+                    className="flex w-full flex-wrap items-center gap-x-3 gap-y-1.5 px-4 py-3 text-left hover:bg-raised-hover aria-[current]:bg-accent/10">
                     <span className="w-10 shrink-0 text-[12px] text-ink-tertiary">#{customer.number}</span>
-                    <span className="min-w-0 flex-1">
+                    <span className="min-w-36 flex-1">
                       <span className="block truncate text-[14px] font-medium text-ink">{customer.name}</span>
                       <span className="block truncate text-[12px] text-ink-secondary">{[customer.country, customer.channel, customer.lastContactAt && t("crm.contacted", { date: day(customer.lastContactAt) }), ...customer.tags.map((tag) => `#${tag}`)].filter(Boolean).join(" · ")}</span>
                     </span>
-                    {customer.openPayments > 0 && <span className="ui-pill">{t("crm.unpaid", { count: customer.openPayments })}</span>}
-                    {customer.stage && <span className="ui-pill">{t(STAGE_LABEL[customer.stage])}</span>}
-                    <span className="ui-chip">{t(STATUS_LABEL[customer.status])}</span>
+                    <span className="ms-auto flex min-w-0 flex-wrap items-center justify-end gap-x-3 gap-y-1.5">
+                      {customer.openPayments > 0 && <span className="ui-pill">{t("crm.unpaid", { count: customer.openPayments })}</span>}
+                      {customer.stage && <span className="ui-pill">{t(STAGE_LABEL[customer.stage])}</span>}
+                      <span className="ui-chip">{t(STATUS_LABEL[customer.status])}</span>
+                    </span>
                   </button>
                 </li>
               ))}
