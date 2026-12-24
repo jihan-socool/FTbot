@@ -12,6 +12,7 @@ import {
   threadMessage,
   turnRunId,
 } from "./messages";
+import { forgetSharedMedia, noteSharedMedia } from "./shared-media";
 
 export const FTBOT_SPACE_ID = "ftbot";
 export type { FtbotChat };
@@ -118,6 +119,18 @@ function signalRoster() {
   for (const listener of rosterListeners) listener();
 }
 
+const customerListeners = new Set<() => void>();
+
+function signalCustomers() {
+  for (const listener of customerListeners) listener();
+}
+
+/** Calls `listener` when the computer's customer list may have changed, including on every (re)connect. */
+export function subscribeCustomers(listener: () => void): () => void {
+  customerListeners.add(listener);
+  return () => customerListeners.delete(listener);
+}
+
 function reloadChat(key: string) {
   for (const subscriber of chatSubscribers) if (subscriber.chat === key) subscriber.reload();
 }
@@ -166,6 +179,7 @@ export function notePage(
   const path = pathOf(branch);
   const shown = path ? messages.filter((message) => path.has(message.id)) : [...messages];
   for (const message of shown) noteCard(threadId, chat, message);
+  noteSharedMedia(threadId, chat, shown);
   if (leaf !== undefined) showAside(threadId, chat, branch);
   return shown;
 }
@@ -191,6 +205,7 @@ function noteCard(threadId: string, chat: FtbotChat, message: FtbotMessage) {
 function show(threadId: string, chat: FtbotChat, message: FtbotMessage, patch: boolean) {
   const wasOpen = openCards.has(message.id);
   noteCard(threadId, chat, message);
+  noteSharedMedia(threadId, chat, [message]);
   const mapped = threadMessage(threadId, chat, message, seqsFor(threadId));
   if (!mapped) return mapped;
   const open = openCards.has(message.id);
@@ -289,7 +304,8 @@ type Frame =
   | { kind: "thread"; threadId: string; activeLeafId: string }
   | { kind: "bot"; bot: FtbotBotState }
   | { kind: "group"; group: FtbotGroupState & { dm?: boolean } }
-  | { kind: "bot.deleted" | "group.deleted" };
+  | { kind: "bot.deleted" | "group.deleted" }
+  | { kind: "crm" };
 
 /** Everything the phone holds may be out of date: the computer could not replay what the phone missed. */
 async function resync(client: FtbotClient) {
@@ -308,7 +324,11 @@ async function resync(client: FtbotClient) {
 
 function apply(client: FtbotClient, frame: Frame) {
   switch (frame.kind) {
+    case "crm":
+      signalCustomers();
+      return;
     case "hello":
+      signalCustomers();
       if (frame.resumed) signalRoster();
       else void resync(client).catch(() => {});
       return;
@@ -367,6 +387,7 @@ export function resetLive() {
   threadChats.clear();
   chatThreads.clear();
   workingThreads.clear();
+  forgetSharedMedia();
 }
 
 /** A chat's events after `cursor` in the thread it has open: the buffered ones first, then live ones until `signal`

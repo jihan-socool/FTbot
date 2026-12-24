@@ -15,6 +15,7 @@ import { createMenuItems } from "./create-chooser";
  */
 export function useInboxHeader({
   nativeHeader,
+  pushed = false,
   ready,
   hasSession,
   activityMode,
@@ -23,6 +24,8 @@ export function useInboxHeader({
   workspaceApps = [],
 }: {
   nativeHeader: boolean;
+  /** Opened over another screen: the leading side keeps the Back button. */
+  pushed?: boolean;
   ready: boolean;
   hasSession: boolean;
   activityMode: boolean;
@@ -65,15 +68,19 @@ export function useInboxHeader({
       headerTransparent: true,
       headerStyle: { backgroundColor: "transparent" },
       title: "",
-      unstable_headerLeftItems: () => [
-        {
-          type: "button" as const,
-          label: t`Account`,
-          accessibilityLabel: t`Account`,
-          icon: { type: "sfSymbol" as const, name: "person.crop.circle" },
-          onPress: () => router.push("/account"),
-        },
-      ],
+      ...(pushed
+        ? {}
+        : {
+            unstable_headerLeftItems: () => [
+              {
+                type: "button" as const,
+                label: t`Account`,
+                accessibilityLabel: t`Account`,
+                icon: { type: "sfSymbol" as const, name: "person.crop.circle" as const },
+                onPress: () => router.push("/account"),
+              },
+            ],
+          }),
       unstable_headerRightItems: () => [
         ...appsMenu,
         ...(paired
@@ -129,6 +136,7 @@ export function useInboxHeader({
     });
   }, [
     nativeHeader,
+    pushed,
     navigation,
     ready,
     hasSession,

@@ -28,6 +28,7 @@ import {
   View,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { PairedHome } from "../components/home/paired-home";
 import { BotOrganizeModal } from "../components/inbox/bot-organize-modal";
 import { ActivitySection } from "../components/inbox/inbox-activity";
 import { InboxErrorState } from "../components/inbox/inbox-error-state";
@@ -132,7 +133,9 @@ async function openMobileSpace(spaceId: string | undefined, open: () => void) {
 
 export default function HomeRoute() {
   const { split } = useSplitView();
-  return split ? <PickChatPane /> : <HomeSession />;
+  const paired = usePaired();
+  if (split) return <PickChatPane />;
+  return paired ? <PairedHome /> : <HomeSession />;
 }
 
 /** The chat list beside the open chat on a wide window. */
@@ -147,9 +150,14 @@ export function InboxPane({ onSelectSpace, onShareSelect }: InboxPaneProps) {
 
 export function HomeSession({
   embedded = false,
+  pushed = false,
   onSelectSpace,
   onShareSelect,
-}: InboxPaneProps & { embedded?: boolean }) {
+}: InboxPaneProps & {
+  embedded?: boolean;
+  /** Opened over another screen, so its header leads back there. */
+  pushed?: boolean;
+}) {
   const generation = useSyncExternalStore(subscribeSessionGeneration, currentSessionGeneration);
   const ready = useSyncExternalStore(subscribeSessionGeneration, currentReadySessionGeneration);
   const organizationEpoch = useSyncExternalStore(
@@ -160,13 +168,19 @@ export function HomeSession({
     <Home
       key={`${generation}:${ready}:${organizationEpoch}`}
       embedded={embedded}
+      pushed={pushed}
       onSelectSpace={onSelectSpace}
       onShareSelect={onShareSelect}
     />
   );
 }
 
-function Home({ embedded, onSelectSpace, onShareSelect }: InboxPaneProps & { embedded: boolean }) {
+function Home({
+  embedded,
+  pushed,
+  onSelectSpace,
+  onShareSelect,
+}: InboxPaneProps & { embedded: boolean; pushed: boolean }) {
   const tokens = mobileTokens();
   const appearance = resolveMobileAppearance();
   const styles = useThemedStyles(createInboxStyles);
@@ -677,6 +691,7 @@ function Home({ embedded, onSelectSpace, onShareSelect }: InboxPaneProps & { emb
   const workspaceApps = useMemo(() => enabledWorkspaceApps(me?.labs), [me?.labs]);
   useInboxHeader({
     nativeHeader,
+    pushed,
     ready,
     hasSession,
     activityMode,
@@ -889,6 +904,7 @@ function Home({ embedded, onSelectSpace, onShareSelect }: InboxPaneProps & { emb
       {nativeHeader || onShareSelect ? null : (
         <InboxHeader
           embedded={embedded}
+          pushed={pushed}
           initials={initials}
           activityMode={activityMode}
           toggleActivityMode={toggleActivityMode}

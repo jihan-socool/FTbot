@@ -38,6 +38,7 @@ import {
   ThreadDockHeightContext,
   useContentBottomInset,
 } from "../../lib/layout/content-bottom-inset";
+import { useBottomBarInset } from "../../lib/layout/bottom-bar-inset";
 import { useSplitView } from "../../lib/layout/split-view";
 import { useThemedStyles } from "../../lib/native/native";
 import { NewestPageCards } from "../../lib/pages/page-card";
@@ -164,17 +165,18 @@ export function Thread({ sessionEpoch, userId }: { sessionEpoch: number; userId:
   // The composer floats over the list, which scrolls underneath; this keeps the newest message
   // clear of it. A read-only chat has no composer.
   const [dockHeight, setDockHeight] = useState(0);
+  const bottomBar = useBottomBarInset();
   const activeDockHeight = useContext(ThreadDockHeightContext);
   useLayoutEffect(() => {
     if (!focused || !activeDockHeight) return;
-    activeDockHeight.value = dockHeight;
+    activeDockHeight.value = dockHeight + bottomBar;
     return () => {
       activeDockHeight.value = 0;
     };
-  }, [activeDockHeight, dockHeight, focused]);
+  }, [activeDockHeight, bottomBar, dockHeight, focused]);
   const keyboard = useThreadKeyboard({ restoreOnFocus: Platform.OS === "android" });
   const keyboardPadding = useAnimatedStyle(() => ({
-    paddingBottom: rootAvoidsKeyboard ? 0 : keyboard.height.value,
+    paddingBottom: Math.max(bottomBar, rootAvoidsKeyboard ? 0 : keyboard.height.value),
   }));
   const bottomInset = Math.max(dockHeight, readOnly ? contentBottomInset : 0);
   const activeBotId = useRef(botId);

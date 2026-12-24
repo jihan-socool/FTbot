@@ -7,14 +7,17 @@ import { errorText } from "../../lib/api/user-error";
 import { useReferral } from "../../lib/billing/referral";
 import { restoreArchivedBot } from "../../lib/bots/bot-lifecycle";
 import { notifyArchivedChatsChanged } from "../../lib/inbox/archived/archived-chats";
+import { useBottomBarInset } from "../../lib/layout/bottom-bar-inset";
 import { useMobileTokens } from "../../lib/native/native";
 import { chatTitleRoute } from "../../lib/navigation/chat-settings-route";
 import { useScreenHeader } from "../../lib/navigation/screen-header";
 import { onConversationCleared } from "../../lib/thread/conversation-cleared";
 import { threadEdgeOptions } from "../../lib/thread/scroll/thread-edges";
+import { mainChatHeader } from "../home/main-chat-header";
 import { useBotProfileActions } from "../bots/bot-profile-menu";
 import type { ChatTitle } from "./header/chat-header-title";
 import { publishChatTitle } from "./header/chat-header-title";
+import { threadHeaderLeft } from "./header/chat-route-header";
 import { usePaired } from "../../lib/ftbot/paired";
 import { chatMenuLead, openInvite, threadHeaderRight } from "./header/thread-header-right";
 
@@ -62,6 +65,9 @@ export function useThreadHeader({
   const route = useRoute();
   const router = useRouter();
   const paired = usePaired();
+  const asTab = useBottomBarInset() > 0;
+  const wasTab = useRef(asTab);
+  if (asTab) wasTab.current = true;
   const [restoring, setRestoring] = useState(false);
   const canInvite = Boolean(useReferral());
   // The actions are fresh each render. The header rebuilds only when a label changes (Export
@@ -140,8 +146,19 @@ export function useThreadHeader({
     }
   }, [botId, restoring, router, t]);
 
-  return useMemo(
-    () => ({
+  return useMemo(() => {
+    const menu =
+      botId && !inGroup && !readOnly
+        ? [
+            ...chatMenuLead(router, {
+              botId,
+              name: titleName ?? "",
+              onShowPins: hasPins ? () => showPins.current?.() : undefined,
+            }),
+            ...profileActions,
+          ]
+        : undefined;
+    return {
       headerTitleAlign: "center" as const,
       ...threadEdgeOptions(),
       ...threadHeaderRight({
@@ -153,37 +170,37 @@ export function useThreadHeader({
           : () => router.push({ pathname: "/group-settings", params: { groupId: groupId ?? "" } }),
         onInvite: canInvite && botId ? () => openInvite(router) : undefined,
         onShowPins: hasPins ? () => showPins.current?.() : undefined,
-        menu:
-          botId && !inGroup && !readOnly
-            ? [
-                ...chatMenuLead(router, {
-                  botId,
-                  name: titleName ?? "",
-                  onShowPins: hasPins ? () => showPins.current?.() : undefined,
-                }),
-                ...profileActions,
-              ]
-            : undefined,
+        menu,
         restore:
           readOnly && (canManageAccess ?? true)
             ? { onPress: () => void restoreConversation(), pending: restoring }
             : undefined,
       }),
-    }),
-    [
-      inGroup,
-      readOnly,
-      foreground,
-      router,
-      groupId,
-      paired,
-      canInvite,
-      botId,
-      hasPins,
-      restoreConversation,
-      restoring,
-      titleName,
-      profileActions,
-    ],
-  );
+      ...(asTab && menu
+        ? mainChatHeader(menu, foreground)
+        : wasTab.current
+          ? // Header options merge, so leaving the tab has to put back each one it changed.
+            {
+              animation: "default" as const,
+              gestureEnabled: true,
+              ...threadHeaderLeft({ split: false, inboxHidden: false, color: foreground }),
+            }
+          : {}),
+    };
+  }, [
+    asTab,
+    inGroup,
+    readOnly,
+    foreground,
+    router,
+    groupId,
+    paired,
+    canInvite,
+    botId,
+    hasPins,
+    restoreConversation,
+    restoring,
+    titleName,
+    profileActions,
+  ]);
 }
