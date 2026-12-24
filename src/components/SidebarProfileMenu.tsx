@@ -320,7 +320,7 @@ export function toolMenuItems({ activeView, automationsNeedYou, onAutomations, o
   onTeamMap: () => void;
   /** set once My Cloud's files are ready to open */
   onFiles?: () => void;
-  /** set off a Team Cloud, whose bots keep no business records yet */
+  /** set on a computer's own window, and off a Team Cloud, whose bots keep no business records yet */
   onBusiness?: () => void;
   onCustomers?: () => void;
   onPublishedApps?: () => void;
@@ -343,20 +343,20 @@ export function toolMenuItems({ activeView, automationsNeedYou, onAutomations, o
 }
 
 /** The places Simple mode offers, for the account menu and the window's icon rail (ToolRail). */
-export function useToolItems(): (extra: { automationsNeedYou: boolean; archived?: ArchivedBots }) => SidebarMenuItem[] {
+export function useToolItems(): (extra: { automationsNeedYou: boolean; archived?: ArchivedBots; phone?: boolean }) => SidebarMenuItem[] {
   const activeView = useStoreSelector((state) => state.activeView);
   const team = useStoreSelector((state) => Boolean(state.config?.team));
   const dispatch = useStoreDispatch();
   const filesReady = useCloudFilesReady();
   const skillBurger = useFeature("skillBurger");
-  return (extra) => toolMenuItems({
+  return ({ phone = false, ...extra }) => toolMenuItems({
     ...extra,
     activeView,
     onAutomations: () => dispatch({ type: "showRoutines", view: "list" }),
     onTeamMap: () => dispatch({ type: "showTeamMap" }),
     onFiles: filesReady ? () => dispatch({ type: "showFiles" }) : undefined,
-    onBusiness: team ? undefined : () => dispatch({ type: "showBusiness" }),
-    onCustomers: team ? undefined : () => dispatch({ type: "showCrm" }),
+    onBusiness: team || phone ? undefined : () => dispatch({ type: "showBusiness" }),
+    onCustomers: team || phone ? undefined : () => dispatch({ type: "showCrm" }),
     onPublishedApps: () => dispatch({ type: "showPublishedApps" }),
     onSkillBurgers: skillBurger ? () => dispatch({ type: "showSkillBurgers" }) : undefined,
     onTeamFiles: team ? () => dispatch({ type: "showTeamFiles" }) : undefined,
@@ -631,7 +631,7 @@ export function SidebarProfileMenu({ iconOnly = false, rail = false, circle = fa
     accounts: accountMenuItems(accounts),
     // Simple's own places to go, at every width: the phone's round avatar has them too.
     ...(account || (circle && !advancedMode) ? { simple: {
-      tools: toolItems({ automationsNeedYou: account?.automationsNeedYou ?? automationsNeedYou, archived: account?.archived }),
+      tools: toolItems({ automationsNeedYou: account?.automationsNeedYou ?? automationsNeedYou, archived: account?.archived, phone: circle }),
     } } : {}),
     onSettings: () => openSettings("overview"),
     onShortcuts: () => {
