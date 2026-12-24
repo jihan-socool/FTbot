@@ -139,8 +139,14 @@ const toolPaymentSchema = z.object({ id: z.string().max(64).optional(), separate
 
 /** Why a bot's payment can't be saved as sent. One that may already be listed is the bot's to tell apart: two invoices can
  * share an amount, so no payment is ever marked paid or left out on a guess. */
-function paymentRefusal(payments: readonly CrmPayment[], payment: NewPayment, choice: { id?: string; separate?: boolean }): string | null {
-  if (choice.id) return payments.some((one) => one.id === choice.id) ? null : "This customer has no payment with that id.";
+function paymentRefusal(payments: readonly CrmPayment[], payment: NewPayment, choice: { id?: string; separate?: boolean; paid?: unknown }): string | null {
+  if (choice.id) {
+    const listed = payments.find((one) => one.id === choice.id);
+    if (!listed) return "This customer has no payment with that id.";
+    if (choice.paid === undefined) return "Send paid: with an id, only whether that payment is paid can change.";
+    const differs = listed.amount !== payment.amount || listed.currency !== payment.currency || (payment.dueOn !== null && payment.dueOn !== listed.dueOn);
+    return differs ? "That payment has another amount, currency or due date, and only whether it is paid can change. If this is another one, leave out the id." : null;
+  }
   if (choice.separate) return null;
   const alike = payments.filter((one) => one.amount === payment.amount && one.currency === payment.currency && !(one.dueOn && payment.dueOn && one.dueOn !== payment.dueOn));
   if (!alike.length) return null;
@@ -209,7 +215,7 @@ export function createCrmToolRoutes(deps: CrmToolRouteDeps): RouteHandler {
       const sent = payment ? paymentSchema.safeParse(details) : null;
       if (sent && !sent.success) return json(res, 400, { error: `payment.${problem(sent.error)}` });
       const money = sent ? newPayment(sent.data, now()) : null;
-      const refusal = money ? paymentRefusal(customerId ? crm.detail(customerId)?.payments ?? [] : [], money, { id: paymentId, separate }) : null;
+      const refusal = money ? paymentRefusal(customerId ? crm.detail(customerId)?.payments ?? [] : [], money, { id: paymentId, separate, paid: details.paid }) : null;
       if (refusal) return json(res, 409, { error: refusal });
       let id = customerId;
       if (id) {

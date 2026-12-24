@@ -167,6 +167,11 @@ describe("a bot saving a customer", () => {
     expect(crm().detail(customer.id)).toMatchObject({ payments: [{ paidAt: null }], notes: [] });
     expect((await save({ customerId: customer.id, payment: { ...again, id: listed!.id } })).payments).toEqual([expect.objectContaining({ label: "Deposit", paidAt: expect.any(Number) })]);
     expect((await save({ customerId: customer.id, payment: { ...again, id: "nobody" } })).error).toContain("no payment");
+    expect((await save({ customerId: customer.id, payment: { ...deposit, id: listed!.id } })).error).toContain("Send paid");
+    for (const other of [{ amount: "300" }, { currency: "EUR" }, { dueOn: "2026-03-01" }])
+      expect((await save({ customerId: customer.id, payment: { ...again, ...other, id: listed!.id } })).error, JSON.stringify(other)).toContain("another amount");
+    expect(crm().detail(customer.id)!.payments).toEqual([expect.objectContaining({ amount: 10_000, paidAt: expect.any(Number) })]);
+    expect((await save({ customerId: customer.id, payment: { ...deposit, id: listed!.id, paid: false } })).payments).toEqual([expect.objectContaining({ paidAt: null })]);
   });
 
   it("keeps invoices of the same amount apart", async () => {
