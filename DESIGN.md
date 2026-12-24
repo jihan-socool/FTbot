@@ -189,11 +189,18 @@ element's job and never a pixel value:
   composer's menu). The chat header's controls and the sidebar's top buttons
   are 36px. On touch screens, targets grow to 40–44px with the `touch:`
   variant.
-- **Sidebar rows:** Simple's rows have 8px padding and a 10px gap after the
-  36px avatar; every row hovers at `bg-ink/[0.06]`. The sidebar is 280px wide
+- **Sidebar rows:** Simple's rows are 64px tall, with 8px padding and a 10px
+  gap after the 44px avatar. The name's line ends with when the bot last wrote
+  (the time today, else the day) and gives that place to the row's actions on
+  hover; the unread dot ends the line under it. Every row hovers at
+  `bg-ink/[0.06]`. The sidebar is 280px wide
   in both modes; pinned bots are 95 × 92px tiles with a 60px avatar. The
   main bot is a row like any other, first in the list. Pinned
   pages never join them: a bot's pages are in its bot panel's Library tab.
+- **Simple's list opens with a search field**, the list's filter inside it and
+  New beside it, over two tabs: All and Unread. Unread is a tab there, not a
+  section of the list. Nothing sits under the list but a notice while there is
+  one.
 - **The sidebar stays open beside a side panel** while the chat keeps 440px:
   from 1040px with a 320px panel (a room, Simple's inbox, Notifications), from
   1280px with a wider one. Narrower, it folds to its avatars.
@@ -375,9 +382,12 @@ on. Simple is the default for new installs.
   hover. A second: Advanced mode's composer puts
   the field on its own line with a footer row under it, and the model and
   effort picker sits in that footer, next to the + menu both modes share.
-  A third: Simple's places (chats, Business, Customers, Automations and the
-  rest) are icons down the window's edge (`ToolRail`, 48px), where Advanced
-  lists them by name under Tools.
+  A third: Simple's places (chats, the Inbox, Business, Customers, Automations
+  and the rest) are icons down the window's edge (`ToolRail`, 56px, 20px
+  icons), with Connect apps, Settings and the account at its foot, where
+  Advanced lists them by name under Tools. The Inbox is there only while
+  something waits in it. What the rail holds is not repeated in the account
+  menu or the window's top bar.
 - **Switching modes never loses data.**
 
 ## 14. Accessibility

@@ -1,5 +1,5 @@
 // The crm_* tools: the customer list of this server (server/crm), read and kept up to date by a bot.
-import { CRM_LIMITS, CRM_STAGES, CRM_STATUSES, crmAmountText, type CrmCustomer, type CrmCustomerDetail, type CrmList } from "../../shared/crm.ts";
+import { CRM_LIMITS, CRM_STAGES, CRM_STATUSES, crmAmountText, type CrmCustomer, type CrmCustomerDetail, type CrmList, type CrmMessage } from "../../shared/crm.ts";
 import { CRM_REPORT_KINDS, CRM_REPORT_STAGES, type CrmReport } from "../../shared/crm-reports.ts";
 import type { ToolCallContext, ToolCallResult } from "./agents-call.ts";
 import type { Json } from "./agents-client.ts";
@@ -26,14 +26,19 @@ const reportLine = (report: CrmReport) => [
   report.excluded ? "left out of the figures by the person" : "",
 ].filter(Boolean).join(" | ");
 
-function detailText(detail: CrmCustomerDetail): string {
-  const { customer, payments, notes, reports } = detail;
+const CHAT_LINES = 20, CHAT_LINE_CHARS = 300;
+const chatLine = ({ at, from, app, text }: CrmMessage) =>
+  `message ${new Date(at).toISOString().slice(0, 16)}Z ${app} ${from === "us" ? "from us" : "from the customer"}: ${JSON.stringify(text.length > CHAT_LINE_CHARS ? `${text.slice(0, CHAT_LINE_CHARS)}…` : text)}`;
+
+function detailText(detail: CrmCustomerDetail, withChat: boolean): string {
+  const { customer, chat, payments, notes, reports } = detail;
   return [
     line(customer),
     customer.notes ? `notes: ${customer.notes}` : "",
     ...payments.map((p) => `payment ${p.id}: ${p.label} ${crmAmountText(p.amount, p.currency)} ${p.currency}${p.dueOn ? ` due ${p.dueOn}` : ""} ${p.paidAt ? `paid ${new Date(p.paidAt).toISOString().slice(0, 10)}` : "unpaid"}`),
     ...reports.slice(0, 20).map(reportLine),
     ...notes.slice(0, 20).map((n) => `note ${new Date(n.at).toISOString().slice(0, 16)} by ${n.by.name || n.by.kind}: ${n.text}`),
+    ...(withChat ? chat.messages.slice(-CHAT_LINES).map(chatLine) : []),
   ].filter(Boolean).join("\n");
 }
 
@@ -51,7 +56,7 @@ export async function callCrmTool(name: string, args: Json, context: ToolCallCon
     const { report, created } = body as unknown as { report: CrmReport; created: boolean };
     return { text: `${created ? "Submitted" : "Updated"}: ${reportLine(report)}` };
   }
-  return { text: `${name === "crm_save" ? "Saved.\n" : ""}${detailText(body as unknown as CrmCustomerDetail)}` };
+  return { text: `${name === "crm_save" ? "Saved.\n" : ""}${detailText(body as unknown as CrmCustomerDetail, name === "crm_customer")}` };
 }
 
 const status = { type: "string", enum: [...CRM_STATUSES] };
@@ -75,7 +80,7 @@ export const CRM_TOOL_DEFINITIONS = [
   },
   {
     name: "crm_customer",
-    description: "A CRM customer with payments and notes.",
+    description: "A CRM customer with payments, notes and latest chat.",
     inputSchema: {
       type: "object",
       additionalProperties: false,
@@ -85,7 +90,7 @@ export const CRM_TOOL_DEFINITIONS = [
   },
   {
     name: "crm_save",
-    description: "Add a CRM customer (no customerId) or change one: fields, tags (replace), a dated note, a payment. Find first to avoid duplicates.",
+    description: "Add a CRM customer (no customerId) or change one: fields, tags (replace), a dated note, a payment, their chat. Find first to avoid duplicates.",
     inputSchema: {
       type: "object",
       additionalProperties: false,
@@ -113,8 +118,19 @@ export const CRM_TOOL_DEFINITIONS = [
             paid: { type: "boolean" },
             id: text,
             separate: { type: "boolean" },
+            remove: { type: "boolean" },
           },
           required: ["label", "amount", "currency"],
+        },
+        chat: {
+          type: "array",
+          maxItems: CRM_LIMITS.messages,
+          description: "Verbatim, at as contactedAt; saved ones are skipped.",
+          items: {
+            type: "object",
+            properties: { from: { type: "string", enum: ["customer", "us"] }, text, at: text, app: text, ref: text },
+            required: ["from", "text", "at", "app"],
+          },
         },
       },
     },

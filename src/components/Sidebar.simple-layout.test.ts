@@ -56,7 +56,8 @@ import { SidebarResizeHandle } from "./SidebarResizeHandle";
 import { SidebarTileGrid } from "./SidebarTiles";
 import { GlassBar, GlassScrollFrame, GlassScroller } from "./GlassScrollFrame";
 import { SidebarSectionHeader } from "./SidebarSectionHeader";
-import { SidebarSearchPill, SidebarSearchToggle } from "./SidebarSimpleTop";
+import { SidebarSearchPill } from "./SidebarSimpleTop";
+import { SidebarListEmpty, SidebarListTabs } from "./SidebarListFilter";
 import { SidebarRailSeparator, SimpleRailFooter } from "./SidebarSimpleRail";
 
 const bot = (id: string, extra: Partial<Bot> = {}): Bot => ({
@@ -113,7 +114,7 @@ afterEach(() => {
 describe("Simple-mode sidebar layout", () => {
   it("leaves the chat its 320 beside Simple's icon rail too", () => {
     const max = () => (render().root.props.style as Record<string, string>)["--sidebar-max"];
-    expect(max()).toBe("calc(100vw - 368px)");
+    expect(max()).toBe("calc(100vw - 376px)");
     fixture.advanced = true;
     expect(max()).toBe("calc(100vw - 320px)");
   });
@@ -256,25 +257,73 @@ describe("Simple-mode sidebar layout", () => {
     expect(headers(tree).find((header) => header.props.name === "Work")!.props.collapsed).toBe(true);
   });
 
-  it("toggles a search pill from the round search button, and closing it clears the filter", () => {
-    const toggle = () => render().tree.find((node) => node.type === SidebarSearchToggle)!.props as Parameters<typeof SidebarSearchToggle>[0];
-    const pill = () => render().tree.find((node) => node.type === SidebarSearchPill)?.props as Parameters<typeof SidebarSearchPill>[0] | undefined;
-    expect(render().tree.some((node) => node.props["aria-label"] === "Search bots and messages" && node.type === "input")).toBe(false);
-    expect(pill()).toBeUndefined();
-    expect(toggle().open).toBe(false);
-    toggle().onToggle();
-    expect(toggle().open).toBe(true);
-    pill()!.onQuery("bea");
-    expect(pill()!.query).toBe("bea");
+  it("keeps a search field at the top, and clearing it lists every bot again", () => {
+    const pill = () => render().tree.find((node) => node.type === SidebarSearchPill)!.props as Parameters<typeof SidebarSearchPill>[0];
+    expect(pill().query).toBe("");
+    pill().onQuery("bea");
+    expect(pill().query).toBe("bea");
     expect(listedBots(render().tree)).toEqual(["bea"]);
-    pill()!.onClose();
-    expect(pill()).toBeUndefined();
+    pill().onQuery("");
     expect(listedBots(render().tree)).toEqual(["atlas", "bea", "dodo"]);
-    toggle().onToggle();
-    pill()!.onQuery("atlas");
-    toggle().onToggle();
-    expect(pill()).toBeUndefined();
-    expect(listedBots(render().tree)).toHaveLength(3);
+  });
+
+  describe("the All and Unread tabs and the filter", () => {
+    const tabs = () => render().tree.find((node) => node.type === SidebarListTabs)?.props as Parameters<typeof SidebarListTabs>[0] | undefined;
+    const choose = (patch: Partial<Parameters<typeof SidebarListTabs>[0]["choice"]>) => tabs()!.onChoice({ ...tabs()!.choice, ...patch });
+    const rooms = (tree: ReactElement<Props>[]) => tree.map((node) => (node.props.group as Group | undefined)?.id).filter(Boolean);
+
+    it("lists only what is unread on Unread, with no Unread heading on either tab", () => {
+      fixture.state = { ...fixture.state, bots: [bot("atlas"), bot("bea", { unread: true }), bot("dodo", { section: "Work", unread: true })], groups: [room, { ...room, id: "news", threadId: "news-thread", unread: true }] };
+      expect(listedBots(render().tree)).toEqual(["atlas", "bea", "dodo"]);
+      expect(sectionOrder(render().tree)).not.toContain(UNREAD_SECTION_ID);
+      choose({ tab: "unread" });
+      const { tree } = render();
+      expect(listedBots(tree)).toEqual(["bea", "dodo"]);
+      expect(rooms(tree)).toEqual(["news"]);
+      expect(sectionOrder(tree)).not.toContain(UNREAD_SECTION_ID);
+    });
+
+    it("keeps the conversation opened from Unread listed until another is open", () => {
+      fixture.state = { ...fixture.state, bots: [bot("atlas"), bot("bea", { unread: true }), bot("cora", { unread: true })] };
+      choose({ tab: "unread" });
+      fixture.state = reducer(fixture.state, { type: "select", id: "bea" });
+      expect(listedBots(render().tree)).toEqual(["bea", "cora"]);
+      fixture.state = reducer(fixture.state, { type: "select", id: "atlas" });
+      expect(listedBots(render().tree)).toEqual(["cora"]);
+    });
+
+    it("says so when nothing is unread, and leaves out departments with nothing to show", () => {
+      choose({ tab: "unread" });
+      const { tree } = render();
+      expect(listedBots(tree)).toEqual([]);
+      expect(sectionOrder(tree)).toEqual([]);
+      expect(tree.some((node) => node.type === SidebarListEmpty)).toBe(true);
+    });
+
+    it("filters to bots, to group chats, or to those at work", () => {
+      fixture.state = { ...fixture.state, bots: [bot("atlas"), bot("bea", { busy: true })] };
+      choose({ kind: "bots" });
+      expect([listedBots(render().tree), rooms(render().tree)]).toEqual([["bea", "atlas"], []]);
+      choose({ kind: "rooms" });
+      expect([listedBots(render().tree), rooms(render().tree)]).toEqual([[], ["room"]]);
+      choose({ kind: "all", working: true });
+      expect([listedBots(render().tree), rooms(render().tree)]).toEqual([["bea"], []]);
+    });
+
+    it("gives way to a search, which looks through everything", () => {
+      choose({ tab: "unread" });
+      (render().tree.find((node) => node.type === SidebarSearchPill)!.props as Parameters<typeof SidebarSearchPill>[0]).onQuery("atlas");
+      expect(listedBots(render().tree)).toEqual(["atlas"]);
+      expect(tabs()).toBeUndefined();
+    });
+
+    it("belongs to Simple's open list: Advanced and the avatars have none", () => {
+      setSidebarDensity("icons");
+      expect(tabs()).toBeUndefined();
+      setSidebarDensity("comfortable");
+      fixture.advanced = true;
+      expect(tabs()).toBeUndefined();
+    });
   });
 
   it("opens at 280px in Simple and in Advanced, each remembering its own resized width", () => {
@@ -315,7 +364,7 @@ describe("Simple-mode sidebar layout", () => {
       const handle = nodes(root.props.children).find((node) => node.type === SidebarResizeHandle)!.props as Parameters<typeof SidebarResizeHandle>[0];
       return { max: root.props.style!["--sidebar-max"], value: handle.sizing.valueNow, className: String(root.props.className) };
     };
-    expect(beside(false)).toMatchObject({ max: "calc(100vw - 368px)", value: 400 });
+    expect(beside(false)).toMatchObject({ max: "calc(100vw - 376px)", value: 400 });
     const open = beside(true);
     expect(open).toMatchObject({ max: "280px", value: 280 });
     expect(open.className).toContain("md:max-w-[var(--sidebar-max)]");
@@ -332,7 +381,7 @@ describe("Simple-mode sidebar layout", () => {
     fixture.values = [];
     fixture.state = { ...fixture.state, bots: [bot("chief", { chiefOfStaff: true, pinned: true }), bot("atlas", { pinned: true }), bot("bea")] };
     const grid = render().tree.find((node) => node.type === SidebarTileGrid)!.props as Record<string, unknown>;
-    expect(Object.keys(grid).sort()).toEqual(["corner", "pinned", "row"]);
+    expect(Object.keys(grid).sort()).toEqual(["pinned", "row"]);
     expect((grid.pinned as Bot[]).map((candidate) => candidate.id)).toEqual(["atlas"]);
     fixture.storage.delete("omb-web-panels");
   });
@@ -350,7 +399,7 @@ describe("Simple-mode sidebar layout", () => {
     expect(listedBots(tree)).toEqual(["atlas", "bea", "dodo"]);
     expect(headers(tree)).toEqual([]);
     expect(tree.filter((node) => node.type === SidebarRailSeparator)).toHaveLength(2);
-    expect(tree.some((node) => node.type === SidebarSearchToggle)).toBe(false);
+    expect(tree.some((node) => node.type === SidebarSearchPill)).toBe(false);
     expect(edge(tree)?.avatars, "the rail keeps its edge, to drag it open again").toBe(true);
     expect(edge(tree)?.avatarsWidth).toBe(92);
     expect(tree.some((node) => node.props["data-sidebar-top-buttons"] !== undefined)).toBe(false);
@@ -420,6 +469,8 @@ describe("Simple-mode sidebar layout", () => {
 });
 
 describe("the sidebar's Unread section", () => {
+  beforeEach(() => { fixture.advanced = true; });
+
   const unreadHeader = (tree: ReactElement<Props>[]) => headers(tree).find((header) => header.props.name === "Unread");
   const thread = (id: string, updatedAt: number, unread = true) => ({ threadId: `${id}-thread`, title: id, createdAt: 1, updatedAt, unread });
   const withUnread = () => {
@@ -441,10 +492,10 @@ describe("the sidebar's Unread section", () => {
   it("gathers the unread bots of the main list and of departments above the rest, newest first, with their count", () => {
     withUnread();
     const { tree } = render();
-    expect(sectionOrder(tree)).toEqual([UNREAD_SECTION_ID, BOTS_SECTION_ID, CHANNELS_SECTION_ID, userSectionId("Work")]);
+    expect(sectionOrder(tree)).toEqual([UNREAD_SECTION_ID, CHANNELS_SECTION_ID, BOTS_SECTION_ID, userSectionId("Work")]);
     expect(listedBots(tree)).toEqual(["cora", "dodo", "bea", "atlas", "eve"]);
-    expect(unreadHeader(tree)!.props).toMatchObject({ count: 3, reorderable: false, line: true });
-    expect(headers(tree).map((header) => [header.props.name, "count" in header.props])).toEqual([["Unread", true], ["Bots", false], ["Group chats", false], ["Work", false]]);
+    expect(unreadHeader(tree)!.props).toMatchObject({ count: 3, reorderable: false, line: false });
+    expect(headers(tree).map((header) => [header.props.name, "count" in header.props])).toEqual([["Unread", true], ["Group chats", false], ["Bots", false], ["Work", false]]);
   });
 
   it("keeps the bot opened from it listed in its place, and sends it back to its own place once another chat is open", () => {
@@ -467,13 +518,13 @@ describe("the sidebar's Unread section", () => {
 
     fixture.state = reducer(fixture.state, { type: "select", id: "bea" });
     tree = render().tree;
-    expect(sectionOrder(tree)).toEqual([UNREAD_SECTION_ID, BOTS_SECTION_ID, CHANNELS_SECTION_ID, userSectionId("Work")]);
+    expect(sectionOrder(tree)).toEqual([UNREAD_SECTION_ID, CHANNELS_SECTION_ID, BOTS_SECTION_ID, userSectionId("Work")]);
     expect(listedBots(tree)).toEqual(["bea", "atlas", "cora", "dodo", "eve"]);
     expect("count" in unreadHeader(tree)!.props).toBe(false);
 
     fixture.state = reducer(reducer(fixture.state, { type: "select", id: "bea" }), { type: "showFiles" });
     tree = render().tree;
-    expect(sectionOrder(tree)).toEqual([BOTS_SECTION_ID, CHANNELS_SECTION_ID, userSectionId("Work")]);
+    expect(sectionOrder(tree)).toEqual([CHANNELS_SECTION_ID, BOTS_SECTION_ID, userSectionId("Work")]);
     expect(listedBots(tree)).toEqual(["atlas", "bea", "cora", "dodo", "eve"]);
   });
 
@@ -575,7 +626,7 @@ describe("the sidebar's Unread section", () => {
 
     rowOf(tree, "dodo").botDrag.row("dodo").onDragStart(dragEvent() as never);
     tree = render().tree;
-    expect(sectionOrder(tree)).toEqual([UNREAD_SECTION_ID, BOTS_SECTION_ID, CHANNELS_SECTION_ID, userSectionId("Work")]);
+    expect(sectionOrder(tree)).toEqual([UNREAD_SECTION_ID, CHANNELS_SECTION_ID, BOTS_SECTION_ID, userSectionId("Work")]);
     expect(tree.some((node) => node.props["data-bot-drop-slot"] === "")).toBe(true);
 
     sectionZone(tree, BOTS_SECTION_ID).onDrop(dragEvent([BOT_ROW_DRAG_TYPE]));
@@ -604,14 +655,7 @@ describe("the sidebar's Unread section", () => {
     fixture.state = { ...fixture.state, bots: [
       bot("chief", { chiefOfStaff: true, unread: true }), bot("atlas", { pinned: true, unread: true }), bot("bea", { unread: true }), bot("cora"),
     ] };
-    let tree = render().tree;
-    const grid = tree.find((node) => node.type === SidebarTileGrid)!.props as Parameters<typeof SidebarTileGrid>[0];
-    expect(grid.pinned.map((candidate) => candidate.id)).toEqual(["atlas"]);
-    expect(sectionOrder(tree).slice(0, 2)).toEqual([UNREAD_SECTION_ID, BOTS_SECTION_ID]);
-    expect(listedBots(tree)).toEqual(["chief", "bea", "cora"]);
-
-    fixture.advanced = true;
-    tree = render().tree;
+    const { tree } = render();
     expect(sectionOrder(tree).slice(0, 2)).toEqual([PINNED_SECTION_ID, UNREAD_SECTION_ID]);
     expect(listedBots(tree)).toEqual(["chief", "bea", "cora"]);
     expect(unreadHeader(tree)!.props).toMatchObject({ count: 1, reorderable: false, line: false });
@@ -619,20 +663,20 @@ describe("the sidebar's Unread section", () => {
 
   it("stays at the top whatever order the sections were dragged into", () => {
     withUnread();
-    fixture.storage.set(SIMPLE_SIDEBAR_SECTION_ORDER_KEY, JSON.stringify([userSectionId("Work"), CHANNELS_SECTION_ID, BOTS_SECTION_ID]));
+    fixture.storage.set(SIDEBAR_SECTION_ORDER_KEY, JSON.stringify([userSectionId("Work"), CHANNELS_SECTION_ID, BOTS_SECTION_ID]));
     expect(sectionOrder(render().tree)).toEqual([UNREAD_SECTION_ID, userSectionId("Work"), CHANNELS_SECTION_ID, BOTS_SECTION_ID]);
   });
 
   it("gives way to a search, which lists every match in its own place", () => {
     withUnread();
-    (render().tree.find((node) => node.type === SidebarSearchToggle)!.props as Parameters<typeof SidebarSearchToggle>[0]).onToggle();
-    (render().tree.find((node) => node.type === SidebarSearchPill)!.props as Parameters<typeof SidebarSearchPill>[0]).onQuery("o");
+    (render().tree.find((node) => node.type === "input")!.props.onChange as (event: unknown) => void)({ target: { value: "o" } });
     const { tree } = render();
     expect(sectionOrder(tree)).not.toContain(UNREAD_SECTION_ID);
     expect(listedBots(tree)).toEqual(["cora", "dodo"]);
   });
 
-  it("leads the rail as a group of its own, with no heading", () => {
+  it("leads Simple's rail as a group of its own, with no heading", () => {
+    fixture.advanced = false;
     withUnread();
     setSidebarDensity("icons");
     const { tree } = render();

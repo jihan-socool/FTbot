@@ -1,8 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ChevronRight } from "lucide-react";
 
-import { crmCurrencyDigits } from "../../../shared/crm";
-import { CRM_REPORT_KINDS, type CrmBusiness, type CrmMoney, type CrmPeriod, type CrmPeriodFigures, type CrmReport, type CrmReportKind, type CrmReportList, type CrmReportStage } from "../../../shared/crm-reports";
+import { CRM_REPORT_KINDS, type CrmBusiness, type CrmMoney, type CrmPeriod, type CrmPeriodFigures, type CrmReport, type CrmReportKind, type CrmReportList } from "../../../shared/crm-reports";
 import { cn } from "@/lib/cn";
 import { intlLocale, t } from "@/lib/i18n";
 import type { LocaleKey } from "@/locales";
@@ -13,20 +12,10 @@ import { useStoreDispatch, useStoreSelector } from "@/state/store-select";
 import { useShowThreads } from "@/lib/thread-preferences";
 import { BotAvatar } from "../Avatar";
 import { TOOL_PAGE_TITLE, ToolPage, ToolPageActions, ToolPageHeader } from "../ToolPageShell";
+import { businessMoney, KIND_LABEL, REPORT_STAGE_LABEL } from "./crm-labels";
 import { useCrmChanges } from "./crm-changes";
 
 const PERIOD_LABEL: Record<CrmPeriod, LocaleKey> = { month: "business.period.month", week: "business.period.week", quarter: "business.period.quarter" };
-const KIND_LABEL: Record<CrmReportKind, LocaleKey> = { inquiry: "business.kind.inquiry", order: "business.kind.order", spend: "business.kind.spend" };
-const STAGE_LABEL: Record<CrmReportStage, LocaleKey> = {
-  open: "business.stage.open", quoted: "business.stage.quoted", ordered: "business.stage.ordered", lost: "business.stage.lost",
-  confirmed: "business.stage.confirmed", cancelled: "business.stage.cancelled", spent: "business.kind.spend",
-};
-
-export function businessMoney(minor: number, currency: string): string {
-  const digits = crmCurrencyDigits(currency);
-  return new Intl.NumberFormat(intlLocale(), { style: "currency", currency, minimumFractionDigits: minor % 10 ** digits ? digits : 0 }).format(minor / 10 ** digits);
-}
-
 /** Null when there is nothing to compare with. */
 export function businessChange(now: number | null, before: number | null): number | null {
   return now === null || !before ? null : (now - before) / before;
@@ -253,7 +242,7 @@ function Submission({ report, onChanged }: { report: CrmReport; onChanged: () =>
           <span className="block truncate text-[12px] text-ink-tertiary">{[t(KIND_LABEL[report.kind]), bot?.name ?? report.bot.name, report.app, when(report.at)].filter(Boolean).join(" · ")}</span>
         </span>
         {report.amount !== null && report.currency && <span className={cn("shrink-0 text-[13px] tabular-nums", off ? "text-ink-tertiary line-through" : "text-ink")}>{businessMoney(report.amount, report.currency)}</span>}
-        {(report.excluded || report.kind !== "spend") && <span className="ui-chip shrink-0">{t(report.excluded ? "business.excluded" : STAGE_LABEL[report.stage])}</span>}
+        {(report.excluded || report.kind !== "spend") && <span className="ui-chip shrink-0">{t(report.excluded ? "business.excluded" : REPORT_STAGE_LABEL[report.stage])}</span>}
         <ChevronRight size={12} aria-hidden="true" className={cn("shrink-0 text-ink-tertiary transition-transform duration-[120ms] motion-reduce:transition-none", open ? "rotate-90" : "rtl:-scale-x-100")} />
       </button>
       <div id={panel} hidden={!open} className="px-4 pb-3 ps-[52px] text-[13px]">

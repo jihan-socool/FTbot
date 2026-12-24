@@ -144,8 +144,6 @@ describe("control-omb ui drives the real renderer", () => {
     await ui("type", info.ui, "--name", "Find in this conversation", "--text", "fake claude");
     await expect.poll(highlighted, { timeout: 10_000 }).toBe("fake claude");
     await ui("press", info.ui, "--keys", "Escape");
-    // The sidebar's search opens from its button into a field of the same name.
-    await ui("click", info.ui, "--name", "Search bots and messages");
     const [searchField] = refsNamed(await ui("snapshot", info.ui, "--interactive"), "Search bots and messages", "textbox");
     expect(searchField).toBeDefined();
     await ui("type", info.ui, "--ref", searchField, "--text", "zebra");
@@ -195,7 +193,6 @@ describe("control-omb ui drives the real renderer", () => {
       };
       return true;
     })()`);
-    await click("You");
     await click("Settings");
     // Settings is a lazy chunk: it paints once the chunk arrives. Keys sit on the AI page, under Other services.
     await expect.poll(() => evaluate(`(() => {

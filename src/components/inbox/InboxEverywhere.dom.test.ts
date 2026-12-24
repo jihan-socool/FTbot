@@ -54,7 +54,7 @@ const mount = (child: ReactElement, bots: Bot[] = []) => act(async () => {
     { value: { state: { ...initialState, bots } as AppState, dispatch, flushBotPatches: vi.fn(), refreshInstances: vi.fn(), refreshModels: vi.fn() } as never }, child));
 });
 const click = (selector: string) => act(async () => { document.querySelector<HTMLElement>(selector)!.click(); });
-const row = (props: Partial<Parameters<typeof SidebarInboxRow>[0]> = {}) => createElement(SidebarInboxRow, { icons: false, large: false, running: false, ...props });
+const row = (props: Partial<Parameters<typeof SidebarInboxRow>[0]> = {}) => createElement(SidebarInboxRow, { look: "row", running: false, ...props });
 const inboxButton = () => document.querySelector<HTMLElement>("[data-sidebar-inbox]");
 
 beforeEach(() => {
@@ -94,6 +94,20 @@ describe("the Inbox row", () => {
     expect(document.querySelector("[data-inbox-count]")).toBeNull();
   });
 
+  it("is on the icon rail only while something waits, or while the Inbox is open", async () => {
+    setInboxView(placeView([read, settled]));
+    await mount(row({ look: "rail" }));
+    expect(inboxButton()).toBeNull();
+    setInboxView(placeView([question]));
+    await mount(row({ look: "rail" }));
+    await click("[data-sidebar-inbox]");
+    setInboxView(placeView([settled]));
+    await mount(row({ look: "rail" }));
+    expect(inboxButton()!.getAttribute("aria-pressed"), "it stays to close what it opened").toBe("true");
+    await click("[data-sidebar-inbox]");
+    expect(inboxButton()).toBeNull();
+  });
+
   it("opens and closes the inbox, and shows a dot while a bot is at work", async () => {
     setInboxView(placeView([]));
     await mount(row({ running: true }));
@@ -106,12 +120,12 @@ describe("the Inbox row", () => {
     expect(document.querySelector("[data-inbox-running]")).toBeNull();
   });
 
-  it("is a tile with the same count among the avatars", async () => {
+  it.each(["icons", "rail"] as const)("is a tile with the same count among the avatars and on the icon rail (%s)", async (look) => {
     setInboxView(placeView([approval]));
-    await mount(row({ icons: true }));
+    await mount(row({ look }));
     expect(document.querySelector("[data-inbox-count]")?.textContent).toBe("1");
     setInboxView(placeView(Array.from({ length: 12 }, (_, index) => ({ ...approval, id: `a${index}` }))));
-    await mount(row({ icons: true }));
+    await mount(row({ look }));
     expect(document.querySelector("[data-inbox-count]")?.textContent).toBe("9+");
   });
 

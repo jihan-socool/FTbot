@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { clockOptions, formatTime, namesLocale } from "./clock-time";
+import { clockOptions, formatListTime, formatTime, namesLocale } from "./clock-time";
 import { formatTime as legacyFormatTime } from "./format-time";
 import { setLocale } from "./i18n";
 import { niceTime } from "./schedule-label";
@@ -10,6 +10,18 @@ const at = new Date(2026, 9, 23, 9, 5).getTime();
 afterEach(() => {
   vi.unstubAllGlobals();
   setLocale("en");
+});
+
+describe("when a list's conversation was last written in", () => {
+  it("is the time today, the day before that, and has its year once that is another one", () => {
+    const now = new Date(2026, 9, 23, 18, 0).getTime();
+    expect(formatListTime(at, now)).toBe(formatTime(at));
+    expect(formatListTime(new Date(2026, 9, 22, 23, 59).getTime(), now)).toBe("Oct 22");
+    expect(formatListTime(new Date(2025, 11, 31, 9, 0).getTime(), now)).toBe("Dec 31, 2025");
+    vi.stubGlobal("navigator", { language: "zh-CN" });
+    setLocale("zh");
+    expect(formatListTime(new Date(2026, 9, 22, 9, 0).getTime(), now)).toBe("10月22日");
+  });
 });
 
 describe("a time of day", () => {

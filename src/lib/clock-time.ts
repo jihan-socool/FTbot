@@ -24,3 +24,12 @@ export function formatTime(at: number) {
   if (timeFormat?.locale !== locale) timeFormat = { locale, clock: new Intl.DateTimeFormat(locale, clockOptions(locale)) };
   return timeFormat.clock.format(date);
 }
+
+/** When a conversation was last written in, as a list shows it: the time today, else the day, with its year once that is
+ * another one. */
+export function formatListTime(at: number, now = Date.now()): string {
+  const date = new Date(at), today = new Date(now);
+  if (Number.isNaN(date.getTime()) || date.toDateString() === today.toDateString()) return formatTime(at);
+  const year = date.getFullYear() === today.getFullYear() ? {} : { year: "numeric" } as const;
+  return new Intl.DateTimeFormat(namesLocale(), { month: "short", day: "numeric", ...year }).format(date);
+}

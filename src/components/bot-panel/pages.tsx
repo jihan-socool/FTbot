@@ -28,7 +28,7 @@ import { useChoosesVisibility, VisibilitySection } from "../bot-settings/Visibil
 import type { useBotSettingsDerived } from "../bot-settings/useBotSettingsDerived";
 import { RoutineList } from "../routines/RoutineList";
 import { BrowserLogins } from "./browser-logins";
-import { useOpenComputer, WherePage } from "./ComputerTab";
+import { useOpenComputer, WherePage } from "./WherePage";
 import { SettingsPage } from "./SettingsPage";
 import { MemoryText } from "./MemoryText";
 import { LendingReviewNotice } from "../bot-settings/MemorySection";

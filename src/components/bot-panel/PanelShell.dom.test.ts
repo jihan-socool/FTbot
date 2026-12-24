@@ -31,7 +31,6 @@ const stub = (name: string) => (props: Record<string, unknown>) =>
   createElement("div", { [`data-stub-${name}`]: true, "data-editing-instructions": props.editingInstructions === true ? "true" : undefined });
 vi.mock("./DetailsTab", () => ({ DetailsTab: stub("details") }));
 vi.mock("./LibraryTab", () => ({ LibraryTab: stub("library") }));
-vi.mock("./ComputerTab", () => ({ ComputerTab: stub("computer") }));
 vi.mock("./pages", () => ({
   PageBody: ({ page, editingInstructions }: { page: string; editingInstructions?: boolean }) =>
     createElement("div", { "data-stub-page": page, "data-editing-instructions": editingInstructions === true ? "true" : undefined },
@@ -120,22 +119,22 @@ describe("named links into the bot panel", () => {
 
     flushSync(() => openBotSettings(fixture.dispatch, "access"));
     await settle();
-    expect([tab(), page()]).toEqual(["computer", null]);
+    expect(page()).toBe("settings");
   });
 
   it("follows the same link again after the panel has moved on", async () => {
     openBotSettings(fixture.dispatch, "access");
     render("access");
     await settle();
-    expect(tab()).toBe("computer");
+    expect(page()).toBe("settings");
 
-    click(host.querySelector('[data-panel-tab="details"]'));
-    expect(tab()).toBe("details");
+    click(host.querySelector("[data-panel-back]"));
+    expect([tab(), page()]).toEqual(["details", null]);
 
     flushSync(() => openBotSettings(fixture.dispatch, "access"));
     render("access");
     await settle();
-    expect(tab()).toBe("computer");
+    expect(page()).toBe("settings");
   });
 
   it("opens Bot settings with the Instructions editor for a soul link, and closes it when the panel moves on", async () => {
@@ -170,17 +169,17 @@ describe("named links into the bot panel", () => {
 });
 
 describe("the panel's tabs", () => {
-  it("are Details, Library and Computer, opening on Details, each drawing its own tab", async () => {
+  it("are Details and Library, opening on Details, each drawing its own tab", async () => {
     render(null);
     await settle();
     expect([...host.querySelectorAll('[role="tab"]')].map((element) => [element.getAttribute("data-panel-tab"), element.textContent]))
-      .toEqual([["details", "Details"], ["library", "Library"], ["computer", "Computer"]]);
+      .toEqual([["details", "Details"], ["library", "Library"]]);
     expect(tab()).toBe("details");
     const strip = host.querySelector('[role="tablist"]')!.className.split(" ");
     expect(strip).toEqual(expect.arrayContaining(["sticky", "top-0", "bg-app"]));
     expect(host.querySelector('[role="tab"]')!.parentElement!.className.split(" ")).toEqual(expect.arrayContaining(["rounded-full", "bg-ink/[0.05]"]));
     expect(host.querySelector('[role="tab"]')!.className.split(" ")).toEqual(expect.arrayContaining(["h-[26px]", "text-[13px]", "bg-ink/[0.1]", "font-medium"]));
-    for (const id of ["library", "computer", "details"]) {
+    for (const id of ["library", "details"]) {
       click(host.querySelector(`[data-panel-tab="${id}"]`));
       expect(tab()).toBe(id);
       expect(host.querySelector(`[data-stub-${id}]`), id).not.toBeNull();
@@ -205,7 +204,7 @@ describe("the panel's top", () => {
   it("opens Bot settings from the gear on any tab, with Back to Details", async () => {
     render(null);
     await settle();
-    click(host.querySelector('[data-panel-tab="computer"]'));
+    click(host.querySelector('[data-panel-tab="library"]'));
     click(host.querySelector("[data-panel-gear]"));
     expect(page()).toBe("settings");
     expect(host.querySelector("[data-panel-gear]")!.getAttribute("aria-current")).toBe("page");

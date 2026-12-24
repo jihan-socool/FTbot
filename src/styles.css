@@ -1304,15 +1304,6 @@
   outline-offset: -1px;
 }
 /* A code block in a reply is drawn the same way, so the reply's inset blocks speak one language. */
-/* The resting grey logos blend into the pill, so a favicon's own white disc or box drops out and only its mark is
-   left (Google's G read as ©): multiply on light skins, invert + screen on dark. In base, so hover utilities win. */
-@layer base {
-  [data-app-faces] { mix-blend-mode: multiply; }
-  @container style(--code-color-scheme: dark) {
-    [data-app-faces] { --tw-invert: invert(100%); mix-blend-mode: screen; }
-  }
-}
-
 [data-reply-bubble] .chat-code-block {
   background: color-mix(in srgb, var(--color-card), var(--color-ink) 3%);
   outline: 1px solid color-mix(in srgb, var(--color-ink) 10%, transparent);
@@ -3686,13 +3677,6 @@ button:disabled.bg-danger {
 [data-browser-transport],
 [data-live-desktop][data-expanded] {
   -webkit-app-region: no-drag;
-}
-
-/* Simple's sidebar in the window frame: Search and New sit in its top corner
-   (Sidebar's corner row), and the bot tiles rise beside them while their first
-   row leaves the corner free (SidebarTileGrid measures it). */
-[data-sidebar-top-row="corner"] + [data-sidebar-tiles][data-beside-corner] {
-  margin-top: -34px;
 }
 
 /* Room speaker names. Each skin sets a tone of the bot's palette that clears

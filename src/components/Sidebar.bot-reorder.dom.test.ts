@@ -131,7 +131,8 @@ for (const advanced of [false, true]) {
       expect(saved()).toEqual([{ type: "botsOrdered", botIds: ["delta", "alpha", "bravo", "charlie"] }]);
     });
 
-    it("plans among the rows left in place while Unread lists another bot of the same list", () => {
+    // Simple's list has an Unread tab instead of an Unread section, so only Advanced sets the unread bot apart.
+    if (advanced) it("plans among the rows left in place while Unread lists another bot of the same list", () => {
       // Saved alpha, bravo, charlie, delta, echo; delta is working, echo is unread and listed in Unread above.
       const unread = bot("echo", { tasks: [{ threadId: "echo-t", title: "Chat", createdAt: 1, unread: true }] });
       render([bot("alpha"), bot("bravo"), bot("charlie"), bot("delta", { busy: true }), unread]);

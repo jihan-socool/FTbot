@@ -104,7 +104,7 @@ describe("the sidebar's + menu with a long bot name (simple mode)", () => {
     const style = (state: Record<string, unknown>) => root(state).props.style as Record<string, string>;
     expect(style({ computerOpen: true })["--sidebar-max"]).toBe("280px");
     expect(style({ inspectorOpen: true })["--sidebar-max"]).toBe("280px");
-    expect(style({})["--sidebar-max"]).toBe("calc(100vw - 368px)");
+    expect(style({})["--sidebar-max"]).toBe("calc(100vw - 376px)");
     expect(root({ computerOpen: true }).props.className).toContain("md:max-w-[var(--sidebar-max)]");
   });
 

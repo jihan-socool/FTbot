@@ -411,7 +411,7 @@ function Shell({ viewer }: { viewer: WelcomeViewer | null }) {
   </>;
   return (
     <div data-look="app" className={cn("flex h-full flex-col", framed && "bg-frame")} onClickCapture={drawerOpen ? noteDrawerAction : undefined} onKeyDownCapture={drawerOpen ? noteDrawerAction : undefined}>
-      {!soloBotId && <WindowFrameBar notifications={notificationTray} sidebarUpdate={!advanced && sidebarShown} />}
+      {!soloBotId && <WindowFrameBar notifications={notificationTray} sidebarUpdate={!advanced && sidebarShown} railSettings={!advanced && !calendarFocus} />}
       <BotLimitPopup />
       <ConversationShareDialogs />
       {!framed && strips}
@@ -441,7 +441,7 @@ function Shell({ viewer }: { viewer: WelcomeViewer | null }) {
           the window's rail: its top corners and its bottom-left corner are round, and it runs to the window's right and
           bottom edges. */}
       <div data-window-card={framed ? "" : undefined}
-        data-look={framed ? "window" : undefined} className={framed ? "relative flex min-w-0 flex-1 flex-col overflow-hidden rounded-t-[12px] rounded-bl-[12px] bg-app" : "contents"}>
+        data-look={framed ? "window" : undefined} className={framed ? cn("relative flex min-w-0 flex-1 flex-col overflow-hidden rounded-t-[12px] rounded-bl-[12px] bg-app", !advanced && "border-s-[0.5px] border-t-[0.5px] border-edge") : "contents"}>
       {framed && strips}
       <div className={framed ? "relative flex min-h-0 flex-1 overflow-x-clip" : "contents"}>
       {!calendarFocus && !soloBotId && <Sidebar

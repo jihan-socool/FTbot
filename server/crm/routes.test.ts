@@ -176,6 +176,16 @@ describe("a bot saving a customer", () => {
     expect((await save({ customerId: customer.id, payment: { ...deposit, id: listed!.id, paid: false } })).payments).toEqual([expect.objectContaining({ paidAt: null })]);
   });
 
+  it("takes off a payment it listed by mistake, only by its id and as it is listed", async () => {
+    const crm = lazyStore(freshDir());
+    const save = async (body: unknown) => (await call(createCrmToolRoutes({ crm, bot: { id: "b1", name: "Sales bot" }, threadId: "t1", refusal: null, readBody: async () => body }), "POST", "/api/internal/crm/save")).body;
+    const wrong = { label: "Deposit", amount: "100", currency: "USD" };
+    const { customer, payments: [listed] } = await save({ name: "Emily", payment: wrong });
+    expect((await save({ customerId: customer.id, payment: { ...wrong, remove: true } })).error).toContain("Send the id");
+    expect((await save({ customerId: customer.id, payment: { ...wrong, amount: "90", id: listed.id, remove: true } })).error).toContain("another amount");
+    expect((await save({ customerId: customer.id, payment: { ...wrong, id: listed.id, remove: true } })).payments).toEqual([]);
+  });
+
   it("keeps invoices of the same amount apart", async () => {
     const crm = lazyStore(freshDir());
     const save = async (body: unknown) => (await call(createCrmToolRoutes({ crm, bot: { id: "b1", name: "Sales bot" }, threadId: "t1", refusal: null, readBody: async () => body }), "POST", "/api/internal/crm/save")).body;
@@ -193,6 +203,72 @@ describe("a bot saving a customer", () => {
     expect(saved.body.customer).toMatchObject({ stage: "to-sample", lastContactAt: Date.UTC(2026, 0, 2, 9, 30) });
     expect((await save({ customerId: saved.body.customer.id, contactedAt: "2026-01-03" })).status).toBe(400);
     expect((await save({ customerId: saved.body.customer.id, contactedAt: "2999-01-01T00:00:00Z" })).status).toBe(400);
+  });
+});
+
+describe("a customer's conversation", () => {
+  const setup = async () => {
+    const crm = lazyStore(freshDir());
+    const save = (body: unknown) => call(createCrmToolRoutes({ crm, bot: { id: "b1", name: "Sales bot" }, threadId: "t1", refusal: null, readBody: async () => body }), "POST", "/api/internal/crm/save");
+    const { body } = await save({ name: "Emily" });
+    const id = body.customer.id as string;
+    return { crm, id, record: (...messages: unknown[]) => save({ customerId: id, chat: messages }) };
+  };
+  const hello = { from: "customer", text: "Do you ship to Spain?", at: "2026-01-02T09:30:12+08:00", app: "WhatsApp" };
+  const reply = { from: "us", text: "Yes, in 7 days.", at: "2026-01-02T09:31:00+08:00", app: "WhatsApp" };
+
+  it("lists both sides oldest first, whatever order the bot read them in, and moves the last contact on", async () => {
+    const { crm, id, record } = await setup();
+    const { status, body } = await record(reply, hello);
+    expect(status).toBe(200);
+    expect(body.chat).toEqual({ olderCursor: null, messages: [
+      expect.objectContaining({ from: "customer", text: hello.text, at: Date.UTC(2026, 0, 2, 1, 30, 12), app: "WhatsApp", by: { kind: "bot", name: "Sales bot" } }),
+      expect.objectContaining({ from: "us", text: reply.text }),
+    ] });
+    expect(crm().customer(id)!.lastContactAt).toBe(Date.UTC(2026, 0, 2, 1, 31));
+    await record({ ...hello, text: "Hi", at: "2026-01-01T00:00:00Z" });
+    expect(crm().customer(id)!.lastContactAt, "an older message read later moves nothing back").toBe(Date.UTC(2026, 0, 2, 1, 31));
+  });
+
+  it("lists a message once however often it is read, with its new words once edited", async () => {
+    const { crm, id, record } = await setup();
+    const texts = () => crm().messages.page(id).messages.map((one) => one.text);
+    await record(hello, reply);
+    await record({ ...hello, at: "2026-01-02T01:30:00Z", app: "whatsapp" }, reply);
+    expect(texts(), "the same minute, words and sender").toEqual([hello.text, reply.text]);
+    await record({ ...hello, at: "2026-01-02T09:40:00+08:00" });
+    expect(texts(), "asked again ten minutes later").toEqual([hello.text, reply.text, hello.text]);
+    const sent = { ...reply, text: "Price is 12", at: "2026-01-02T10:00:00+08:00", ref: "m-9" };
+    await record(sent);
+    await record({ ...sent, text: "Price is 11" });
+    expect(texts().slice(3)).toEqual(["Price is 11"]);
+  });
+
+  it("reads a long conversation back a page at a time, with messages that share a time in order", async () => {
+    const { crm, id, record } = await setup();
+    const at = "2026-01-02T09:30:00Z";
+    for (const start of [0, 50, 100]) await record(...Array.from({ length: start === 100 ? 20 : 50 }, (_, index) => ({ ...hello, at, text: String(start + index) })));
+    const route = createCrmRoutes({ crm, personName: () => "" });
+    const path = `/api/crm/customers/${id}/messages`;
+    const read: string[][] = [];
+    for (let before: string | null = ""; before !== null;) {
+      const { body } = await call(route, "GET", `${path}${before && `?before=${before}`}`);
+      read.unshift(body.messages.map((one: { text: string }) => one.text));
+      before = body.olderCursor;
+    }
+    expect(read.map((page) => page.length)).toEqual([20, 50, 50]);
+    expect(read.flat()).toEqual(Array.from({ length: 120 }, (_, index) => String(index)));
+    expect((await call(route, "GET", `${path}?before=x`)).status).toBe(400);
+    expect((await call(route, "POST", path, hello)).status).toBe(405);
+    expect((await call(route, "GET", "/api/crm/customers/nobody/messages")).status).toBe(404);
+  });
+
+  it("goes with the customer, and takes no message without a side, its words, a time with a zone and an app", async () => {
+    const { crm, id, record } = await setup();
+    for (const wrong of [{ from: "bot" }, { text: " " }, { at: "2026-01-02" }, { app: "" }, { at: "2999-01-01T00:00:00Z" }]) expect((await record({ ...hello, ...wrong })).status, JSON.stringify(wrong)).toBe(400);
+    await record(hello);
+    crm().remove(id);
+    expect(crm().messages.page(id).messages).toEqual([]);
   });
 });
 
@@ -222,6 +298,7 @@ describe("CRM store", () => {
         notes: [{ id: "n1", text: "Wants navy", by: { kind: "bot", name: "Sales" }, at: 6 }],
         payments: [{ id: "p2", amount: 900, currency: "EUR", dueOn: null, paidAt: 8 }, { id: "p1", amount: 5_000, currency: "USD", dueOn: "2026-01-31", paidAt: null }],
         reports: [],
+        chat: { messages: [], olderCursor: null },
       });
       crm.close();
     }

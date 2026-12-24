@@ -1,5 +1,3 @@
-import { useRef } from "react";
-
 import { cn } from "@/lib/cn";
 import type { SidebarDensity } from "@/lib/sidebar-preferences";
 import { useStore } from "@/state/store";
@@ -8,11 +6,10 @@ import { AccountMoveStatus, useAccountMoveLine } from "./AccountMove";
 import { CloudRoomCard } from "./CloudRoomCard";
 import { CloudUsageCard } from "./CloudUsageMeter";
 import { endCloudHowTo, useWorkspacePlace, type WorkspacePlace } from "./DesktopWorkspaceSwitcher";
-import { SidebarConnectApps } from "./SidebarConnectApps";
 import { SidebarBottomButtons, SidebarFooterNav } from "./SidebarFooterNav";
 import { phoneSettingsAction, SidebarPhoneButton } from "./SidebarPhoneButton";
 import { StorageNotice } from "./StorageNotice";
-import { SidebarProfileMenu, useSimpleAccount, type ArchivedBots } from "./SidebarProfileMenu";
+import { SidebarProfileMenu } from "./SidebarProfileMenu";
 import { UpdateIndicator } from "./UpdateIndicator";
 
 export function useSimplePlace(): WorkspacePlace {
@@ -26,40 +23,33 @@ export function SidebarPlaceStatus({ place, className }: { place: WorkspacePlace
   return null;
 }
 
-function SimpleSidebarFooter({ owner, archived }: { owner: string | null; archived?: ArchivedBots }) {
+/** What Simple's sidebar says at its foot while there is something to say; the account and Connect apps are on the icon
+ * rail (ToolRailFoot). */
+function SimpleSidebarFooter() {
   const { state } = useStore();
   const place = useSimplePlace();
-  const account = useSimpleAccount(place, owner, archived);
   const move = useAccountMoveLine(state.config?.cloudHome === true);
-  const footer = useRef<HTMLDivElement>(null);
-  // The move's words open the account menu just below them, where the move's row is.
-  const openAccount = () => footer.current?.querySelector("[data-sidebar-account]")?.closest("button")?.click();
+  // The move's words open the account menu, where the move's row is.
+  const openAccount = () => document.querySelector("[data-sidebar-account]")?.closest("button")?.click();
   return (
-    <div ref={footer} data-sidebar-footer="simple" className="px-4 pb-4 pt-2">
+    <div data-sidebar-footer="simple" className="px-4 pb-3 pt-2 empty:hidden">
       <CloudRoomCard />
       <CloudUsageCard />
       <SidebarPlaceStatus place={place} className="mb-2 px-1" />
       <StorageNotice className="mb-2 px-1" />
       <AccountMoveStatus kind={move.kind} place={move.place} retry={move.retry} onOpen={openAccount} className="ps-1" />
-      <div className="flex items-center gap-2 not-first:mt-2">
-        <SidebarProfileMenu simple={account} />
-        <SidebarConnectApps />
-        <UpdateIndicator />
-      </div>
     </div>
   );
 }
 
-export function SidebarFooter({ density, simple = false, owner = null, archived, toolsCollapsed, onToggleTools }: {
+export function SidebarFooter({ density, simple = false, toolsCollapsed, onToggleTools }: {
   density: SidebarDensity;
   simple?: boolean;
-  owner?: string | null;
-  archived?: ArchivedBots;
   toolsCollapsed: boolean;
   onToggleTools?: () => void;
 }) {
   const { dispatch } = useStore();
-  if (simple) return <SimpleSidebarFooter owner={owner} archived={archived} />;
+  if (simple) return <SimpleSidebarFooter />;
   return (
     <div className={cn("pb-3 pt-2", density === "icons" ? "flex flex-col items-center gap-1 px-2" : "px-3")}>
       <SidebarFooterNav density={density} collapsed={toolsCollapsed} onToggleCollapsed={onToggleTools} />

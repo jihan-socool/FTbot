@@ -14,6 +14,7 @@ import {
   simpleUpdateTop,
   accountDot,
   accountLabel,
+  archivedMenuItems,
   toolMenuItems,
   type PlanUsageWindows,
   selectPhoneDestination,
@@ -431,20 +432,27 @@ describe("Simple mode's account menu", () => {
     expect(simpleUpdateTop(null)).toBeNull();
   });
 
-  it("adds Files once My Cloud's files are ready and Archived bots while there are any, after Team map", () => {
-    const open = vi.fn();
-    const items = toolMenuItems({ activeView: "files", automationsNeedYou: false, onAutomations: noop, onTeamMap: noop, onFiles: noop, archived: { count: 3, open } });
-    expect(items.map((item) => [item.key, item.active, item.value])).toEqual([["automations", false, undefined], ["team-map", false, undefined], ["files", true, undefined], ["archived", undefined, "3"]]);
-    items[3]!.onSelect();
-    expect(open).toHaveBeenCalledOnce();
-    expect(toolMenuItems({ activeView: "chat", automationsNeedYou: false, onAutomations: noop, onTeamMap: noop, archived: { count: 0, open } }).map((item) => item.key)).toEqual(["automations", "team-map"]);
+  it("adds Files once My Cloud's files are ready, after Team map", () => {
+    const items = toolMenuItems({ activeView: "files", automationsNeedYou: false, onAutomations: noop, onTeamMap: noop, onFiles: noop });
+    expect(items.map((item) => [item.key, item.active])).toEqual([["automations", false], ["team-map", false], ["files", true]]);
+    expect(toolMenuItems({ activeView: "chat", automationsNeedYou: false, onAutomations: noop, onTeamMap: noop }).map((item) => item.key)).toEqual(["automations", "team-map"]);
   });
 
-  it("has Published apps among the tools, after Files and before Archived bots, lit while its page is open", () => {
+  it("lists Archived bots while there are any", () => {
+    const open = vi.fn();
+    const items = archivedMenuItems({ count: 3, open });
+    expect(items.map((item) => [item.key, item.value])).toEqual([["archived", "3"]]);
+    items[0]!.onSelect();
+    expect(open).toHaveBeenCalledOnce();
+    expect(archivedMenuItems({ count: 0, open })).toEqual([]);
+    expect(archivedMenuItems(undefined)).toEqual([]);
+  });
+
+  it("has Published apps among the tools, after Files, lit while its page is open", () => {
     const openApps = vi.fn();
-    const items = toolMenuItems({ activeView: "published-apps", automationsNeedYou: false, onAutomations: noop, onTeamMap: noop, onFiles: noop, onPublishedApps: openApps, archived: { count: 1, open: noop } });
+    const items = toolMenuItems({ activeView: "published-apps", automationsNeedYou: false, onAutomations: noop, onTeamMap: noop, onFiles: noop, onPublishedApps: openApps });
     expect(items.map((item) => [item.key, item.label, item.active])).toEqual([["automations", "Automations", false], ["team-map", "Team map", false], ["files", "Files", false],
-      ["published-apps", "Published apps", true], ["archived", "Archived bots", undefined]]);
+      ["published-apps", "Published apps", true]]);
     items[3]!.onSelect();
     expect(openApps).toHaveBeenCalledOnce();
   });

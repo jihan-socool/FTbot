@@ -11,6 +11,8 @@ vi.mock("./DesktopCapabilities", async (original) => ({
   ...await original<typeof import("./DesktopCapabilities")>(),
   useDesktopCapabilities: () => ({ capabilities: fixture.capabilities }),
 }));
+vi.mock("./SidebarInboxRow", () => ({ SidebarInboxRow: ({ look }: { look: string }) => createElement("i", { "data-inbox": look }) }));
+vi.mock("./ToolRailFoot", () => ({ ToolRailFoot: () => createElement("i", { "data-foot": "" }) }));
 vi.mock("./SidebarFooterNav", () => ({ useAutomationsNeedYou: () => fixture.needYou }));
 vi.mock("./SidebarProfileMenu", () => ({
   useToolItems: () => (extra: { automationsNeedYou: boolean }) => [
@@ -33,7 +35,7 @@ function render() {
 
 beforeEach(() => {
   fixture.dispatch.mockReset();
-  fixture.state = { activeView: "chat" };
+  fixture.state = { activeView: "chat", bots: [], groups: [], pendingQueued: {} };
   fixture.capabilities = { windowChrome: "native" };
   fixture.needYou = false;
 });
@@ -45,9 +47,22 @@ describe("the icon rail of Simple mode", () => {
       ["chats", "Chats", "Chats"], ["business", "Business", "Business"], ["automations", "Automations", "Automations"],
     ]);
     expect(item("chats").props["aria-current"]).toBe("page");
-    fixture.state = { activeView: "business" };
+    fixture.state = { ...fixture.state, activeView: "business" };
     expect(render().item("chats").props["aria-current"]).toBeUndefined();
     expect(render().item("business").props["aria-current"]).toBe("page");
+  });
+
+  it("has the Inbox right after the chats, and its foot last", () => {
+    const { html } = render();
+    const order = ['data-tool-rail-item="chats"', 'data-inbox="rail"', 'data-tool-rail-item="business"', "data-foot"].map((marker) => html.indexOf(marker));
+    expect(order[0]).toBeGreaterThan(-1);
+    expect(order).toEqual([...order].sort((a, b) => a - b));
+  });
+
+  it("lets every click through the bar that drags the window, the Inbox's too", () => {
+    fixture.capabilities = { windowChrome: "mac-inset", windowFrame: true };
+    // app-region counts only on an element that draws a box, so the wrapper can't be `display: contents`.
+    expect(render().html).toMatch(/<div class="shrink-0 empty:hidden" style="-webkit-app-region:no-drag"><i data-inbox="rail">/);
   });
 
   it("opens a page and goes back to the chats", () => {
