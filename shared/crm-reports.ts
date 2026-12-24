@@ -30,7 +30,7 @@ export interface CrmReport {
   at: number;
   /** Where it happened: WhatsApp, TikTok, email. */
   app: string;
-  /** The message, conversation or order it comes from, as that app names it. One per kind. */
+  /** The message, conversation or order it comes from, as that app names it. One per kind in each app. */
   ref: string;
   /** The inquiry an order came from. */
   inquiryId: string | null;

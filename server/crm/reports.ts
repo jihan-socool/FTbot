@@ -21,6 +21,7 @@ CREATE TABLE IF NOT EXISTS crm_reports (
   currency TEXT,
   at INTEGER NOT NULL,
   app TEXT NOT NULL DEFAULT '',
+  source TEXT NOT NULL,
   ref TEXT NOT NULL,
   inquiry_id TEXT REFERENCES crm_reports(id) ON DELETE SET NULL,
   bot_id TEXT NOT NULL,
@@ -29,7 +30,7 @@ CREATE TABLE IF NOT EXISTS crm_reports (
   excluded_at INTEGER,
   created_at INTEGER NOT NULL,
   updated_at INTEGER NOT NULL,
-  UNIQUE (kind, ref)
+  UNIQUE (kind, source, ref)
 );
 CREATE INDEX IF NOT EXISTS crm_reports_at ON crm_reports(at DESC);
 CREATE INDEX IF NOT EXISTS crm_reports_customer ON crm_reports(customer_id, at);
@@ -49,12 +50,12 @@ export interface ReportFields {
   amount: number | null;
   currency: string | null;
   at: number;
-  app: string;
   inquiryId: string | null;
 }
 
 export interface NewReport extends ReportFields {
   kind: CrmReportKind;
+  app: string;
   ref: string;
   bot: { id: string; name: string };
   threadId: string;
@@ -63,7 +64,7 @@ export interface NewReport extends ReportFields {
 type Row = Record<string, unknown>;
 const COLUMNS = {
   stage: "stage", customerId: "customer_id", what: "what", said: "said", quantity: "quantity", amount: "amount", currency: "currency",
-  at: "at", app: "app", inquiryId: "inquiry_id",
+  at: "at", inquiryId: "inquiry_id",
 } as const satisfies Record<keyof ReportFields, string>;
 const FIELDS = Object.keys(COLUMNS) as (keyof ReportFields)[];
 
@@ -120,6 +121,9 @@ function daysFrom(from: number, now: number): string[] {
   }
 }
 
+/** An app's own ids are only unique inside it, so a reference is known by its app too, however the bot capitalised it. */
+const sourceOf = (app: string) => app.trim().toLowerCase();
+
 const sum = (rows: ReadonlyArray<{ amount: number }>) => rows.reduce((total, row) => total + row.amount, 0);
 
 export type CrmReports = ReturnType<typeof openCrmReports>;
@@ -149,9 +153,12 @@ export function openCrmReports(db: DatabaseSync, now: () => number, change: <T>(
     report,
     openInquiries,
 
-    byRef(kind: CrmReportKind, ref: string): CrmReport | null {
-      const row = db.prepare(`${SELECT} WHERE r.kind = ? AND r.ref = ?`).get(kind, ref) as Row | undefined;
-      return row ? reportFrom(row) : null;
+    /** The ones with this reference: in one app when it is named, else in any. */
+    byRef(kind: CrmReportKind, ref: string, app: string | undefined): CrmReport[] {
+      const rows = app === undefined
+        ? db.prepare(`${SELECT} WHERE r.kind = ? AND r.ref = ?`).all(kind, ref)
+        : db.prepare(`${SELECT} WHERE r.kind = ? AND r.source = ? AND r.ref = ?`).all(kind, sourceOf(app), ref);
+      return (rows as Row[]).map(reportFrom);
     },
 
     /** One already submitted that looks like the same thing under another reference. */
@@ -170,9 +177,9 @@ export function openCrmReports(db: DatabaseSync, now: () => number, change: <T>(
         const at = now();
         const fields: ReportFields = { ...next, customerId: customerId() };
         const name = fields.customerId === null ? null : (db.prepare("SELECT name FROM crm_customers WHERE id = ?").get(fields.customerId) as { name: string }).name;
-        db.prepare(`INSERT INTO crm_reports (id, kind, ref, customer_name, bot_id, bot_name, thread_id, created_at, updated_at, ${FIELDS.map((field) => COLUMNS[field]).join(", ")})
-          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ${FIELDS.map(() => "?").join(", ")})`)
-          .run(id, next.kind, next.ref, name, next.bot.id, next.bot.name, next.threadId, at, at, ...FIELDS.map((field) => fields[field]));
+        db.prepare(`INSERT INTO crm_reports (id, kind, app, source, ref, customer_name, bot_id, bot_name, thread_id, created_at, updated_at, ${FIELDS.map((field) => COLUMNS[field]).join(", ")})
+          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ${FIELDS.map(() => "?").join(", ")})`)
+          .run(id, next.kind, next.app, sourceOf(next.app), next.ref, name, next.bot.id, next.bot.name, next.threadId, at, at, ...FIELDS.map((field) => fields[field]));
         const saved = report(id)!;
         noteCustomer(saved);
         return saved;

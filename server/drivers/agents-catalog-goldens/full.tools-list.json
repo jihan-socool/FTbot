@@ -1614,7 +1614,7 @@
           },
           "contactedAt": {
             "type": "string",
-            "description": "Last spoken with, ISO 8601 with zone."
+            "description": "ISO 8601 with zone."
           },
           "email": {
             "type": "string"
@@ -1666,6 +1666,12 @@
               },
               "paid": {
                 "type": "boolean"
+              },
+              "id": {
+                "type": "string"
+              },
+              "separate": {
+                "type": "boolean"
               }
             },
             "required": [
@@ -1679,7 +1685,7 @@
     },
     {
       "name": "crm_submit",
-      "description": "Submit an inquiry, a confirmed order or real spend to the Business board. The same ref or id changes the earlier one.",
+      "description": "Submit an inquiry, confirmed order or real spend to the Business board; the same ref or id changes it.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -1722,7 +1728,7 @@
           },
           "said": {
             "type": "string",
-            "description": "Customer's own words."
+            "description": "Their words."
           },
           "quantity": {
             "type": "string"
@@ -1742,7 +1748,7 @@
           },
           "ref": {
             "type": "string",
-            "description": "The app's id for it."
+            "description": "Its id there."
           },
           "stage": {
             "type": "string",

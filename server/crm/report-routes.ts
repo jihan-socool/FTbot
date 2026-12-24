@@ -87,8 +87,19 @@ function changedFields(input: Submission, before: CrmReport | null): Partial<Omi
     if (minor === null) return "amount: Write it as a number with no more decimals than the currency has, such as 120 or 99.50.";
     amount = minor;
   }
-  const { what, said, quantity, at, app, inquiryId } = input;
-  return { stage, what, said, quantity, amount, ...(amount === undefined ? {} : { currency }), at, app, inquiryId };
+  const { what, said, quantity, at, inquiryId } = input;
+  return { stage, what, said, quantity, amount, ...(amount === undefined ? {} : { currency }), at, inquiryId };
+}
+
+/** Whether a submission that only shares `before`'s reference is about something else: another customer, or other spend. */
+function aboutAnother(crm: CrmStore, input: Submission, before: CrmReport): boolean {
+  if (before.kind === "spend") {
+    const { what, currency } = input;
+    return Boolean((what && what.toLowerCase() !== before.what.toLowerCase()) || (currency && currency !== before.currency));
+  }
+  const customerId = before.customer?.id;
+  if (input.customerId) return input.customerId !== customerId;
+  return input.customer !== undefined && !crm.matching({ ...input.customer, channel: before.app }).some((one) => one.id === customerId);
 }
 
 export function submitCrmReport(crm: CrmStore, bot: { id: string; name: string }, threadId: string, raw: unknown): CrmAnswer {
@@ -100,8 +111,14 @@ export function submitCrmReport(crm: CrmStore, bot: { id: string; name: string }
   const inquiry = input.inquiryId ? reports.report(input.inquiryId) : null;
   if (input.inquiryId && (kind !== "order" || inquiry?.kind !== "inquiry")) return refuse(400, "inquiryId: Only an order takes one, and it is the id crm_submit gave for an inquiry.");
 
-  const before = input.id ? reports.report(input.id) : input.ref ? reports.byRef(kind, input.ref) : null;
+  const sameRef = input.id || !input.ref ? [] : reports.byRef(kind, input.ref, input.app);
+  if (sameRef.length > 1) return refuse(409, `More than one ${kind} has that ref: ${sameRef.map((one) => `${one.id} ${one.app} "${one.what}"`).join("; ")}. Send the right id.`);
+  const before = input.id ? reports.report(input.id) : sameRef[0] ?? null;
   if (input.id && before?.kind !== kind) return refuse(404, `No ${kind} has that id.`);
+  if (before && !input.id && aboutAnother(crm, input, before)) {
+    return refuse(409, `That ref is already submitted for something else: ${before.id} "${before.what}"${before.customer ? `, ${before.customer.name}` : ""}. ` +
+      "To change that one, send its id. If this is another one, send a ref that also names the shop or account it is from.");
+  }
   const fields = changedFields(input, before);
   if (typeof fields === "string") return refuse(400, fields);
   if (before) return { status: 200, body: { report: reports.update(before.id, fields), created: false } };
@@ -128,7 +145,7 @@ export function submitCrmReport(crm: CrmStore, bot: { id: string; name: string }
   const next = {
     kind, ref, bot, threadId, what, at,
     stage: fields.stage ?? FIRST_STAGE[kind],
-    said: fields.said ?? "", quantity: fields.quantity ?? "", app: fields.app ?? "",
+    said: fields.said ?? "", quantity: fields.quantity ?? "", app: input.app ?? "",
     amount: fields.amount ?? null, currency: fields.currency ?? null,
   };
   if (!input.separate && (customerId || kind === "spend")) {

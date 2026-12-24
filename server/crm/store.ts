@@ -56,7 +56,6 @@ CREATE TABLE IF NOT EXISTS crm_payments (
 CREATE INDEX IF NOT EXISTS crm_payments_customer ON crm_payments(customer_id, created_at);
 `;
 
-/** Columns added after the first release of crm.db. */
 const ADDED_COLUMNS = { stage: "TEXT", last_contact_at: "INTEGER" } as const;
 
 export interface CrmFields {

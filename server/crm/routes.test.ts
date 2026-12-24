@@ -160,10 +160,23 @@ describe("a bot saving a customer", () => {
     const save = async (body: unknown) => (await call(createCrmToolRoutes({ crm, bot: { id: "b1", name: "Sales bot" }, threadId: "t1", refusal: null, readBody: async () => body }), "POST", "/api/internal/crm/save")).body;
     const deposit = { label: "Deposit", amount: "100", currency: "USD" };
     const { customer } = await save({ name: "Emily", payment: { ...deposit, dueOn: "2026-01-10" } });
-    const paid = await save({ customerId: customer.id, payment: { ...deposit, label: "Deposit received", paid: true } });
-    expect(paid.payments).toEqual([expect.objectContaining({ label: "Deposit", paidAt: expect.any(Number) })]);
-    expect((await save({ customerId: customer.id, payment: { ...deposit, paid: true } })).payments).toHaveLength(1);
-    expect((await save({ customerId: customer.id, payment: { ...deposit, label: "Balance" } })).payments).toHaveLength(2);
+    const [listed] = crm().detail(customer.id)!.payments;
+    const again = { ...deposit, label: "Deposit received", paid: true };
+    const asked = await save({ customerId: customer.id, note: "Paid today", payment: again });
+    expect(asked.error).toContain(listed!.id);
+    expect(crm().detail(customer.id)).toMatchObject({ payments: [{ paidAt: null }], notes: [] });
+    expect((await save({ customerId: customer.id, payment: { ...again, id: listed!.id } })).payments).toEqual([expect.objectContaining({ label: "Deposit", paidAt: expect.any(Number) })]);
+    expect((await save({ customerId: customer.id, payment: { ...again, id: "nobody" } })).error).toContain("no payment");
+  });
+
+  it("keeps invoices of the same amount apart", async () => {
+    const crm = lazyStore(freshDir());
+    const save = async (body: unknown) => (await call(createCrmToolRoutes({ crm, bot: { id: "b1", name: "Sales bot" }, threadId: "t1", refusal: null, readBody: async () => body }), "POST", "/api/internal/crm/save")).body;
+    const rent = { label: "Monthly order", amount: "500", currency: "USD" };
+    const { customer } = await save({ name: "Emily", payment: { ...rent, dueOn: "2026-01-01" } });
+    expect((await save({ customerId: customer.id, payment: { ...rent, dueOn: "2026-02-01" } })).payments).toHaveLength(2);
+    const third = await save({ customerId: customer.id, payment: { ...rent, paid: true, separate: true } });
+    expect(third.payments.map((one: { paidAt: number | null }) => one.paidAt === null).sort()).toEqual([false, true, true]);
   });
 
   it("records when they last spoke, with the zone it must name", async () => {

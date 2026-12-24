@@ -2,7 +2,7 @@
 // and /api/internal/crm: the crm_* tools of a bot's turn.
 import { z } from "zod";
 
-import { CRM_CURRENCY, CRM_DATE, CRM_LIMITS, CRM_STAGES, CRM_STATUSES, crmMinorUnits, type CrmAuthor } from "../../shared/crm.ts";
+import { CRM_CURRENCY, CRM_DATE, CRM_LIMITS, CRM_STAGES, CRM_STATUSES, crmMinorUnits, type CrmAuthor, type CrmPayment } from "../../shared/crm.ts";
 import type { RequestAuth } from "../request-auth.ts";
 import { PASS, type RouteHandler } from "../routes/table.ts";
 import { pastIsoTime, pastTime, problem } from "./input.ts";
@@ -135,12 +135,17 @@ export function createCrmRoutes(deps: CrmRouteDeps): RouteHandler {
   };
 }
 
-/** A bot sends a payment again when it arrives: the one already listed is marked paid, never listed twice. */
-function savePayment(crm: CrmStore, customerId: string, payment: NewPayment, by: CrmAuthor): void {
-  const same = crm.detail(customerId)!.payments.filter((one) => one.amount === payment.amount && one.currency === payment.currency);
-  const due = same.find((one) => one.paidAt === null);
-  if (due && payment.paidAt !== null) crm.setPaid(due.id, true);
-  else if (!same.some((one) => one.label === payment.label)) crm.addPayment(customerId, payment, by);
+const toolPaymentSchema = z.object({ id: z.string().max(64).optional(), separate: z.boolean().optional() }).passthrough();
+
+/** Why a bot's payment can't be saved as sent. One that may already be listed is the bot's to tell apart: two invoices can
+ * share an amount, so no payment is ever marked paid or left out on a guess. */
+function paymentRefusal(payments: readonly CrmPayment[], payment: NewPayment, choice: { id?: string; separate?: boolean }): string | null {
+  if (choice.id) return payments.some((one) => one.id === choice.id) ? null : "This customer has no payment with that id.";
+  if (choice.separate) return null;
+  const alike = payments.filter((one) => one.amount === payment.amount && one.currency === payment.currency && !(one.dueOn && payment.dueOn && one.dueOn !== payment.dueOn));
+  if (!alike.length) return null;
+  return `This customer already has a payment of that amount: ${alike.map((one) => `${one.id} "${one.label}" ${one.paidAt ? "paid" : "unpaid"}${one.dueOn ? ` due ${one.dueOn}` : ""}`).join("; ")}. ` +
+    "If it is the same, send its id with paid. If it is another one, send separate: true.";
 }
 
 const toolSaveSchema = z.object({
@@ -156,7 +161,7 @@ const toolSaveSchema = z.object({
   notes: fieldSchema.notes.optional(),
   tags: tagsSchema.optional(),
   note: z.string().trim().min(1).max(CRM_LIMITS.note).optional(),
-  payment: paymentSchema.optional(),
+  payment: toolPaymentSchema.optional(),
 }).strict();
 
 export interface CrmToolRouteDeps {
@@ -200,6 +205,12 @@ export function createCrmToolRoutes(deps: CrmToolRouteDeps): RouteHandler {
       const { customerId, tags, note, payment, contactedAt, ...rest } = parsed.data;
       const fields = { ...rest, ...(contactedAt === undefined ? {} : { lastContactAt: contactedAt }) };
       const crm = deps.crm();
+      const { id: paymentId, separate, ...details } = payment ?? {};
+      const sent = payment ? paymentSchema.safeParse(details) : null;
+      if (sent && !sent.success) return json(res, 400, { error: `payment.${problem(sent.error)}` });
+      const money = sent ? newPayment(sent.data, now()) : null;
+      const refusal = money ? paymentRefusal(customerId ? crm.detail(customerId)?.payments ?? [] : [], money, { id: paymentId, separate }) : null;
+      if (refusal) return json(res, 409, { error: refusal });
       let id = customerId;
       if (id) {
         if (!crm.update(id, fields, tags)) return json(res, 404, { error: "No customer has that id. Find it with crm_find." });
@@ -208,7 +219,8 @@ export function createCrmToolRoutes(deps: CrmToolRouteDeps): RouteHandler {
         id = crm.create({ status: "lead", email: "", phone: "", country: "", channel: "", notes: "", ...fields, name: fields.name }, tags ?? [], by).id;
       }
       if (note) crm.addNote(id, note, by);
-      if (payment) savePayment(crm, id, newPayment(payment, now()), by);
+      if (money && paymentId) crm.setPaid(paymentId, money.paidAt !== null);
+      else if (money) crm.addPayment(id, money, by);
       return json(res, 200, crm.detail(id));
     }
     return json(res, 404, { error: "No such CRM tool." });

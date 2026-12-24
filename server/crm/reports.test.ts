@@ -39,7 +39,7 @@ describe("what a bot submits", () => {
     const customer = crm.customer(first.report.customer!.id!)!;
     expect(customer).toMatchObject({ status: "lead", channel: "WhatsApp", createdBy: { kind: "bot", name: "Sales" }, lastContactAt: first.report.at });
 
-    const placed = submit({ ...order, customer: { name: "K. Sato", phone: "0081-90-1234-5678".replace("0081", "+81") } }, { id: "b2", name: "Orders" });
+    const placed = submit({ ...order, customer: { name: "K. Sato", phone: "+81-90-1234-5678" } }, { id: "b2", name: "Orders" });
     expect(placed).toMatchObject({ status: 201, report: { amount: 480_000, currency: "USD", stage: "confirmed", inquiryId: first.report.id, customer: { id: customer.id, name: "Sato" } } });
     expect(crm.list().customers).toHaveLength(1);
     expect(crm.customer(customer.id)).toMatchObject({ status: "customer", lastContactAt: placed.report.at });
@@ -52,6 +52,22 @@ describe("what a bot submits", () => {
     const { report } = submit(inquiry);
     expect(submit({ kind: "inquiry", ref: "wa-1", stage: "quoted" }, { id: "b2", name: "Other" })).toMatchObject({ status: 200, created: false, report: { id: report.id, stage: "quoted", said: "Unit price and lead time?", bot: { name: "Sales" } } });
     expect(crm.reports.list().reports).toHaveLength(1);
+  });
+
+  it("keeps the same order number of two apps, or two shops, apart", () => {
+    const { crm, submit } = setup();
+    const first = submit({ ...order, customer: { name: "Emily" }, app: "Shopify", ref: "1001" });
+    const other = submit({ ...order, customer: { name: "Marta" }, app: "TikTok Shop", ref: "1001", amount: "20" });
+    expect(other.status).toBe(201);
+    expect(submit({ ...order, customer: { name: "Ken" }, app: "shopify ", ref: "1001", amount: "30" })).toMatchObject({ status: 409 });
+    expect(submit({ kind: "order", ref: "1001", stage: "cancelled" })).toMatchObject({ status: 409 });
+    expect(submit({ kind: "order", ref: "1001", app: "TikTok Shop", stage: "cancelled" }).report.id).toBe(other.report.id);
+    expect(crm.reports.report(first.report.id)).toMatchObject({ amount: 480_000, stage: "confirmed", customer: { name: "Emily" } });
+
+    const bill = { kind: "spend", what: "Ads, shop A", amount: "10", currency: "USD", app: "TikTok", ref: "7", at: order.at };
+    expect(submit(bill).status).toBe(201);
+    expect(submit({ ...bill, what: "Ads, shop B" })).toMatchObject({ status: 409 });
+    expect(submit({ ...bill, amount: "12" })).toMatchObject({ status: 200, report: { amount: 1_200 } });
   });
 
   it("asks before counting what looks like the same order twice", () => {
