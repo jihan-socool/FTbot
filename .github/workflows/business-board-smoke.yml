@@ -1,0 +1,66 @@
+# Verification only, never merged: opens a DMG that build-mac.yml made, on GitHub's own Apple silicon Mac, where no FTbot
+# is installed. The build Mac cannot do it: its owner's FTbot holds the phone ports.
+name: Business board smoke
+
+on:
+  push:
+    branches: [verify/business-board-packaged]
+
+permissions:
+  contents: read
+  actions: read
+
+env:
+  BUILD_RUN: "51538799655"
+
+jobs:
+  smoke:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-15, macos-26]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@ff378ebe6b225b0680b81c1ad4498ae0d1d3a5e3 # v6.0.10
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+        env:
+          ELECTRON_SKIP_BINARY_DOWNLOAD: "1"
+      - name: The candidate and the v0.1.182 baseline, out of their DMGs
+        run: |
+          until [ "$(gh run view "$BUILD_RUN" --repo "$GITHUB_REPOSITORY" --json status -q .status)" = completed ]; do sleep 20; done
+          gh run view "$BUILD_RUN" --repo "$GITHUB_REPOSITORY" --json headSha,conclusion
+          gh run download "$BUILD_RUN" --repo "$GITHUB_REPOSITORY" --name FTbot-mac-arm64 --dir candidate
+          gh release download v0.1.182 --repo "$GITHUB_REPOSITORY" --pattern '*.dmg' --dir earlier
+          for from in candidate earlier; do
+            dmg=$(ls "$from"/*.dmg)
+            shasum -a 256 "$dmg"
+            hdiutil attach -nobrowse -readonly -mountpoint "$RUNNER_TEMP/$from-dmg" "$dmg" > /dev/null
+            mkdir -p "$RUNNER_TEMP/$from" && ditto "$RUNNER_TEMP/$from-dmg/FTbot.app" "$RUNNER_TEMP/$from/FTbot.app"
+            hdiutil detach "$RUNNER_TEMP/$from-dmg" > /dev/null
+            codesign --verify --deep --strict "$RUNNER_TEMP/$from/FTbot.app"
+            for key in CFBundleShortVersionString FTbotBuildId; do /usr/libexec/PlistBuddy -c "Print :$key" "$RUNNER_TEMP/$from/FTbot.app/Contents/Info.plist"; done
+          done
+      - name: The newest script, as this job may have waited long for a Mac
+        run: |
+          git fetch --depth 1 origin "$GITHUB_REF_NAME" && git checkout FETCH_HEAD -- scripts/verify-business-board.ts
+          git rev-parse FETCH_HEAD
+      - name: Open it as a person does
+        run: >-
+          node --disable-warning=ExperimentalWarning --experimental-strip-types scripts/verify-business-board.ts
+          --app "$RUNNER_TEMP/candidate/FTbot.app" --earlier "$RUNNER_TEMP/earlier/FTbot.app" --shots "$RUNNER_TEMP/shots"
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        if: always()
+        with:
+          name: business-board-${{ matrix.os }}
+          path: ${{ runner.temp }}/shots
+          retention-days: 14
