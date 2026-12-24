@@ -394,6 +394,10 @@ async function upgraded(work: string) {
     await ready(app);
     await app.click("Business", rail("business"));
     await shows(app, "the earlier paid deposit is on the board as $50 received, with no orders", (now) => now.stats.Received === "$50" && now.stats.Orders === "No data");
+    if (!(await app.bots()).length) await app.api("/api/bots", "POST", { name: "FTbot" });
+    await turn(app, (await app.bots())[0]!, "The kept customer ordered", [{ name: "crm_submit", input: { kind: "order", customer: { name: "Kept Trading", email: "kept@example.test" }, what: "80 aprons", said: "Please make 80.", amount: "640", currency: "USD", app: "WhatsApp", ref: "wa-kept-1", at: ago(1) } }]);
+    await shows(app, "a bot's order for an earlier customer is added live, beside the $50 received", (now) => now.ordered === "$640" && now.stats.Received === "$50" && rowOf(now, "Kept Trading").endsWith("Confirmed"));
+    check((await app.api("/api/crm/customers")).customers.length === 2, "that order found the earlier customer and made no second one");
     await app.shot("6-upgraded-board");
   } catch (error) {
     await app.shot("upgraded-failure").catch(() => {});
