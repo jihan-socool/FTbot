@@ -111,6 +111,13 @@ afterEach(() => {
 });
 
 describe("Simple-mode sidebar layout", () => {
+  it("leaves the chat its 320 beside Simple's icon rail too", () => {
+    const max = () => (render().root.props.style as Record<string, string>)["--sidebar-max"];
+    expect(max()).toBe("calc(100vw - 368px)");
+    fixture.advanced = true;
+    expect(max()).toBe("calc(100vw - 320px)");
+  });
+
   it("lists the bots with no heading, then gives group chats and a person's own departments a quiet heading with no count", () => {
     const { tree } = render();
     expect(sectionOrder(tree)).toEqual([BOTS_SECTION_ID, CHANNELS_SECTION_ID, userSectionId("Work")]);
@@ -308,7 +315,7 @@ describe("Simple-mode sidebar layout", () => {
       const handle = nodes(root.props.children).find((node) => node.type === SidebarResizeHandle)!.props as Parameters<typeof SidebarResizeHandle>[0];
       return { max: root.props.style!["--sidebar-max"], value: handle.sizing.valueNow, className: String(root.props.className) };
     };
-    expect(beside(false)).toMatchObject({ max: "calc(100vw - 320px)", value: 400 });
+    expect(beside(false)).toMatchObject({ max: "calc(100vw - 368px)", value: 400 });
     const open = beside(true);
     expect(open).toMatchObject({ max: "280px", value: 280 });
     expect(open.className).toContain("md:max-w-[var(--sidebar-max)]");
