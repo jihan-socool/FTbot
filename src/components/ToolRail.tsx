@@ -3,7 +3,7 @@ import type { CSSProperties } from "react";
 
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
-import { useStore } from "@/state/store";
+import { useStoreDispatch, useStoreSelector } from "@/state/store-select";
 
 import { useDesktopCapabilities, windowFramed } from "./DesktopCapabilities";
 import { useAutomationsNeedYou } from "./SidebarFooterNav";
@@ -16,12 +16,13 @@ const DRAG = { WebkitAppRegion: "drag" } as CSSProperties, NO_DRAG = { WebkitApp
 /** Simple mode's places as icons down the window's edge, beside the sidebar: the chats, then every page. A phone-width
  * window has them in its own menu instead. */
 export function ToolRail() {
-  const { state, dispatch } = useStore();
+  const chatShown = useStoreSelector((state) => state.activeView === "chat");
+  const dispatch = useStoreDispatch();
   const { capabilities } = useDesktopCapabilities();
   const framed = windowFramed(capabilities), underLights = capabilities.windowChrome === "mac-inset" && !framed;
   const automationsNeedYou = useAutomationsNeedYou();
   const items: SidebarMenuItem[] = [
-    { key: "chats", label: t("sidebar.nav.chats"), icon: <MessagesSquare size={16} />, active: state.activeView === "chat", onSelect: () => dispatch({ type: "showChat" }) },
+    { key: "chats", label: t("sidebar.nav.chats"), icon: <MessagesSquare size={16} />, active: chatShown, onSelect: () => dispatch({ type: "showChat" }) },
     ...useToolItems()({ automationsNeedYou }),
   ];
   return (

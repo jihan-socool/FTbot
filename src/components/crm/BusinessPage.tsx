@@ -7,7 +7,9 @@ import { cn } from "@/lib/cn";
 import { intlLocale, t } from "@/lib/i18n";
 import type { LocaleKey } from "@/locales";
 import { api } from "@/state/api";
-import { openThread, useStore } from "@/state/store";
+import { openThread } from "@/state/store";
+import { useStoreRef } from "@/state/store-ref";
+import { useStoreDispatch, useStoreSelector } from "@/state/store-select";
 import { useShowThreads } from "@/lib/thread-preferences";
 import { BotAvatar } from "../Avatar";
 import { TOOL_PAGE_TITLE, ToolPage, ToolPageActions, ToolPageHeader } from "../ToolPageShell";
@@ -40,7 +42,8 @@ const when = (at: number) => new Date(at).toLocaleString(intlLocale(), { month: 
 
 /** What the person's bots brought in: the figures of a period, and every inquiry, order and spend as its bot submitted it. */
 export function BusinessPage() {
-  const { state, dispatch } = useStore();
+  const allBots = useStoreSelector((state) => state.bots);
+  const dispatch = useStoreDispatch();
   const back = useRef<HTMLButtonElement>(null);
   const [business, setBusiness] = useState<CrmBusiness | null>(null);
   const [failed, setFailed] = useState(false);
@@ -90,7 +93,7 @@ export function BusinessPage() {
                   <h2 className="mb-2 text-[17px] font-semibold tracking-[-0.01em] text-ink">{t("business.bots")}</h2>
                   <ul className="divide-y divide-hairline rounded-xl border border-hairline">
                     {figures.bots.map((one) => {
-                      const bot = state.bots.find((candidate) => candidate.id === one.id);
+                      const bot = allBots.find((candidate) => candidate.id === one.id);
                       return (
                         <li key={one.id} className="flex items-center gap-3 px-4 py-2.5 text-[13px]">
                           {bot ? <BotAvatar bot={bot} state="idle" size={24} animated={false} /> : <span className="size-6 shrink-0" />}
@@ -224,11 +227,12 @@ function Submissions() {
 }
 
 function Submission({ report, onChanged }: { report: CrmReport; onChanged: () => void }) {
-  const { state, dispatch } = useStore();
+  const bot = useStoreSelector((state) => state.bots.find((one) => one.id === report.bot.id));
+  const store = useStoreRef();
+  const dispatch = useStoreDispatch();
   const showThreads = useShowThreads();
   const [open, setOpen] = useState(false);
   const [error, setError] = useState(false);
-  const bot = state.bots.find((one) => one.id === report.bot.id);
   const off = report.excluded || report.stage === "cancelled";
   const panel = `submission-${report.id}`;
   const exclude = async () => {
@@ -256,7 +260,7 @@ function Submission({ report, onChanged }: { report: CrmReport; onChanged: () =>
         {report.said && <blockquote dir="auto" className="whitespace-pre-wrap border-s-2 border-hairline ps-3 text-ink">{report.said}</blockquote>}
         <p className="mt-2 text-[12px] text-ink-tertiary">{[report.quantity && t("business.quantity", { quantity: report.quantity }), t("business.ref", { ref: report.ref })].filter(Boolean).join(" · ")}</p>
         <div className="mt-2 flex flex-wrap gap-2">
-          <button type="button" className="ui-button ui-button-sm" onClick={() => openThread(dispatch, { botId: report.bot.id, threadId: report.threadId }, state, showThreads)}>{t("business.openConversation")}</button>
+          <button type="button" className="ui-button ui-button-sm" onClick={() => openThread(dispatch, { botId: report.bot.id, threadId: report.threadId }, store.state(), showThreads)}>{t("business.openConversation")}</button>
           <button type="button" className="ui-button ui-button-sm" onClick={() => void exclude()}>{t(report.excluded ? "business.include" : "business.exclude")}</button>
         </div>
         {error && <p role="alert" className="mt-2 text-[12px] text-danger">{t("crm.saveFailed")}</p>}

@@ -3,22 +3,21 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const fixture = vi.hoisted(() => ({ dispatch: vi.fn(), state: {} as Record<string, unknown>, capabilities: {} as Record<string, unknown>, needYou: false }));
-vi.mock("@/state/store", () => ({ useStore: () => ({ state: fixture.state, dispatch: fixture.dispatch }) }));
+vi.mock("@/state/store-select", () => ({
+  useStoreSelector: (selector: (state: unknown) => unknown) => selector(fixture.state),
+  useStoreDispatch: () => fixture.dispatch,
+}));
 vi.mock("./DesktopCapabilities", async (original) => ({
   ...await original<typeof import("./DesktopCapabilities")>(),
   useDesktopCapabilities: () => ({ capabilities: fixture.capabilities }),
 }));
 vi.mock("./SidebarFooterNav", () => ({ useAutomationsNeedYou: () => fixture.needYou }));
-vi.mock("./SidebarProfileMenu", async () => {
-  const { useStore } = await import("@/state/store");
-  return { useToolItems: () => (extra: { automationsNeedYou: boolean }) => {
-    const { state, dispatch } = useStore() as unknown as { state: { activeView: string }; dispatch: (action: unknown) => void };
-    return [
-      { key: "business", label: "Business", icon: null, active: state.activeView === "business", onSelect: () => dispatch({ type: "showBusiness" }) },
-      { key: "automations", label: "Automations", icon: null, active: false, attention: extra.automationsNeedYou, onSelect: () => {} },
-    ];
-  } };
-});
+vi.mock("./SidebarProfileMenu", () => ({
+  useToolItems: () => (extra: { automationsNeedYou: boolean }) => [
+    { key: "business", label: "Business", icon: null, active: fixture.state.activeView === "business", onSelect: () => fixture.dispatch({ type: "showBusiness" }) },
+    { key: "automations", label: "Automations", icon: null, active: false, attention: extra.automationsNeedYou, onSelect: () => {} },
+  ],
+}));
 
 import { ToolRail } from "./ToolRail";
 

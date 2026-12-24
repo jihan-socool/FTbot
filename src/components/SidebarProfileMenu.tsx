@@ -49,6 +49,7 @@ import { useAutomationsNeedYou } from "./SidebarFooterNav";
 import { useCloudFilesReady } from "@/lib/cloud-files";
 import { SidebarPopoverMenu, type SidebarMenuItem } from "./SidebarPopoverMenu";
 import { api, useStore, type Action, type AppSettingsSection } from "@/state/store";
+import { useStoreDispatch, useStoreSelector } from "@/state/store-select";
 import { serverCheckPhase, serverUpdateRow, type ServerUpdateCheck, type ServerUpdatePhase } from "@/lib/server-update";
 import type { CloudAccountBridge, CloudAccountState } from "../../electron/cloud-account.mjs";
 import { updaterMessage, useUpdaterState, type UpdaterState } from "@/lib/updater";
@@ -343,13 +344,14 @@ export function toolMenuItems({ activeView, automationsNeedYou, onAutomations, o
 
 /** The places Simple mode offers, for the account menu and the window's icon rail (ToolRail). */
 export function useToolItems(): (extra: { automationsNeedYou: boolean; archived?: ArchivedBots }) => SidebarMenuItem[] {
-  const { state, dispatch } = useStore();
+  const activeView = useStoreSelector((state) => state.activeView);
+  const team = useStoreSelector((state) => Boolean(state.config?.team));
+  const dispatch = useStoreDispatch();
   const filesReady = useCloudFilesReady();
   const skillBurger = useFeature("skillBurger");
-  const team = Boolean(state.config?.team);
   return (extra) => toolMenuItems({
     ...extra,
-    activeView: state.activeView,
+    activeView,
     onAutomations: () => dispatch({ type: "showRoutines", view: "list" }),
     onTeamMap: () => dispatch({ type: "showTeamMap" }),
     onFiles: filesReady ? () => dispatch({ type: "showFiles" }) : undefined,
