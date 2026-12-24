@@ -39195,7 +39195,10 @@
       "relay.settings.phone.none": "2a27710fbf5196692218085746d17648aaedb2542e6efa223233d2854edc07b2",
       "relay.settings.phone.afterSave": "35d5d6e155f51a725dafb431b80eec7b4dc1a363927ece2ffa4dfc581bf71879",
       "relay.settings.notVerified": "15133907259330dac7e0fb305768c8350396d821da7718205e12654c8cf10e96",
-      "relay.settings.skipped": "fc83d1cf60a0bb203c446b8c72e22db4418b0198d74d1b1a6676dba6cce27134"
+      "relay.settings.skipped": "fc83d1cf60a0bb203c446b8c72e22db4418b0198d74d1b1a6676dba6cce27134",
+      "remote.devices.showCustomers": "1fa2e23513e3105df1f27d28e52ca8f28d0b58071a120ba507803f3ac9e628cd",
+      "remote.devices.showCustomersDetail": "3e7b339aa124b6b7407fd1109e0b895645ea4e2c9909de581dc28c61baf9c2c2",
+      "remote.devices.customersAria": "cf80e6693462ad29f9e47a5cb4c5dcaeede2cfa0e057d0895608801b80767768"
     },
     "zh": {
       "pro.fromPrice": "7a28d86ed14ca8ca0924bf27afed43c4b8d0389007baa0256a246ea600834463",
@@ -49825,7 +49828,10 @@
       "relay.settings.phone.none": "2a27710fbf5196692218085746d17648aaedb2542e6efa223233d2854edc07b2",
       "relay.settings.phone.afterSave": "35d5d6e155f51a725dafb431b80eec7b4dc1a363927ece2ffa4dfc581bf71879",
       "relay.settings.notVerified": "15133907259330dac7e0fb305768c8350396d821da7718205e12654c8cf10e96",
-      "relay.settings.skipped": "fc83d1cf60a0bb203c446b8c72e22db4418b0198d74d1b1a6676dba6cce27134"
+      "relay.settings.skipped": "fc83d1cf60a0bb203c446b8c72e22db4418b0198d74d1b1a6676dba6cce27134",
+      "remote.devices.showCustomers": "1fa2e23513e3105df1f27d28e52ca8f28d0b58071a120ba507803f3ac9e628cd",
+      "remote.devices.showCustomersDetail": "3e7b339aa124b6b7407fd1109e0b895645ea4e2c9909de581dc28c61baf9c2c2",
+      "remote.devices.customersAria": "cf80e6693462ad29f9e47a5cb4c5dcaeede2cfa0e057d0895608801b80767768"
     },
     "zh-tw": {
       "whop.description": "1a07cf04ef17029448d3781415cbac16d54e66b821907a40d94e0e6349710e70",

@@ -9,6 +9,8 @@ export interface PhoneDevice {
   cloudDesktopAccess: boolean;
   /** Absent (older sidecars) means no browser access. */
   browserControlAccess?: boolean;
+  /** Absent (older sidecars) means no customer list. */
+  customerAccess?: boolean;
   /** "local": Wi-Fi and Tailscale only. Absent on older sidecars. */
   routes?: "any" | "local";
   /** Its first end-to-end session; a device without one is on the old, unencrypted connection. */
@@ -145,6 +147,8 @@ export type CompanionBridge = {
   pairing: (open: boolean, expectedToken?: string) => Promise<CompanionState>;
   cloudDesktop: (deviceId: string, allowed: boolean) => Promise<CompanionState>;
   browserControl: (deviceId: string, allowed: boolean) => Promise<CompanionState>;
+  /** Absent in older desktop apps. */
+  customers?: (deviceId: string, allowed: boolean) => Promise<CompanionState>;
   revoke: (deviceId: string) => Promise<CompanionState>;
   /** Absent on an app build before the encrypted connection. */
   renewPairing?: () => Promise<CompanionState>;

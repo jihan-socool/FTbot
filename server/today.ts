@@ -24,6 +24,8 @@ export interface TodayViewer {
   /** A Team Cloud: whether an ask in this conversation is this viewer's. It then holds approvals too, since each one
    * waits on the one person it is for. */
   asks?(botId: string | undefined, threadId: string): boolean;
+  /** Outside a Team Cloud: list waiting approvals too. */
+  approvals?: boolean;
 }
 
 interface RunRecord {
@@ -282,7 +284,7 @@ function needsYou(sources: TodaySources, viewer: TodayViewer, owners: Map<string
       const card = parse<QuestionCard>(row.card);
       const botId = botOf(row);
       if (!card || !botId || card.outboundRequest || card.quotaSwitch || card.teamMemoryRequest || card.autoApplied) continue;
-      const approval = viewer.asks !== undefined && (card.requestType === "permission" || Boolean(card.tool));
+      const approval = (viewer.asks !== undefined || viewer.approvals === true) && (card.requestType === "permission" || Boolean(card.tool));
       if (!(approval || isPersistentQuestionCard(card)) || (viewer.asks && !viewer.asks(botId, row.threadId))) continue;
       const earlier = card.requestId ? askedIn.get(card.requestId) : undefined;
       if (earlier && earlier !== `question:${row.threadId}`) items.delete(earlier);

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { denyReason, isBrowserControlAccess, isCloudDesktopAccess, isCompanionNotice } from "../src/routes.ts";
+import { denyReason, isBrowserControlAccess, isCloudDesktopAccess, isCompanionNotice, isCustomerRead } from "../src/routes.ts";
 
 const ask = (method: string, path: string, authenticated = true) =>
   denyReason({ method, path, authenticated });
@@ -481,6 +481,27 @@ describe("what it may not", () => {
       expect(allowed("POST", path), path).toBe(false);
       expect(allowed("DELETE", path), path).toBe(false);
     }
+  });
+});
+
+describe("customers and what needs the person", () => {
+  it("lets a phone read the customer list and one customer, and change nothing", () => {
+    for (const path of ["/api/crm/customers", "/api/crm/customers/c-1", "/api/crm/business", "/api/crm/reports"]) {
+      expect(allowed("GET", path), path).toBe(true);
+      expect(isCustomerRead("GET", path), path).toBe(true);
+    }
+    for (const [method, path] of [
+      ["POST", "/api/crm/customers"], ["PATCH", "/api/crm/customers/c-1"], ["DELETE", "/api/crm/customers/c-1"],
+      ["POST", "/api/crm/customers/c-1/notes"], ["POST", "/api/crm/customers/c-1/payments"], ["PATCH", "/api/crm/payments/p-1"],
+      ["GET", "/api/crm/customers/c-1/../../config"], ["GET", "/api/crm/payments/p-1"],
+      ["PATCH", "/api/crm/reports/r-1"], ["POST", "/api/crm/reports"],
+    ]) expect(allowed(method, path), `${method} ${path}`).toBe(false);
+  });
+
+  it("lets a phone read what waits on the person, without a capability", () => {
+    expect(allowed("GET", "/api/needs-you")).toBe(true);
+    expect(allowed("POST", "/api/needs-you")).toBe(false);
+    expect(isCustomerRead("GET", "/api/needs-you")).toBe(false);
   });
 });
 

@@ -20,6 +20,8 @@ export interface DeviceRecord {
    * person's real accounts is a different risk from a disposable VM. Off on
    * every new and migrated device until the computer owner enables it. */
   browserControlAccess: boolean;
+  /** Reading the customer list. Off on every new and migrated device until the computer owner enables it. */
+  customerAccess: boolean;
   /** "local": Wi-Fi and Tailscale only. The relay never admits it and its psk is never tried there. */
   routes: DeviceRoutes;
   /** First end-to-end encrypted session. From then on its token is refused on the plain listener. */
@@ -108,6 +110,7 @@ function normalizeDevice(record: Partial<DeviceRecord> & { id: string; tokenHash
     lastSeenAt: timestamp(record.lastSeenAt, createdAt),
     cloudDesktopAccess: record.cloudDesktopAccess === true,
     browserControlAccess: record.browserControlAccess === true,
+    customerAccess: record.customerAccess === true,
     routes: record.routes === "local" ? "local" : "any",
     ...(typeof record.e2eAt === "number" && record.e2eAt > 0 ? { e2eAt: record.e2eAt } : {}),
   };
@@ -349,6 +352,7 @@ export class DeviceRegistry {
       lastSeenAt: Date.now(),
       cloudDesktopAccess: false,
       browserControlAccess: false,
+      customerAccess: false,
       // The owner's restriction carries over; a grant never does.
       routes: replaced?.routes ?? "any",
     };
@@ -484,6 +488,20 @@ export class DeviceRegistry {
       this.persist();
     } catch (error) {
       device.browserControlAccess = previous;
+      throw error;
+    }
+    return true;
+  }
+
+  setCustomerAccess(id: string, allowed: boolean): boolean {
+    const device = this.devices.find((candidate) => candidate.id === id);
+    if (!device) return false;
+    const previous = device.customerAccess;
+    device.customerAccess = allowed;
+    try {
+      this.persist();
+    } catch (error) {
+      device.customerAccess = previous;
       throw error;
     }
     return true;

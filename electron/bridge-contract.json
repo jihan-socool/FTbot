@@ -82,6 +82,7 @@
   "companion",
   "companion.browserControl",
   "companion.cloudDesktop",
+  "companion.customers",
   "companion.keepAwake",
   "companion.pairing",
   "companion.refreshTailscale",
