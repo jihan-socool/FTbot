@@ -5,8 +5,10 @@ import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { afterEach, describe, expect, it } from "vitest";
 
+import type { CrmReport } from "../../shared/crm-reports.ts";
 import type { RequestAuth } from "../request-auth.ts";
 import { PASS, type RouteContext } from "../routes/table.ts";
+import { submitCrmReport } from "./report-routes.ts";
 import { createCrmRoutes, createCrmToolRoutes } from "./routes.ts";
 import { lazyCrmStore, openCrmStore, type CrmStore } from "./store.ts";
 
@@ -195,19 +197,51 @@ describe("a bot saving a customer", () => {
 });
 
 describe("CRM store", () => {
-  it("opens a crm.db from before the next step and the last contact", () => {
+  it("opens a crm.db from before the Business board with its customers, tags, notes and payments", () => {
     const dir = freshDir();
     const old = new DatabaseSync(join(dir, "crm.db"));
-    old.exec(`CREATE TABLE crm_customers (id TEXT PRIMARY KEY, number INTEGER NOT NULL UNIQUE, name TEXT NOT NULL, status TEXT NOT NULL,
-      email TEXT NOT NULL DEFAULT '', phone TEXT NOT NULL DEFAULT '', country TEXT NOT NULL DEFAULT '', channel TEXT NOT NULL DEFAULT '',
-      notes TEXT NOT NULL DEFAULT '', created_by TEXT NOT NULL, created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL);
-      INSERT INTO crm_customers (id, number, name, status, created_by, created_at, updated_at) VALUES ('c1', 1, 'Kept', 'customer', '{}', 5, 5)`);
+    old.exec(`CREATE TABLE crm_counter (one INTEGER PRIMARY KEY CHECK(one = 1), value INTEGER NOT NULL CHECK(value >= 0));
+      CREATE TABLE crm_customers (id TEXT PRIMARY KEY, number INTEGER NOT NULL UNIQUE, name TEXT NOT NULL,
+        status TEXT NOT NULL CHECK(status IN ('lead', 'customer', 'former')), email TEXT NOT NULL DEFAULT '', phone TEXT NOT NULL DEFAULT '',
+        country TEXT NOT NULL DEFAULT '', channel TEXT NOT NULL DEFAULT '', notes TEXT NOT NULL DEFAULT '', created_by TEXT NOT NULL,
+        created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL);
+      CREATE TABLE crm_tags (customer_id TEXT NOT NULL REFERENCES crm_customers(id) ON DELETE CASCADE, tag TEXT NOT NULL COLLATE NOCASE, PRIMARY KEY (customer_id, tag));
+      CREATE TABLE crm_notes (id TEXT PRIMARY KEY, customer_id TEXT NOT NULL REFERENCES crm_customers(id) ON DELETE CASCADE, text TEXT NOT NULL, by TEXT NOT NULL, at INTEGER NOT NULL);
+      CREATE TABLE crm_payments (id TEXT PRIMARY KEY, customer_id TEXT NOT NULL REFERENCES crm_customers(id) ON DELETE CASCADE, label TEXT NOT NULL,
+        amount INTEGER NOT NULL CHECK(amount >= 0), currency TEXT NOT NULL, due_on TEXT, paid_at INTEGER, created_by TEXT NOT NULL, created_at INTEGER NOT NULL);
+      INSERT INTO crm_counter VALUES (1, 1);
+      INSERT INTO crm_customers (id, number, name, status, phone, created_by, created_at, updated_at) VALUES ('c1', 1, 'Kept', 'customer', '+81 90 1234 5678', '{}', 5, 5);
+      INSERT INTO crm_tags VALUES ('c1', 'vip');
+      INSERT INTO crm_notes VALUES ('n1', 'c1', 'Wants navy', '{"kind":"bot","name":"Sales"}', 6);
+      INSERT INTO crm_payments VALUES ('p1', 'c1', 'Deposit', 5000, 'USD', '2026-01-31', NULL, '{}', 7), ('p2', 'c1', 'Sample', 900, 'EUR', NULL, 8, '{}', 8)`);
     old.close();
     for (let time = 0; time < 2; time += 1) {
       const crm = openCrmStore(dir);
-      expect(crm.list().customers).toEqual([expect.objectContaining({ name: "Kept", stage: null, lastContactAt: null })]);
+      expect(crm.detail("c1")).toMatchObject({
+        customer: { name: "Kept", number: 1, stage: null, lastContactAt: null, tags: ["vip"], openPayments: 1, latestNote: { text: "Wants navy" } },
+        notes: [{ id: "n1", text: "Wants navy", by: { kind: "bot", name: "Sales" }, at: 6 }],
+        payments: [{ id: "p2", amount: 900, currency: "EUR", dueOn: null, paidAt: 8 }, { id: "p1", amount: 5_000, currency: "USD", dueOn: "2026-01-31", paidAt: null }],
+        reports: [],
+      });
       crm.close();
     }
+  });
+
+  it("opens a crm.db whose submissions don't say yet which stage an order replaced", () => {
+    const dir = freshDir();
+    const by = { id: "b1", name: "Sales" };
+    const first = openCrmStore(dir);
+    const { report } = submitCrmReport(first, by, "t1", { kind: "inquiry", customer: { name: "Kept" }, what: "Caps", said: "Price?", ref: "1", at: "2026-01-02T03:04:05Z" }).body as { report: CrmReport };
+    first.close();
+    const old = new DatabaseSync(join(dir, "crm.db"));
+    old.exec("ALTER TABLE crm_reports DROP COLUMN stage_before_order");
+    old.close();
+    const crm = openCrmStore(dir);
+    opened.push(crm);
+    const order = { kind: "order", ref: "2", customerId: report.customer!.id, inquiryId: report.id, what: "Caps", said: "Yes", amount: "1", currency: "USD", at: "2026-01-03T03:04:05Z" };
+    expect(submitCrmReport(crm, by, "t1", order).status).toBe(201);
+    submitCrmReport(crm, by, "t1", { kind: "order", ref: "2", stage: "cancelled" });
+    expect(crm.reports.report(report.id)!.stage).toBe("open");
   });
 
   it("tells of every change once it is saved, and of nothing else", () => {

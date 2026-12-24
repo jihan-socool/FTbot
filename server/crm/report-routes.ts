@@ -102,6 +102,13 @@ function aboutAnother(crm: CrmStore, input: Submission, before: CrmReport): bool
   return input.customer !== undefined && !crm.matching({ ...input.customer, channel: before.app }).some((one) => one.id === customerId);
 }
 
+/** Why an order can't be linked to `inquiry`: only an inquiry known to be the order's own customer's is ever marked by it. */
+function linkRefusal(inquiry: CrmReport | null, customerId: string | null | undefined): CrmAnswer | null {
+  if (!inquiry || (customerId && inquiry.customer?.id === customerId)) return null;
+  const asker = inquiry.customer?.id ? `${inquiry.customer.name}, customerId ${inquiry.customer.id}` : "a customer who was deleted";
+  return refuse(409, `inquiryId: That inquiry is from ${asker}, and this order is not known to be theirs. Send the id of an inquiry from the order's own customer, or leave inquiryId out.`);
+}
+
 export function submitCrmReport(crm: CrmStore, bot: { id: string; name: string }, threadId: string, raw: unknown): CrmAnswer {
   const parsed = submitSchema.safeParse(raw);
   if (!parsed.success) return refuse(400, problem(parsed.error));
@@ -121,7 +128,7 @@ export function submitCrmReport(crm: CrmStore, bot: { id: string; name: string }
   }
   const fields = changedFields(input, before);
   if (typeof fields === "string") return refuse(400, fields);
-  if (before) return { status: 200, body: { report: reports.update(before.id, fields), created: false } };
+  if (before) return linkRefusal(inquiry, before.customer?.id) ?? { status: 200, body: { report: reports.update(before.id, fields), created: false } };
 
   const { what, at } = fields;
   const { ref } = input;
@@ -142,6 +149,8 @@ export function submitCrmReport(crm: CrmStore, bot: { id: string; name: string }
       customerId = known[0]?.id ?? null;
     }
   }
+  const unlinked = linkRefusal(inquiry, customerId);
+  if (unlinked) return unlinked;
   const next = {
     kind, ref, bot, threadId, what, at,
     stage: fields.stage ?? FIRST_STAGE[kind],

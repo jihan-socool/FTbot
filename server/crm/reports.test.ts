@@ -113,6 +113,152 @@ describe("what a bot submits", () => {
   });
 });
 
+describe("an order and the inquiry it came from", () => {
+  const alice = { name: "Alice", phone: "+1 555 010 0001" };
+  const bob = { name: "Bob", phone: "+1 555 010 0002" };
+  function two() {
+    const shop = setup();
+    const { crm, submit } = shop;
+    const asked = submit({ ...inquiry, customer: alice, ref: "alice-asks", stage: "quoted" }).report;
+    const bobAsked = submit({ ...inquiry, customer: bob, ref: "bob-asks" }).report;
+    const everything = () => ({ customers: crm.list().customers, reports: crm.reports.list().reports, business: crm.reports.business() });
+    const stage = (id: string) => crm.reports.report(id)!.stage;
+    return { ...shop, asked, bobAsked, everything, stage, aliceId: asked.customer!.id!, bobId: bobAsked.customer!.id! };
+  }
+  type Shop = ReturnType<typeof two>;
+
+  describe("belong to one customer", () => {
+    const refusedUntouched = ({ everything, submit }: Shop, body: Record<string, unknown>) => {
+      const before = everything();
+      expect(submit(body)).toMatchObject({ status: 409, error: expect.stringContaining("inquiryId") });
+      expect(everything()).toEqual(before);
+    };
+
+    it.each([
+      ["a known customer by id", ({ bobId }: Shop) => ({ customerId: bobId })],
+      ["a known customer by name", () => ({ customer: bob })],
+      ["a customer nobody has met", () => ({ customer: { name: "Carol", phone: "+1 555 010 0003" } })],
+    ])("refuses a new order that names another customer's inquiry: %s", (_who, customer) => {
+      const shop = two();
+      refusedUntouched(shop, { ...order, ...customer(shop), inquiryId: shop.asked.id });
+    });
+
+    it("refuses to move an order to another customer's inquiry, by its id or by its app and ref", () => {
+      const shop = two();
+      const placed = shop.submit({ ...order, customerId: shop.bobId, inquiryId: shop.bobAsked.id }).report;
+      refusedUntouched(shop, { kind: "order", id: placed.id, inquiryId: shop.asked.id, amount: "1" });
+      refusedUntouched(shop, { kind: "order", id: placed.id, customerId: shop.aliceId, inquiryId: shop.asked.id });
+      refusedUntouched(shop, { kind: "order", app: order.app, ref: order.ref, inquiryId: shop.asked.id, amount: "1" });
+    });
+
+    it("refuses a link nobody can check, once either customer is deleted", () => {
+      const shop = two();
+      const placed = shop.submit({ ...order, customerId: shop.bobId, inquiryId: shop.bobAsked.id }).report;
+      shop.crm.remove(shop.aliceId);
+      refusedUntouched(shop, { ...order, ref: "wa-20", amount: "7", customerId: shop.bobId, inquiryId: shop.asked.id });
+      shop.crm.remove(shop.bobId);
+      refusedUntouched(shop, { kind: "order", id: placed.id, inquiryId: shop.asked.id });
+    });
+
+    it("links the same customer's order on all three paths", () => {
+      const { submit, asked, aliceId, stage } = two();
+      expect(submit({ ...order, customerId: aliceId, inquiryId: asked.id })).toMatchObject({ status: 201, report: { inquiryId: asked.id, customer: { id: aliceId } } });
+      expect(stage(asked.id)).toBe("ordered");
+      const later = submit({ ...inquiry, customer: alice, ref: "alice-asks-again", separate: true }).report;
+      expect(submit({ kind: "order", app: order.app, ref: order.ref, inquiryId: later.id })).toMatchObject({ status: 200, report: { inquiryId: later.id } });
+      expect([stage(asked.id), stage(later.id)]).toEqual(["quoted", "ordered"]);
+      expect(submit({ kind: "order", id: submit({ kind: "order", app: order.app, ref: order.ref }).report.id, inquiryId: asked.id })).toMatchObject({ status: 200, report: { inquiryId: asked.id } });
+      expect([stage(asked.id), stage(later.id)]).toEqual(["ordered", "open"]);
+    });
+  });
+
+  describe("after the order is cancelled", () => {
+    const placeFor = ({ submit, aliceId, asked }: Shop, extra: Record<string, unknown> = {}) => submit({ ...order, customerId: aliceId, inquiryId: asked.id, ...extra }).report;
+    const cancel = ({ submit }: Shop, id: string) => expect(submit({ kind: "order", id, stage: "cancelled" }).status).toBe(200);
+
+    it.each(["open", "quoted", "lost"])("puts an inquiry that was %s back there, takes the money out, and keeps the history", (stage) => {
+      const shop = two();
+      shop.submit({ kind: "inquiry", id: shop.asked.id, stage });
+      const bobs = shop.submit({ ...order, customerId: shop.bobId, inquiryId: shop.bobAsked.id, ref: "bob-orders", amount: "10" }).report;
+      const placed = placeFor(shop);
+      expect(shop.stage(shop.asked.id)).toBe("ordered");
+      cancel(shop, placed.id);
+      expect(shop.stage(shop.asked.id)).toBe(stage);
+      expect([shop.stage(shop.bobAsked.id), shop.stage(bobs.id)]).toEqual(["ordered", "confirmed"]);
+      expect(shop.crm.reports.business().periods[2]!.money).toMatchObject([{ currency: "USD", ordered: 1_000, orders: 1 }]);
+      expect(shop.crm.detail(shop.aliceId)!.reports.map((one) => [one.kind, one.stage])).toEqual([["order", "cancelled"], ["inquiry", stage]]);
+    });
+
+    it("does nothing more when cancelled again, and marks the inquiry again when the order is back on", () => {
+      const shop = two();
+      const placed = placeFor(shop);
+      cancel(shop, placed.id);
+      shop.submit({ kind: "inquiry", id: shop.asked.id, stage: "lost" });
+      cancel(shop, placed.id);
+      expect(shop.stage(shop.asked.id)).toBe("lost");
+      shop.submit({ kind: "inquiry", id: shop.asked.id, stage: "open" });
+      shop.submit({ kind: "order", id: placed.id, stage: "confirmed" });
+      expect(shop.stage(shop.asked.id)).toBe("ordered");
+      cancel(shop, placed.id);
+      expect(shop.stage(shop.asked.id)).toBe("open");
+    });
+
+    it("stays ordered until the last of two orders is cancelled", () => {
+      const shop = two();
+      const [first, second] = [placeFor(shop), placeFor(shop, { ref: "wa-10", amount: "20" })];
+      cancel(shop, first.id);
+      expect(shop.stage(shop.asked.id)).toBe("ordered");
+      cancel(shop, second.id);
+      expect(shop.stage(shop.asked.id)).toBe("quoted");
+    });
+
+    it("keeps what was decided about the inquiry later, also when the order only changes", () => {
+      const shop = two();
+      const placed = placeFor(shop);
+      shop.submit({ kind: "inquiry", id: shop.asked.id, stage: "lost" });
+      shop.submit({ kind: "order", id: placed.id, amount: "4900" });
+      expect(shop.stage(shop.asked.id)).toBe("lost");
+      cancel(shop, placed.id);
+      expect(shop.stage(shop.asked.id)).toBe("lost");
+    });
+
+    it("keeps an inquiry ordered that was said to be ordered before any order, but not one that only repeats it", () => {
+      const said = two();
+      said.submit({ kind: "inquiry", id: said.asked.id, stage: "ordered" });
+      cancel(said, placeFor(said).id);
+      expect(said.stage(said.asked.id)).toBe("ordered");
+
+      const repeated = two();
+      const placed = placeFor(repeated);
+      repeated.submit({ kind: "inquiry", id: repeated.asked.id, stage: "ordered" });
+      cancel(repeated, placed.id);
+      expect(repeated.stage(repeated.asked.id)).toBe("quoted");
+    });
+
+    it("is not what leaving an order out of the figures does", async () => {
+      const shop = two();
+      const placed = placeFor(shop);
+      await shop.get(`/api/crm/reports/${placed.id}`, "PATCH", { excluded: true });
+      expect([shop.stage(placed.id), shop.stage(shop.asked.id)]).toEqual(["confirmed", "ordered"]);
+      const second = placeFor(shop, { ref: "wa-10", amount: "20" });
+      cancel(shop, second.id);
+      expect(shop.stage(shop.asked.id)).toBe("ordered");
+      cancel(shop, placed.id);
+      expect(shop.stage(shop.asked.id)).toBe("quoted");
+      await shop.get(`/api/crm/reports/${placed.id}`, "PATCH", { excluded: false });
+      expect([shop.stage(placed.id), shop.stage(shop.asked.id)]).toEqual(["cancelled", "quoted"]);
+    });
+
+    it("puts the inquiry back even when its customer was deleted since", () => {
+      const shop = two();
+      const placed = placeFor(shop);
+      shop.crm.remove(shop.aliceId);
+      cancel(shop, placed.id);
+      expect(shop.stage(shop.asked.id)).toBe("quoted");
+    });
+  });
+});
+
 describe("the Business board's figures", () => {
   const at = (days: number) => iso(NOW - days * DAY);
   const shown = (business: CrmBusiness, period: CrmPeriod) => business.periods.find((one) => one.period === period)!;

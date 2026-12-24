@@ -24,6 +24,7 @@ CREATE TABLE IF NOT EXISTS crm_reports (
   source TEXT NOT NULL,
   ref TEXT NOT NULL,
   inquiry_id TEXT REFERENCES crm_reports(id) ON DELETE SET NULL,
+  stage_before_order TEXT,
   bot_id TEXT NOT NULL,
   bot_name TEXT NOT NULL,
   thread_id TEXT NOT NULL,
@@ -34,6 +35,7 @@ CREATE TABLE IF NOT EXISTS crm_reports (
 );
 CREATE INDEX IF NOT EXISTS crm_reports_at ON crm_reports(at DESC);
 CREATE INDEX IF NOT EXISTS crm_reports_customer ON crm_reports(customer_id, at);
+CREATE INDEX IF NOT EXISTS crm_reports_inquiry ON crm_reports(inquiry_id);
 `;
 
 const DAY_MS = 86_400_000;
@@ -143,7 +145,25 @@ export function openCrmReports(db: DatabaseSync, now: () => number, change: <T>(
     db.prepare("UPDATE crm_customers SET last_contact_at = MAX(COALESCE(last_contact_at, 0), ?), updated_at = ? WHERE id = ?").run(saved.at, now(), id);
     if (saved.kind !== "order" || saved.stage !== "confirmed") return;
     db.prepare("UPDATE crm_customers SET status = 'customer' WHERE id = ? AND status = 'lead'").run(id);
-    if (saved.inquiryId) db.prepare("UPDATE crm_reports SET stage = 'ordered', updated_at = ? WHERE id = ? AND kind = 'inquiry'").run(now(), saved.inquiryId);
+  };
+
+  /** The inquiry a confirmed order answers. Leaving the order out of the figures doesn't change that. */
+  const answeredBy = (order: CrmReport | null) => (order?.kind === "order" && order.stage === "confirmed" ? order.inquiryId : null);
+
+  /** Marks an inquiry ordered while a confirmed order of the same customer answers it. `stage_before_order` holds the
+   * stage this replaced, and is null whenever 'ordered' was someone's own word. */
+  const followOrder = (before: CrmReport | null, saved: CrmReport) => {
+    const [left, taken] = [answeredBy(before), answeredBy(saved)];
+    if (left === taken) return;
+    if (left) {
+      db.prepare(`UPDATE crm_reports SET stage = stage_before_order, stage_before_order = NULL, updated_at = ?
+        WHERE id = ? AND stage = 'ordered' AND stage_before_order IS NOT NULL
+        AND NOT EXISTS (SELECT 1 FROM crm_reports o WHERE o.inquiry_id = crm_reports.id AND o.kind = 'order' AND o.stage = 'confirmed')`).run(now(), left);
+    }
+    if (taken) {
+      db.prepare(`UPDATE crm_reports SET stage_before_order = stage, stage = 'ordered', updated_at = ?
+        WHERE id = ? AND kind = 'inquiry' AND stage <> 'ordered' AND customer_id = ?`).run(now(), taken, saved.customer?.id ?? null);
+    }
   };
 
   const openInquiries = (customerId: string) =>
@@ -182,18 +202,22 @@ export function openCrmReports(db: DatabaseSync, now: () => number, change: <T>(
           .run(id, next.kind, next.app, sourceOf(next.app), next.ref, name, next.bot.id, next.bot.name, next.threadId, at, at, ...FIELDS.map((field) => fields[field]));
         const saved = report(id)!;
         noteCustomer(saved);
+        followOrder(null, saved);
         return saved;
       });
     },
 
     update(id: string, patch: Partial<Omit<ReportFields, "customerId">>): CrmReport | null {
-      if (!report(id)) return null;
+      const before = report(id);
+      if (!before) return null;
       return change(() => {
         const fields = FIELDS.filter((field) => field !== "customerId" && patch[field] !== undefined) as (keyof typeof patch)[];
         db.prepare(`UPDATE crm_reports SET ${[...fields.map((field) => `${COLUMNS[field]} = ?`), "updated_at = ?"].join(", ")} WHERE id = ?`)
           .run(...fields.map((field) => patch[field]!), now(), id);
         const saved = report(id)!;
+        if (saved.stage !== before.stage) db.prepare("UPDATE crm_reports SET stage_before_order = NULL WHERE id = ?").run(id);
         noteCustomer(saved);
+        followOrder(before, saved);
         return saved;
       });
     },

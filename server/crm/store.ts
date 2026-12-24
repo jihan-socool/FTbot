@@ -56,7 +56,10 @@ CREATE TABLE IF NOT EXISTS crm_payments (
 CREATE INDEX IF NOT EXISTS crm_payments_customer ON crm_payments(customer_id, created_at);
 `;
 
-const ADDED_COLUMNS = { stage: "TEXT", last_contact_at: "INTEGER" } as const;
+const ADDED_COLUMNS = {
+  crm_customers: { stage: "TEXT", last_contact_at: "INTEGER" },
+  crm_reports: { stage_before_order: "TEXT" },
+} as const;
 
 export interface CrmFields {
   name: string;
@@ -139,8 +142,10 @@ export function openCrmStore(dataDir: string, now: () => number = Date.now, chan
   db.function("crm_fold", { deterministic: true }, (value) => String(value ?? "").toLowerCase());
   db.exec(SCHEMA);
   db.exec(REPORTS_SCHEMA);
-  const present = new Set((db.prepare("PRAGMA table_info(crm_customers)").all() as Row[]).map((column) => String(column.name)));
-  for (const [column, type] of Object.entries(ADDED_COLUMNS)) if (!present.has(column)) db.exec(`ALTER TABLE crm_customers ADD COLUMN ${column} ${type}`);
+  for (const [table, columns] of Object.entries(ADDED_COLUMNS)) {
+    const present = new Set((db.prepare(`PRAGMA table_info(${table})`).all() as Row[]).map((column) => String(column.name)));
+    for (const [column, type] of Object.entries(columns)) if (!present.has(column)) db.exec(`ALTER TABLE ${table} ADD COLUMN ${column} ${type}`);
+  }
 
   const change = <T>(work: () => T): T => {
     let out: T;
