@@ -5935,6 +5935,8 @@
   "sidebar.update.restartAction": "Khởi động lại",
   "sidebar.update.retryAction": "Thử lại",
   "sidebar.nav.publishedApps": "Ứng dụng đã xuất bản",
+  "sidebar.nav.crm": "Khách hàng",
+  "business.title": "Kinh doanh",
   "sidebar.nav.teamFiles": "Tệp của nhóm",
   "settings.followUp.subtitle": "Đưa vào sẽ thêm tin nhắn vào việc bot đang làm; xếp hàng sẽ chạy khi lượt kết thúc. {key} làm cách còn lại cho một tin nhắn, và mũi tên cạnh Gửi cũng có thể bắt đầu lại lượt. Chỉ trên thiết bị này.",
   "settings.openAtLogin.subtitle": "Mở {app} khi bạn đăng nhập vào máy tính này, để bot và quy trình sẵn sàng mà không cần tự mở.",

@@ -1,7 +1,13 @@
 // The customer list (CRM) of this server: the wire types of /api/crm and of the crm_* agent tools.
 
+import type { CrmReport } from "./crm-reports.ts";
+
 export const CRM_STATUSES = ["lead", "customer", "former"] as const;
 export type CrmStatus = (typeof CRM_STATUSES)[number];
+
+/** What the person owes a customer next; `followed-up` waits on the customer. */
+export const CRM_STAGES = ["to-reply", "to-quote", "to-sample", "followed-up"] as const;
+export type CrmStage = (typeof CRM_STAGES)[number];
 
 export const CRM_LIMITS = {
   name: 200,
@@ -27,6 +33,8 @@ export interface CrmCustomer {
   number: number;
   name: string;
   status: CrmStatus;
+  /** Null when nobody set one. */
+  stage: CrmStage | null;
   email: string;
   phone: string;
   country: string;
@@ -36,6 +44,10 @@ export interface CrmCustomer {
   tags: string[];
   /** Payments not marked paid. */
   openPayments: number;
+  /** When someone last spoke with the customer, as a person or bot recorded it; null when nobody did. Editing the record
+   * never moves it. */
+  lastContactAt: number | null;
+  latestNote: Pick<CrmNote, "text" | "by" | "at"> | null;
   createdBy: CrmAuthor;
   createdAt: number;
   updatedAt: number;
@@ -68,6 +80,8 @@ export interface CrmCustomerDetail {
   customer: CrmCustomer;
   payments: CrmPayment[];
   notes: CrmNote[];
+  /** What bots submitted about this customer, latest first. */
+  reports: CrmReport[];
 }
 
 /** GET /api/crm/customers: the customers that match, newest change first, and every tag in use. */
@@ -76,6 +90,8 @@ export interface CrmList {
   tags: string[];
   /** More customers match than this page shows. */
   more: boolean;
+  /** Reads the next page as `?cursor=`; null on the last one. */
+  nextCursor: string | null;
 }
 
 export const CRM_AMOUNT = /^\d{1,12}(?:\.\d{1,3})?$/;

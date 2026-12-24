@@ -4,7 +4,8 @@ import { chmodSync, closeSync, mkdirSync, openSync } from "node:fs";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 
-import { CRM_LIMITS, type CrmAuthor, type CrmCustomer, type CrmCustomerDetail, type CrmList, type CrmNote, type CrmPayment, type CrmStatus } from "../../shared/crm.ts";
+import { CRM_LIMITS, type CrmAuthor, type CrmCustomer, type CrmCustomerDetail, type CrmList, type CrmNote, type CrmPayment, type CrmStage, type CrmStatus } from "../../shared/crm.ts";
+import { openCrmReports, REPORTS_SCHEMA } from "./reports.ts";
 
 const SCHEMA = `
 CREATE TABLE IF NOT EXISTS crm_counter (
@@ -55,9 +56,16 @@ CREATE TABLE IF NOT EXISTS crm_payments (
 CREATE INDEX IF NOT EXISTS crm_payments_customer ON crm_payments(customer_id, created_at);
 `;
 
+const ADDED_COLUMNS = {
+  crm_customers: { stage: "TEXT", last_contact_at: "INTEGER" },
+  crm_reports: { stage_before_order: "TEXT" },
+} as const;
+
 export interface CrmFields {
   name: string;
   status: CrmStatus;
+  stage?: CrmStage | null;
+  lastContactAt?: number | null;
   email: string;
   phone: string;
   country: string;
@@ -70,6 +78,18 @@ export interface CrmQuery {
   status?: CrmStatus;
   tag?: string;
   limit?: number;
+  after?: CrmPosition;
+}
+
+/** A customer's place in the list, newest change first. */
+export interface CrmPosition {
+  updatedAt: number;
+  number: number;
+}
+
+export function parseCrmCursor(cursor: string): CrmPosition | null {
+  const match = /^(\d{1,15})\.(\d{1,15})$/.exec(cursor);
+  return match ? { updatedAt: Number(match[1]), number: Number(match[2]) } : null;
 }
 
 export interface NewPayment {
@@ -81,7 +101,11 @@ export interface NewPayment {
 }
 
 type Row = Record<string, unknown>;
-const FIELD_COLUMNS = ["name", "status", "email", "phone", "country", "channel", "notes"] as const;
+const FIELD_COLUMNS = {
+  name: "name", status: "status", stage: "stage", email: "email", phone: "phone", country: "country", channel: "channel", notes: "notes",
+  lastContactAt: "last_contact_at",
+} as const satisfies Record<keyof Required<CrmFields>, string>;
+const FIELDS = Object.keys(FIELD_COLUMNS) as (keyof CrmFields)[];
 
 const author = (json: unknown): CrmAuthor => {
   try {
@@ -105,7 +129,7 @@ export function cleanTags(tags: readonly string[]): string[] {
 
 export type CrmStore = ReturnType<typeof openCrmStore>;
 
-export function openCrmStore(dataDir: string, now: () => number = Date.now) {
+export function openCrmStore(dataDir: string, now: () => number = Date.now, changed: () => void = () => {}) {
   const file = dataDir === ":memory:" ? ":memory:" : join(dataDir, "crm.db");
   if (file !== ":memory:") {
     mkdirSync(dataDir, { recursive: true, mode: 0o700 });
@@ -117,17 +141,24 @@ export function openCrmStore(dataDir: string, now: () => number = Date.now) {
   db.exec("PRAGMA foreign_keys = ON");
   db.function("crm_fold", { deterministic: true }, (value) => String(value ?? "").toLowerCase());
   db.exec(SCHEMA);
+  db.exec(REPORTS_SCHEMA);
+  for (const [table, columns] of Object.entries(ADDED_COLUMNS)) {
+    const present = new Set((db.prepare(`PRAGMA table_info(${table})`).all() as Row[]).map((column) => String(column.name)));
+    for (const [column, type] of Object.entries(columns)) if (!present.has(column)) db.exec(`ALTER TABLE ${table} ADD COLUMN ${column} ${type}`);
+  }
 
-  const transaction = <T>(work: () => T): T => {
+  const change = <T>(work: () => T): T => {
+    let out: T;
     db.exec("BEGIN IMMEDIATE");
     try {
-      const out = work();
+      out = work();
       db.exec("COMMIT");
-      return out;
     } catch (error) {
       db.exec("ROLLBACK");
       throw error;
     }
+    changed();
+    return out;
   };
 
   const tagsOf = (id: string): string[] =>
@@ -138,6 +169,7 @@ export function openCrmStore(dataDir: string, now: () => number = Date.now) {
     number: Number(row.number),
     name: String(row.name),
     status: row.status as CrmStatus,
+    stage: row.stage as CrmStage | null,
     email: String(row.email),
     phone: String(row.phone),
     country: String(row.country),
@@ -145,6 +177,8 @@ export function openCrmStore(dataDir: string, now: () => number = Date.now) {
     notes: String(row.notes),
     tags: tagsOf(String(row.id)),
     openPayments: Number(row.open_payments ?? 0),
+    lastContactAt: row.last_contact_at === null ? null : Number(row.last_contact_at),
+    latestNote: row.note_text === null ? null : { text: String(row.note_text), by: author(row.note_by), at: Number(row.note_at) },
     createdBy: author(row.created_by),
     createdAt: Number(row.created_at),
     updatedAt: Number(row.updated_at),
@@ -162,8 +196,9 @@ export function openCrmStore(dataDir: string, now: () => number = Date.now) {
     createdAt: Number(row.created_at),
   });
 
-  const SELECT_CUSTOMER = `SELECT c.*, (SELECT COUNT(*) FROM crm_payments p WHERE p.customer_id = c.id AND p.paid_at IS NULL) AS open_payments
-    FROM crm_customers c`;
+  const SELECT_CUSTOMER = `SELECT c.*, (SELECT COUNT(*) FROM crm_payments p WHERE p.customer_id = c.id AND p.paid_at IS NULL) AS open_payments,
+    n.text AS note_text, n.by AS note_by, n.at AS note_at
+    FROM crm_customers c LEFT JOIN crm_notes n ON n.id = (SELECT id FROM crm_notes WHERE customer_id = c.id ORDER BY at DESC, rowid DESC LIMIT 1)`;
 
   const customer = (id: string): CrmCustomer | null => {
     const row = db.prepare(`${SELECT_CUSTOMER} WHERE c.id = ?`).get(id) as Row | undefined;
@@ -178,7 +213,38 @@ export function openCrmStore(dataDir: string, now: () => number = Date.now) {
 
   const touch = (id: string) => db.prepare("UPDATE crm_customers SET updated_at = ? WHERE id = ?").run(now(), id);
 
+  const insert = (fields: CrmFields, tags: readonly string[], by: CrmAuthor): string => {
+    const id = randomUUID();
+    db.prepare("UPDATE crm_counter SET value = value + 1 WHERE one = 1").run();
+    const { value } = db.prepare("SELECT value FROM crm_counter WHERE one = 1").get() as { value: number };
+    const at = now();
+    db.prepare(`INSERT INTO crm_customers (id, number, ${FIELDS.map((field) => FIELD_COLUMNS[field]).join(", ")}, created_by, created_at, updated_at)
+      VALUES (?, ?, ${FIELDS.map(() => "?").join(", ")}, ?, ?, ?)`)
+      .run(id, value, ...FIELDS.map((field) => fields[field] ?? null), JSON.stringify(by), at, at);
+    writeTags(id, tags);
+    return id;
+  };
+  const reports = openCrmReports(db, now, change);
+
   return {
+    reports,
+
+    /** `create` inside a transaction the caller already holds. */
+    insert,
+
+    /** The customers who are this person: the same email or phone, else the same name in the same place. */
+    matching(person: { name: string; email: string; phone: string; channel: string }): CrmCustomer[] {
+      const digits = (phone: string) => phone.replace(/\D/g, "");
+      const same = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
+      const all = (db.prepare(`${SELECT_CUSTOMER} WHERE crm_fold(c.name) = ? OR (c.email <> '' AND crm_fold(c.email) = ?) OR c.phone <> ''`)
+        .all(person.name.trim().toLowerCase(), person.email.trim().toLowerCase()) as Row[]).map(customerFrom);
+      const reached = all.filter((one) => (person.email && same(one.email, person.email)) || (digits(person.phone).length >= 7 && digits(one.phone) === digits(person.phone)));
+      if (reached.length) return reached;
+      const within = (a: string, b: string) => a.toLowerCase().includes(b.trim().toLowerCase());
+      return all.filter((one) => same(one.name, person.name) && !(one.email && person.email) && !(digits(one.phone) && digits(person.phone)) &&
+        (within(one.channel, person.channel) || within(person.channel, one.channel)));
+    },
+
     list(query: CrmQuery = {}): CrmList {
       const where: string[] = [];
       const values: (string | number)[] = [];
@@ -198,11 +264,18 @@ export function openCrmStore(dataDir: string, now: () => number = Date.now) {
         where.push("EXISTS (SELECT 1 FROM crm_tags t WHERE t.customer_id = c.id AND t.tag = ?)");
         values.push(query.tag);
       }
+      if (query.after) {
+        where.push("(c.updated_at < ? OR (c.updated_at = ? AND c.number < ?))");
+        values.push(query.after.updatedAt, query.after.updatedAt, query.after.number);
+      }
       const limit = Math.max(1, Math.min(query.limit ?? CRM_LIMITS.page, CRM_LIMITS.page));
       const rows = db.prepare(`${SELECT_CUSTOMER}${where.length ? ` WHERE ${where.join(" AND ")}` : ""} ORDER BY c.updated_at DESC, c.number DESC LIMIT ?`)
         .all(...values, limit + 1) as Row[];
       const tags = (db.prepare("SELECT tag FROM crm_tags GROUP BY tag ORDER BY COUNT(*) DESC, tag LIMIT 200").all() as Row[]).map((row) => String(row.tag));
-      return { customers: rows.slice(0, limit).map(customerFrom), tags, more: rows.length > limit };
+      const customers = rows.slice(0, limit).map(customerFrom);
+      const more = rows.length > limit;
+      const last = customers.at(-1);
+      return { customers, tags, more, nextCursor: more && last ? `${last.updatedAt}.${last.number}` : null };
     },
 
     customer,
@@ -214,30 +287,20 @@ export function openCrmStore(dataDir: string, now: () => number = Date.now) {
       const notes = (db.prepare("SELECT * FROM crm_notes WHERE customer_id = ? ORDER BY at DESC LIMIT 200").all(id) as Row[]).map((row): CrmNote => ({
         id: String(row.id), customerId: id, text: String(row.text), by: author(row.by), at: Number(row.at),
       }));
-      return { customer: found, payments, notes };
+      return { customer: found, payments, notes, reports: reports.ofCustomer(id) };
     },
 
     create(fields: CrmFields, tags: readonly string[], by: CrmAuthor): CrmCustomer {
-      const id = randomUUID();
-      transaction(() => {
-        db.prepare("UPDATE crm_counter SET value = value + 1 WHERE one = 1").run();
-        const { value } = db.prepare("SELECT value FROM crm_counter WHERE one = 1").get() as { value: number };
-        const at = now();
-        db.prepare(`INSERT INTO crm_customers (id, number, ${FIELD_COLUMNS.join(", ")}, created_by, created_at, updated_at)
-          VALUES (?, ?, ${FIELD_COLUMNS.map(() => "?").join(", ")}, ?, ?, ?)`)
-          .run(id, value, ...FIELD_COLUMNS.map((column) => fields[column]), JSON.stringify(by), at, at);
-        writeTags(id, tags);
-      });
-      return customer(id)!;
+      return customer(change(() => insert(fields, tags, by)))!;
     },
 
     update(id: string, patch: Partial<CrmFields>, tags?: readonly string[]): CrmCustomer | null {
       if (!customer(id)) return null;
-      transaction(() => {
-        const columns = FIELD_COLUMNS.filter((column) => patch[column] !== undefined);
-        if (columns.length) {
-          db.prepare(`UPDATE crm_customers SET ${columns.map((column) => `${column} = ?`).join(", ")} WHERE id = ?`)
-            .run(...columns.map((column) => patch[column]!), id);
+      change(() => {
+        const fields = FIELDS.filter((field) => patch[field] !== undefined);
+        if (fields.length) {
+          db.prepare(`UPDATE crm_customers SET ${fields.map((field) => `${FIELD_COLUMNS[field]} = ?`).join(", ")} WHERE id = ?`)
+            .run(...fields.map((field) => patch[field]!), id);
         }
         if (tags) writeTags(id, tags);
         touch(id);
@@ -246,13 +309,15 @@ export function openCrmStore(dataDir: string, now: () => number = Date.now) {
     },
 
     remove(id: string): boolean {
-      return Number(db.prepare("DELETE FROM crm_customers WHERE id = ?").run(id).changes) > 0;
+      if (!customer(id)) return false;
+      change(() => db.prepare("DELETE FROM crm_customers WHERE id = ?").run(id));
+      return true;
     },
 
     addNote(customerId: string, text: string, by: CrmAuthor): CrmNote | null {
       if (!customer(customerId)) return null;
       const note: CrmNote = { id: randomUUID(), customerId, text, by, at: now() };
-      transaction(() => {
+      change(() => {
         db.prepare("INSERT INTO crm_notes (id, customer_id, text, by, at) VALUES (?, ?, ?, ?, ?)").run(note.id, customerId, text, JSON.stringify(by), note.at);
         touch(customerId);
       });
@@ -262,7 +327,7 @@ export function openCrmStore(dataDir: string, now: () => number = Date.now) {
     addPayment(customerId: string, input: NewPayment, by: CrmAuthor): CrmPayment | null {
       if (!customer(customerId)) return null;
       const id = randomUUID();
-      transaction(() => {
+      change(() => {
         db.prepare("INSERT INTO crm_payments (id, customer_id, label, amount, currency, due_on, paid_at, created_by, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)")
           .run(id, customerId, input.label, input.amount, input.currency.toUpperCase(), input.dueOn, input.paidAt, JSON.stringify(by), now());
         touch(customerId);
@@ -273,7 +338,7 @@ export function openCrmStore(dataDir: string, now: () => number = Date.now) {
     setPaid(paymentId: string, paid: boolean): CrmPayment | null {
       const row = db.prepare("SELECT * FROM crm_payments WHERE id = ?").get(paymentId) as Row | undefined;
       if (!row) return null;
-      transaction(() => {
+      change(() => {
         db.prepare("UPDATE crm_payments SET paid_at = ? WHERE id = ?").run(paid ? (row.paid_at ?? now()) as number : null, paymentId);
         touch(String(row.customer_id));
       });
@@ -283,7 +348,7 @@ export function openCrmStore(dataDir: string, now: () => number = Date.now) {
     removePayment(paymentId: string): boolean {
       const row = db.prepare("SELECT customer_id FROM crm_payments WHERE id = ?").get(paymentId) as Row | undefined;
       if (!row) return false;
-      transaction(() => {
+      change(() => {
         db.prepare("DELETE FROM crm_payments WHERE id = ?").run(paymentId);
         touch(String(row.customer_id));
       });
@@ -297,7 +362,7 @@ export function openCrmStore(dataDir: string, now: () => number = Date.now) {
 }
 
 /** Opens crm.db on first use, so a server whose person never opens the customer list makes no file. */
-export function lazyCrmStore(dataDir: string): () => CrmStore {
+export function lazyCrmStore(dataDir: string, changed?: () => void): () => CrmStore {
   let store: CrmStore | null = null;
-  return () => (store ??= openCrmStore(dataDir));
+  return () => (store ??= openCrmStore(dataDir, Date.now, changed));
 }

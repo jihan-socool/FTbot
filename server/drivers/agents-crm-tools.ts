@@ -1,25 +1,38 @@
 // The crm_* tools: the customer list of this server (server/crm), read and kept up to date by a bot.
-import { CRM_LIMITS, CRM_STATUSES, crmAmountText, type CrmCustomer, type CrmCustomerDetail, type CrmList } from "../../shared/crm.ts";
+import { CRM_LIMITS, CRM_STAGES, CRM_STATUSES, crmAmountText, type CrmCustomer, type CrmCustomerDetail, type CrmList } from "../../shared/crm.ts";
+import { CRM_REPORT_KINDS, CRM_REPORT_STAGES, type CrmReport } from "../../shared/crm-reports.ts";
 import type { ToolCallContext, ToolCallResult } from "./agents-call.ts";
 import type { Json } from "./agents-client.ts";
 
-export const CRM_TOOL_NAMES: ReadonlySet<string> = new Set(["crm_find", "crm_customer", "crm_save"]);
+export const CRM_TOOL_NAMES: ReadonlySet<string> = new Set(["crm_find", "crm_customer", "crm_save", "crm_submit"]);
 
-const ROUTE: Record<string, string> = { crm_find: "find", crm_customer: "customer", crm_save: "save" };
+const ROUTE: Record<string, string> = { crm_find: "find", crm_customer: "customer", crm_save: "save", crm_submit: "submit" };
 
 const line = (customer: CrmCustomer) => [
   `${customer.id} #${customer.number} ${customer.name} (${customer.status})`,
   customer.tags.length ? `tags: ${customer.tags.join(", ")}` : "",
   customer.country, customer.channel, customer.email, customer.phone,
+  customer.stage ? `stage: ${customer.stage}` : "",
+  customer.lastContactAt ? `last contact ${new Date(customer.lastContactAt).toISOString().slice(0, 16)}Z` : "",
   customer.openPayments ? `${customer.openPayments} unpaid` : "",
 ].filter(Boolean).join(" | ");
 
+const reportLine = (report: CrmReport) => [
+  `${report.kind} ${report.id} (${report.stage})`,
+  report.customer?.name ?? "",
+  report.what,
+  report.amount !== null && report.currency ? `${crmAmountText(report.amount, report.currency)} ${report.currency}` : "",
+  new Date(report.at).toISOString().slice(0, 10),
+  report.excluded ? "left out of the figures by the person" : "",
+].filter(Boolean).join(" | ");
+
 function detailText(detail: CrmCustomerDetail): string {
-  const { customer, payments, notes } = detail;
+  const { customer, payments, notes, reports } = detail;
   return [
     line(customer),
     customer.notes ? `notes: ${customer.notes}` : "",
     ...payments.map((p) => `payment ${p.id}: ${p.label} ${crmAmountText(p.amount, p.currency)} ${p.currency}${p.dueOn ? ` due ${p.dueOn}` : ""} ${p.paidAt ? `paid ${new Date(p.paidAt).toISOString().slice(0, 10)}` : "unpaid"}`),
+    ...reports.slice(0, 20).map(reportLine),
     ...notes.slice(0, 20).map((n) => `note ${new Date(n.at).toISOString().slice(0, 16)} by ${n.by.name || n.by.kind}: ${n.text}`),
   ].filter(Boolean).join("\n");
 }
@@ -34,11 +47,16 @@ export async function callCrmTool(name: string, args: Json, context: ToolCallCon
     if (!list.customers.length) return { text: "No customer matches." };
     return { text: [...list.customers.map(line), list.more ? "More match: narrow the search." : ""].filter(Boolean).join("\n") };
   }
+  if (name === "crm_submit") {
+    const { report, created } = body as unknown as { report: CrmReport; created: boolean };
+    return { text: `${created ? "Submitted" : "Updated"}: ${reportLine(report)}` };
+  }
   return { text: `${name === "crm_save" ? "Saved.\n" : ""}${detailText(body as unknown as CrmCustomerDetail)}` };
 }
 
 const status = { type: "string", enum: [...CRM_STATUSES] };
 const field = { type: "string", maxLength: CRM_LIMITS.field };
+const text = { type: "string" };
 
 export const CRM_TOOL_DEFINITIONS = [
   {
@@ -75,6 +93,8 @@ export const CRM_TOOL_DEFINITIONS = [
         customerId: { type: "string", maxLength: 64 },
         name: { type: "string", maxLength: CRM_LIMITS.name },
         status,
+        stage: { type: ["string", "null"], enum: [...CRM_STAGES, null] },
+        contactedAt: { type: "string", description: "ISO 8601 with zone." },
         email: field,
         phone: field,
         country: field,
@@ -91,10 +111,37 @@ export const CRM_TOOL_DEFINITIONS = [
             currency: { type: "string", pattern: "^[A-Za-z]{3}$" },
             dueOn: { type: ["string", "null"], pattern: "^\\d{4}-\\d{2}-\\d{2}$" },
             paid: { type: "boolean" },
+            id: text,
+            separate: { type: "boolean" },
           },
           required: ["label", "amount", "currency"],
         },
       },
+    },
+  },
+  {
+    name: "crm_submit",
+    description: "Submit an inquiry, confirmed order or real spend to the Business board; the same ref or id changes it.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        kind: { type: "string", enum: [...CRM_REPORT_KINDS] },
+        id: text,
+        customerId: text,
+        customer: { type: "object", properties: { name: text, email: text, phone: text, country: text }, required: ["name"] },
+        what: text,
+        said: { type: "string", description: "Their words." },
+        quantity: text,
+        amount: text,
+        currency: text,
+        at: { type: "string", description: "ISO 8601 with zone." },
+        app: text,
+        ref: { type: "string", description: "Its id there." },
+        stage: { type: "string", enum: Object.values(CRM_REPORT_STAGES).flat() },
+        inquiryId: text,
+        separate: { type: "boolean" },
+      },
+      required: ["kind"],
     },
   },
 ];

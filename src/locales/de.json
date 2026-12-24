@@ -4095,6 +4095,8 @@
   "sidebar.update.restartAction": "Neu starten",
   "sidebar.update.retryAction": "Erneut versuchen",
   "sidebar.nav.publishedApps": "Veröffentlichte Apps",
+  "sidebar.nav.crm": "Kunden",
+  "business.title": "Geschäft",
   "sidebar.nav.teamFiles": "Teamdateien",
   "settings.advancedMode.subtitle": "Zeigt auf diesem Gerät jede technische Einstellung: Nutzung und Tokens, den Inspektor und andere Werkzeuge für Bastler. Schalte ihn für eine einfachere App aus. Gelöscht wird so oder so nichts.",
   "settings.followUp.subtitle": "Einbringen fügt deine Nachricht dem hinzu, was der Bot gerade tut; Vormerken führt sie nach dem Durchlauf aus. {key} macht für eine einzelne Nachricht das andere, und der Pfeil neben Senden kann den Durchlauf auch neu starten. Nur auf diesem Gerät.",

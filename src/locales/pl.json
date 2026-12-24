@@ -7138,6 +7138,8 @@
   "sidebar.update.restartAction": "Uruchom ponownie",
   "sidebar.update.retryAction": "Ponów",
   "sidebar.nav.publishedApps": "Opublikowane aplikacje",
+  "sidebar.nav.crm": "Klienci",
+  "business.title": "Biznes",
   "sidebar.nav.teamFiles": "Pliki zespołu",
   "defaultBot.show.subtitle": "Twój pomocnik do wszystkiego w aplikacji. Ukryty dalej pracuje, a wyszukiwanie wciąż go znajduje.",
   "settings.followUp.subtitle": "Włączenie dodaje wiadomość do tego, co bot teraz robi; kolejka uruchamia ją po końcu tury. {key} robi to drugie dla pojedynczej wiadomości, a strzałka obok Wyślij może też zacząć turę od nowa. Tylko na tym urządzeniu.",

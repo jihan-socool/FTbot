@@ -1,4 +1,4 @@
-import { AppWindow, Contact, FolderOpen, FolderTree, Globe, Puzzle, Rocket, UsersRound, Zap } from "lucide-react";
+import { AppWindow, ChartNoAxesColumn, Contact, FolderOpen, FolderTree, Globe, Puzzle, Rocket, UsersRound, Zap } from "lucide-react";
 import { useMemo, type ReactNode } from "react";
 
 import { useAppTriggers } from "@/lib/app-triggers";
@@ -175,6 +175,16 @@ export function SidebarFooterNav({
         />
       )}
       {filesRow}
+      {!state.config?.team && (
+        <NavRow
+          id="business"
+          label={t("business.title")}
+          iconsOnly={iconsOnly || toolbar}
+          active={state.activeView === "business"}
+          icon={(active) => <ChartNoAxesColumn size={iconSize} className={tone(active)} />}
+          onClick={() => dispatch({ type: "showBusiness" })}
+        />
+      )}
       <NavRow
         id="crm"
         label={t("sidebar.nav.crm")}

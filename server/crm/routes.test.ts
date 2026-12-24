@@ -2,10 +2,13 @@ import { mkdtempSync, rmSync, statSync } from "node:fs";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { DatabaseSync } from "node:sqlite";
 import { afterEach, describe, expect, it } from "vitest";
 
+import type { CrmReport } from "../../shared/crm-reports.ts";
 import type { RequestAuth } from "../request-auth.ts";
 import { PASS, type RouteContext } from "../routes/table.ts";
+import { submitCrmReport } from "./report-routes.ts";
 import { createCrmRoutes, createCrmToolRoutes } from "./routes.ts";
 import { lazyCrmStore, openCrmStore, type CrmStore } from "./store.ts";
 
@@ -77,6 +80,46 @@ describe("CRM routes", () => {
     expect((await call(route, "GET", `/api/crm/customers/${id}`)).status).toBe(404);
   });
 
+  it("records the next step and the last contact, which editing the record never moves", async () => {
+    const route = createCrmRoutes({ crm: lazyStore(freshDir()), personName: () => "" });
+    const { customer } = (await call(route, "POST", "/api/crm/customers", { name: "Sato" })).body;
+    expect(customer).toMatchObject({ stage: null, lastContactAt: null, latestNote: null });
+    const at = Date.UTC(2026, 0, 2, 9, 30);
+    const path = `/api/crm/customers/${customer.id}`;
+    expect((await call(route, "PATCH", path, { stage: "to-quote", lastContactAt: at })).body.customer).toMatchObject({ stage: "to-quote", lastContactAt: at });
+    expect((await call(route, "PATCH", path, { tags: ["japan"] })).body.customer).toMatchObject({ stage: "to-quote", lastContactAt: at });
+    expect((await call(route, "PATCH", path, { stage: null, lastContactAt: null })).body.customer).toMatchObject({ stage: null, lastContactAt: null });
+    expect((await call(route, "PATCH", path, { stage: "won" })).status).toBe(400);
+    expect((await call(route, "PATCH", path, { lastContactAt: Date.now() + 86_400_000 })).status).toBe(400);
+  });
+
+  it("lists the latest note of each customer and pages through all of them once", async () => {
+    let at = 1_000;
+    const crm = openCrmStore(freshDir(), () => at);
+    opened.push(crm);
+    const route = createCrmRoutes({ crm: () => crm, personName: () => "" });
+    expect((await call(route, "GET", "/api/crm/customers")).body).toMatchObject({ customers: [], nextCursor: null });
+    for (const name of ["A", "B", "C", "D", "E"]) {
+      if (name !== "C") at += 1_000;
+      await call(route, "POST", "/api/crm/customers", { name });
+    }
+    at += 1_000;
+    const [e] = (await call(route, "GET", "/api/crm/customers?limit=1")).body.customers;
+    for (const text of ["500 caps?", "Wants samples first"]) await call(route, "POST", `/api/crm/customers/${e.id}/notes`, { text });
+
+    const seen: string[] = [];
+    let cursor: string | null = null;
+    do {
+      const page: { body: any } = await call(route, "GET", `/api/crm/customers?limit=2${cursor ? `&cursor=${cursor}` : ""}`);
+      expect(page.body).toMatchObject({ more: page.body.nextCursor !== null });
+      seen.push(...page.body.customers.map((c: { name: string }) => c.name));
+      cursor = page.body.nextCursor;
+    } while (cursor);
+    expect(seen).toEqual(["E", "D", "C", "B", "A"]);
+    expect((await call(route, "GET", "/api/crm/customers?limit=1")).body.customers[0].latestNote).toMatchObject({ text: "Wants samples first", at });
+    expect((await call(route, "GET", "/api/crm/customers?cursor=x")).status).toBe(400);
+  });
+
   it("refuses bad input and leaves other routes alone", async () => {
     const route = createCrmRoutes({ crm: lazyStore(freshDir()), personName: () => "" });
     expect((await call(route, "POST", "/api/crm/customers", { name: "" })).status).toBe(400);
@@ -99,7 +142,7 @@ describe("crm_* tool routes", () => {
   it("lets a bot find, read and save customers as itself", async () => {
     const crm = lazyStore(freshDir());
     const tools = (body: unknown, refusal: string | null = null) =>
-      createCrmToolRoutes({ crm, bot: { id: "b1", name: "Sales bot" }, refusal, readBody: async () => body });
+      createCrmToolRoutes({ crm, bot: { id: "b1", name: "Sales bot" }, threadId: "t1", refusal, readBody: async () => body });
     const saved = await call(tools({ name: "Li Wei", tags: ["lead-tiktok"], note: "DM'd about prices", payment: { label: "Deposit", amount: "20", currency: "EUR", paid: true } }), "POST", "/api/internal/crm/save");
     expect(saved.status).toBe(200);
     expect(saved.body.notes[0].by).toEqual({ kind: "bot", name: "Sales bot" });
@@ -113,7 +156,111 @@ describe("crm_* tool routes", () => {
   });
 });
 
+describe("a bot saving a customer", () => {
+  it("marks a payment it listed as paid when it arrives, and lists none twice", async () => {
+    const crm = lazyStore(freshDir());
+    const save = async (body: unknown) => (await call(createCrmToolRoutes({ crm, bot: { id: "b1", name: "Sales bot" }, threadId: "t1", refusal: null, readBody: async () => body }), "POST", "/api/internal/crm/save")).body;
+    const deposit = { label: "Deposit", amount: "100", currency: "USD" };
+    const { customer } = await save({ name: "Emily", payment: { ...deposit, dueOn: "2026-01-10" } });
+    const [listed] = crm().detail(customer.id)!.payments;
+    const again = { ...deposit, label: "Deposit received", paid: true };
+    const asked = await save({ customerId: customer.id, note: "Paid today", payment: again });
+    expect(asked.error).toContain(listed!.id);
+    expect(crm().detail(customer.id)).toMatchObject({ payments: [{ paidAt: null }], notes: [] });
+    expect((await save({ customerId: customer.id, payment: { ...again, id: listed!.id } })).payments).toEqual([expect.objectContaining({ label: "Deposit", paidAt: expect.any(Number) })]);
+    expect((await save({ customerId: customer.id, payment: { ...again, id: "nobody" } })).error).toContain("no payment");
+    expect((await save({ customerId: customer.id, payment: { ...deposit, id: listed!.id } })).error).toContain("Send paid");
+    for (const other of [{ amount: "300" }, { currency: "EUR" }, { dueOn: "2026-03-01" }])
+      expect((await save({ customerId: customer.id, payment: { ...again, ...other, id: listed!.id } })).error, JSON.stringify(other)).toContain("another amount");
+    expect(crm().detail(customer.id)!.payments).toEqual([expect.objectContaining({ amount: 10_000, paidAt: expect.any(Number) })]);
+    expect((await save({ customerId: customer.id, payment: { ...deposit, id: listed!.id, paid: false } })).payments).toEqual([expect.objectContaining({ paidAt: null })]);
+  });
+
+  it("keeps invoices of the same amount apart", async () => {
+    const crm = lazyStore(freshDir());
+    const save = async (body: unknown) => (await call(createCrmToolRoutes({ crm, bot: { id: "b1", name: "Sales bot" }, threadId: "t1", refusal: null, readBody: async () => body }), "POST", "/api/internal/crm/save")).body;
+    const rent = { label: "Monthly order", amount: "500", currency: "USD" };
+    const { customer } = await save({ name: "Emily", payment: { ...rent, dueOn: "2026-01-01" } });
+    expect((await save({ customerId: customer.id, payment: { ...rent, dueOn: "2026-02-01" } })).payments).toHaveLength(2);
+    const third = await save({ customerId: customer.id, payment: { ...rent, paid: true, separate: true } });
+    expect(third.payments.map((one: { paidAt: number | null }) => one.paidAt === null).sort()).toEqual([false, true, true]);
+  });
+
+  it("records when they last spoke, with the zone it must name", async () => {
+    const crm = lazyStore(freshDir());
+    const save = (body: unknown) => call(createCrmToolRoutes({ crm, bot: { id: "b1", name: "Sales bot" }, threadId: "t1", refusal: null, readBody: async () => body }), "POST", "/api/internal/crm/save");
+    const saved = await save({ name: "Emily", stage: "to-sample", contactedAt: "2026-01-02T17:30:00+08:00" });
+    expect(saved.body.customer).toMatchObject({ stage: "to-sample", lastContactAt: Date.UTC(2026, 0, 2, 9, 30) });
+    expect((await save({ customerId: saved.body.customer.id, contactedAt: "2026-01-03" })).status).toBe(400);
+    expect((await save({ customerId: saved.body.customer.id, contactedAt: "2999-01-01T00:00:00Z" })).status).toBe(400);
+  });
+});
+
 describe("CRM store", () => {
+  it("opens a crm.db from before the Business board with its customers, tags, notes and payments", () => {
+    const dir = freshDir();
+    const old = new DatabaseSync(join(dir, "crm.db"));
+    old.exec(`CREATE TABLE crm_counter (one INTEGER PRIMARY KEY CHECK(one = 1), value INTEGER NOT NULL CHECK(value >= 0));
+      CREATE TABLE crm_customers (id TEXT PRIMARY KEY, number INTEGER NOT NULL UNIQUE, name TEXT NOT NULL,
+        status TEXT NOT NULL CHECK(status IN ('lead', 'customer', 'former')), email TEXT NOT NULL DEFAULT '', phone TEXT NOT NULL DEFAULT '',
+        country TEXT NOT NULL DEFAULT '', channel TEXT NOT NULL DEFAULT '', notes TEXT NOT NULL DEFAULT '', created_by TEXT NOT NULL,
+        created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL);
+      CREATE TABLE crm_tags (customer_id TEXT NOT NULL REFERENCES crm_customers(id) ON DELETE CASCADE, tag TEXT NOT NULL COLLATE NOCASE, PRIMARY KEY (customer_id, tag));
+      CREATE TABLE crm_notes (id TEXT PRIMARY KEY, customer_id TEXT NOT NULL REFERENCES crm_customers(id) ON DELETE CASCADE, text TEXT NOT NULL, by TEXT NOT NULL, at INTEGER NOT NULL);
+      CREATE TABLE crm_payments (id TEXT PRIMARY KEY, customer_id TEXT NOT NULL REFERENCES crm_customers(id) ON DELETE CASCADE, label TEXT NOT NULL,
+        amount INTEGER NOT NULL CHECK(amount >= 0), currency TEXT NOT NULL, due_on TEXT, paid_at INTEGER, created_by TEXT NOT NULL, created_at INTEGER NOT NULL);
+      INSERT INTO crm_counter VALUES (1, 1);
+      INSERT INTO crm_customers (id, number, name, status, phone, created_by, created_at, updated_at) VALUES ('c1', 1, 'Kept', 'customer', '+81 90 1234 5678', '{}', 5, 5);
+      INSERT INTO crm_tags VALUES ('c1', 'vip');
+      INSERT INTO crm_notes VALUES ('n1', 'c1', 'Wants navy', '{"kind":"bot","name":"Sales"}', 6);
+      INSERT INTO crm_payments VALUES ('p1', 'c1', 'Deposit', 5000, 'USD', '2026-01-31', NULL, '{}', 7), ('p2', 'c1', 'Sample', 900, 'EUR', NULL, 8, '{}', 8)`);
+    old.close();
+    for (let time = 0; time < 2; time += 1) {
+      const crm = openCrmStore(dir);
+      expect(crm.detail("c1")).toMatchObject({
+        customer: { name: "Kept", number: 1, stage: null, lastContactAt: null, tags: ["vip"], openPayments: 1, latestNote: { text: "Wants navy" } },
+        notes: [{ id: "n1", text: "Wants navy", by: { kind: "bot", name: "Sales" }, at: 6 }],
+        payments: [{ id: "p2", amount: 900, currency: "EUR", dueOn: null, paidAt: 8 }, { id: "p1", amount: 5_000, currency: "USD", dueOn: "2026-01-31", paidAt: null }],
+        reports: [],
+      });
+      crm.close();
+    }
+  });
+
+  it("opens a crm.db whose submissions don't say yet which stage an order replaced", () => {
+    const dir = freshDir();
+    const by = { id: "b1", name: "Sales" };
+    const first = openCrmStore(dir);
+    const { report } = submitCrmReport(first, by, "t1", { kind: "inquiry", customer: { name: "Kept" }, what: "Caps", said: "Price?", ref: "1", at: "2026-01-02T03:04:05Z" }).body as { report: CrmReport };
+    first.close();
+    const old = new DatabaseSync(join(dir, "crm.db"));
+    old.exec("ALTER TABLE crm_reports DROP COLUMN stage_before_order");
+    old.close();
+    const crm = openCrmStore(dir);
+    opened.push(crm);
+    const order = { kind: "order", ref: "2", customerId: report.customer!.id, inquiryId: report.id, what: "Caps", said: "Yes", amount: "1", currency: "USD", at: "2026-01-03T03:04:05Z" };
+    expect(submitCrmReport(crm, by, "t1", order).status).toBe(201);
+    submitCrmReport(crm, by, "t1", { kind: "order", ref: "2", stage: "cancelled" });
+    expect(crm.reports.report(report.id)!.stage).toBe("open");
+  });
+
+  it("tells of every change once it is saved, and of nothing else", () => {
+    let told = 0;
+    const crm = openCrmStore(freshDir(), Date.now, () => { told += 1; });
+    opened.push(crm);
+    const by = { kind: "person", name: "" } as const;
+    const count = (work: () => unknown) => { const before = told; work(); return told - before; };
+    let id = "", payment = "";
+    expect(count(() => { id = crm.create({ name: "A", status: "lead", email: "", phone: "", country: "", channel: "", notes: "" }, [], by).id; })).toBe(1);
+    expect(count(() => crm.update(id, { status: "customer" }))).toBe(1);
+    expect(count(() => crm.addNote(id, "Hi", by))).toBe(1);
+    expect(count(() => { payment = crm.addPayment(id, { label: "x", amount: 1, currency: "USD", dueOn: null, paidAt: null }, by)!.id; })).toBe(1);
+    expect(count(() => crm.setPaid(payment, true))).toBe(1);
+    expect(count(() => crm.removePayment(payment))).toBe(1);
+    expect(count(() => { crm.list(); crm.detail(id); crm.update("nobody", {}); crm.remove("nobody"); })).toBe(0);
+    expect(count(() => crm.remove(id))).toBe(1);
+  });
+
   it("keeps data across a reopen and numbers customers in order", () => {
     const dir = freshDir();
     const first = openCrmStore(dir);
