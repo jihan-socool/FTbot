@@ -176,7 +176,7 @@ class Fixture extends App {
     this.#data = info.dataDir;
     const debug = await freePort();
     const chrome = globSync(join(ROOT, ".omb-scratch/verify-tools/.agent-browser/browsers/chrome-*/chrome"))[0]!;
-    this.#chrome = spawn(chrome, ["--headless=new", "--no-first-run", `--user-data-dir=${join(this.home, "chrome")}`, `--remote-debugging-port=${debug}`, "--window-size=1280,860", info.previewUrl], { stdio: "ignore" });
+    this.#chrome = spawn(chrome, ["--headless=new", "--no-first-run", `--user-data-dir=${join(this.home, "chrome")}`, `--remote-debugging-port=${debug}`, "--window-size=1040,760", info.previewUrl], { stdio: "ignore" });
     await this.attach(debug, new URL(info.previewUrl).origin);
   }
   async quit() { this.socket?.close(); this.#chrome?.kill(); this.#launcher?.kill("SIGINT"); await delay(4_000); }
@@ -344,6 +344,8 @@ async function factoryOwner(work: string) {
     check(panel.includes("Navy thread") && panel.includes("Deposit 30%"), "live: the open customer record shows the bot's new note, with the earlier note and the deposit kept", panel);
     await app.eval(`(() => { const a = document.querySelector('aside[aria-label="Alice Chen"]'); a.scrollTop = a.scrollHeight; })()`);
     await delay(500);
+    const cut = await app.eval<string[]>(`[...document.querySelectorAll('ul[aria-label="Customers"] li button > span:nth-child(2) > span:first-child')].filter((n) => n.scrollWidth > n.clientWidth).map((n) => n.textContent)`);
+    check(cut.length === 0, "with a customer open in the app's default window, every customer's whole name is in the list", cut);
     await app.shot("4-customer-history");
 
     await ready(app, true);
