@@ -88,6 +88,8 @@ vi.mock("react-native", () => {
 });
 vi.mock("../../components/bots/bot-avatar", () => ({ BotAvatar: () => null }));
 vi.mock("../../components/bots/bot-look-picker", () => ({ BotLookPicker: () => null }));
+vi.mock("../../components/ftbot/desktop-bot-avatar", () => ({ DesktopBotAvatar: () => null }));
+vi.mock("../../components/ftbot/desktop-look-picker", () => ({ DesktopLookPicker: () => null }));
 vi.mock("../../components/ui/menu-picker", () => ({
   MenuPicker: ({
     label,
