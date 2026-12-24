@@ -195,8 +195,11 @@ async function ready(app: App, advanced = false) {
   await app.eval(`localStorage.setItem("omb-advanced-mode", ${JSON.stringify(advanced ? "1" : "0")})`);
   await app.send("Page.reload");
   await app.at("the sidebar", `document.querySelector('[aria-label="New or share"]')`, 60_000);
-  await delay(2_000);
-  if (await app.eval(`document.querySelectorAll("[role=dialog]").length`)) await app.click("Not now", `[...document.querySelectorAll("[role=dialog] button")].find((b) => b.textContent.trim() === "Not now")`);
+  const notNow = `[...document.querySelectorAll("[role=dialog] button")].find((b) => b.textContent.trim() === "Not now")`;
+  if (await eventually("the introduction", () => app.eval(`!!(${notNow})`), 12_000).catch(() => false)) {
+    await app.click("Not now", notNow);
+    await eventually("the introduction closes", () => app.eval(`!document.querySelector("[role=dialog]")`));
+  }
 }
 
 interface Call { name: string; input: Record<string, unknown> }
