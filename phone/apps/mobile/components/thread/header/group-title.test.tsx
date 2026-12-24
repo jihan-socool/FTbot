@@ -22,6 +22,8 @@ vi.mock("expo-router", () => ({
 vi.mock("react-native", () => ({ Platform: { OS: "ios" } }));
 vi.mock("./chat-header-title", () => ({ publishChatTitle: vi.fn(() => () => {}) }));
 vi.mock("./thread-header-right", () => ({ threadHeaderRight: () => ({}), chatMenuLead: () => [] }));
+vi.mock("./chat-route-header", () => ({ threadHeaderLeft: () => ({}) }));
+vi.mock("../../home/main-chat-header", () => ({ mainChatHeader: () => ({}) }));
 vi.mock("../../bots/bot-profile-menu", () => ({ useBotProfileActions: () => [] }));
 vi.mock("../../../lib/appearance/appearance", () => ({ mobileTokens: () => ({}) }));
 vi.mock("../../../lib/inbox/archived/archived-chats", () => ({

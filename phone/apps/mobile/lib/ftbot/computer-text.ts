@@ -32,6 +32,8 @@ export function computerText(text: string): string {
     case "The browser stream did not connect. Reopen the browser panel.":
     case "The browser stream could not start. Reopen the browser panel.":
       return t`The browser view closed. Reconnect to open it again.`;
+    case "the linked file is unavailable":
+      return t`This file is no longer on the computer.`;
     default:
       return text;
   }

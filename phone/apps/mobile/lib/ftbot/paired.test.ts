@@ -8,6 +8,11 @@ describe("a paired phone's screens", () => {
       expect(pairedRedirect(screen)).toBeNull();
   });
 
+  it("keeps the conversations and shared files behind the home tabs, and neither Rakazo's board nor its collections", () => {
+    for (const screen of ["/chats", "/material"]) expect(pairedRedirect(screen)).toBeNull();
+    for (const screen of ["/board", "/collections"]) expect(pairedRedirect(screen)).toBe("/");
+  });
+
   it("keeps Account and the computer's settings", () => {
     for (const screen of ["/account", "/general", "/computer-usage", "/computer-memory", "/pair"])
       expect(pairedRedirect(screen)).toBeNull();

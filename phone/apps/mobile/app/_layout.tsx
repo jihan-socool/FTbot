@@ -546,6 +546,8 @@ function LayoutContent() {
                         name="index"
                         options={{ headerShown: false, title: "FTbot" }}
                       />
+                      <Stack.Screen name="chats" options={{ headerShown: false, title: t`Chats` }} />
+                      <Stack.Screen name="material" options={glassHeaderOptions(t`Shared file`)} />
                       <Stack.Screen
                         name="search"
                         options={{

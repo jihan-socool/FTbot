@@ -1,6 +1,7 @@
 import { beforeEach, expect, it, vi } from "vitest";
 import type { ChatSplit } from "./chat-route-header";
 import { chatRouteHeader } from "./chat-route-header";
+import { setPaired } from "../../../lib/ftbot/presence";
 import { threadHeaderRight } from "./thread-header-right";
 
 const push = vi.hoisted(() => vi.fn());
@@ -122,4 +123,17 @@ it("keeps the archived chat's Restore action beside its pins", () => {
   expect(actions).toMatchObject([{ label: "Restore" }, { label: "Pinned messages" }]);
   (actions[1] as { onPress: () => void }).onPress();
   expect(showPins).toHaveBeenCalledOnce();
+});
+
+it("gives the main chat as a tab its menu, one assistants button and nothing to go back to", () => {
+  setPaired(true);
+  const options = header({ botId: "bot-1", name: "FTbot", entry: "main" });
+  expect(options).toMatchObject({ headerBackVisible: false, gestureEnabled: false });
+  expect(leftItems(options)).toMatchObject([{ type: "menu", label: "Chat actions" }]);
+  expect(rightItems(options)).toMatchObject([{ type: "button", label: "My assistants" }]);
+
+  const plain = header({ botId: "bot-1", name: "FTbot" });
+  expect(plain.headerBackVisible).toBe(true);
+  expect(plain.gestureEnabled).toBeUndefined();
+  setPaired(false);
 });

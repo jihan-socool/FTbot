@@ -24,6 +24,7 @@ export class ApiError extends Error {
 
 const needsNewerComputer = () => t`This needs a newer FTbot on the computer. Update FTbot there, then try again.`;
 const browserControlOff = () => t`Browser control is off for this iPhone. On the computer, open Settings → Phone & devices and turn on "Allow browser control" for it.`;
+const customerAccessOff = () => t`Customers and business are hidden from this iPhone. On the computer, open Settings → Phone & devices and turn on "Show customers and business" for it.`;
 const computerAccessOff = () => t`Computer access is off for this iPhone. On the computer, open Settings → Phone & devices and turn it on for it.`;
 
 export function errorText(status: number, body: string): string {
@@ -35,6 +36,7 @@ export function errorText(status: number, body: string): string {
   if (status === 404 && text?.startsWith("no route:")) return needsNewerComputer();
   if (status === 403 && text?.startsWith("browser control is off")) return browserControlOff();
   if (status === 403 && text?.startsWith("computer access is off")) return computerAccessOff();
+  if (status === 403 && text?.startsWith("customer access is off")) return customerAccessOff();
   return computerText(text || body.trim().slice(0, 200)) || t`The computer answered ${status}.`;
 }
 
