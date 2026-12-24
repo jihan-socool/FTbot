@@ -21,6 +21,13 @@ describe("paired phones", () => {
     }
   });
 
+  it("offers the customer list only when this computer can grant it", () => {
+    const aria = /<button[^>]*aria-label="Customers and business access for Ada"[^>]*>/;
+    expect(row(phone(), state())).not.toMatch(aria);
+    for (const customerAccess of [false, true])
+      expect(row(phone({ customerAccess }), state()).match(aria)?.[0]).toContain(`aria-checked="${customerAccess}"`);
+  });
+
   it("offers Connect from only once the computer serves the encrypted connection", () => {
     const e2e = { enabled: true, relay: "connected" as const, node: "relay1.openmausbot.com", descriptor: null };
     expect(row(phone(), state())).not.toContain("Connect from");

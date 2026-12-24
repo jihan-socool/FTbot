@@ -15,7 +15,7 @@ export interface TodayRouteDeps {
 }
 
 /** GET /api/today?since=<epoch ms>: `since` is the viewer's local midnight, or the start of a longer window.
- * GET /api/needs-you: only what needs this person now. */
+ * GET /api/needs-you: only what needs this person now; `?approvals=1` adds the approvals waiting in their conversations. */
 export function createTodayRoutes(deps: TodayRouteDeps): RouteHandler {
   const viewerFor = (auth: RequestAuth): TodayViewer => {
     const visible = deps.visibleFor(auth);
@@ -30,7 +30,7 @@ export function createTodayRoutes(deps: TodayRouteDeps): RouteHandler {
   return async ({ res, path, method, url, auth, json }) => {
     if (path === "/api/needs-you") {
       if (method !== "GET") return json(res, 405, { error: "method not allowed" });
-      return json(res, 200, { items: [...needsYouNow(deps.sources(), viewerFor(auth), deps.now?.() ?? Date.now()), ...(deps.messages?.(auth) ?? [])] });
+      return json(res, 200, { items: [...needsYouNow(deps.sources(), { ...viewerFor(auth), approvals: url.searchParams.get("approvals") === "1" }, deps.now?.() ?? Date.now()), ...(deps.messages?.(auth) ?? [])] });
     }
     if (path !== "/api/today") return PASS;
     if (method !== "GET") return json(res, 405, { error: "method not allowed" });

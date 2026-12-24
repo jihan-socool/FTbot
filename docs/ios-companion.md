@@ -427,6 +427,22 @@ every enabled server). `offFor: true` means the server doesn't start for this bo
 Like the bot's overview it needs the admin scope, so a Team Cloud member's session is refused whichever bot it names.
 `GET /api/mcp/servers` stays closed to phones, since it carries each server's command, arguments and address.
 
+## Customers, business figures and what needs the person
+
+`GET /api/crm/customers`, `GET /api/crm/customers/:id`, `GET /api/crm/business` and `GET /api/crm/reports` are read-only
+and answer only for a phone whose **Show customers and business** switch is on in **Settings → Phone & devices** (`customerAccess` in `devices.json`, off for every new
+device). Without it the companion answers 403 with an error that starts "customer access is off". Adding, changing and
+deleting customers, notes and payments stay on the host. The list pages with `?limit=` and `?cursor=` (the previous
+page's `nextCursor`). `stage`, `lastContactAt` and `latestNote` are null when nobody recorded them. The SSE frame
+`{ kind: "crm" }`, which carries no customer data, tells an open app to read them again.
+
+`/api/crm/business` holds the Business board's figures for this month, the last 7 days and this quarter, in minor units
+of each currency; null means no bot ever submitted that kind. They come from what bots submit with the `crm_submit` tool
+(`shared/crm-reports.ts`). No route adds or edits a submission: the host's owner can only leave one out of the figures.
+
+`GET /api/needs-you` lists the questions and faults waiting on the person; `?approvals=1` adds the approvals. Each
+question names its `threadId`. The answer still goes to the original card.
+
 ## Source layout
 
 ```text

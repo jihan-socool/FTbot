@@ -20,6 +20,7 @@ let harness: Server;
 let sidecar: Server;
 let sidecarPort = 0;
 let cloudDesktopAccess = true;
+let customerAccess = false;
 let companionMarker = "";
 let companionDevice = "";
 let companionRange = "";
@@ -60,7 +61,7 @@ beforeAll(async () => {
   sidecar = createServer(
     createProxyHandler({
       harnessPort,
-      authenticate: (t) => (t === TOKEN ? { id: "phone-1", cloudDesktopAccess, browserControlAccess: false } : null),
+      authenticate: (t) => (t === TOKEN ? { id: "phone-1", cloudDesktopAccess, browserControlAccess: false, customerAccess } : null),
       redeem: () => ({ error: "not used here", code: "pairing_code_wrong" }),
       serverName: () => "Test computer",
       endpoints: () => endpointCandidates,
@@ -105,6 +106,30 @@ describe("preparing a harness response for a device", () => {
       }
     } finally {
       cloudDesktopAccess = true;
+    }
+  });
+
+  it("answers for customers only while the host shows them to this device", async () => {
+    let reached = 0;
+    respond = (res) => {
+      reached += 1;
+      res.writeHead(200, { "content-type": "application/json" });
+      res.end(JSON.stringify({ customers: [] }));
+    };
+    for (const path of ["/api/crm/customers?limit=5", "/api/crm/customers/c-1"]) {
+      const { status, text } = await device(path);
+      expect(status).toBe(403);
+      expect(JSON.parse(text).error).toMatch(/^customer access is off/);
+    }
+    expect(reached).toBe(0);
+    customerAccess = true;
+    try {
+      expect((await device("/api/crm/customers?limit=5")).status).toBe(200);
+      expect(reached).toBe(1);
+      expect((await device("/api/crm/customers", "POST")).status).toBe(404);
+      expect(reached).toBe(1);
+    } finally {
+      customerAccess = false;
     }
   });
 

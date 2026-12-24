@@ -48,7 +48,7 @@ const companionBridge = {
   state: () => reply(), start: () => reply(), stop: () => reply(), keepAwake: () => reply(), refreshTailscale: () => reply(),
   setTailscaleComputers: async () => (problem ? { ...companion, tailscaleProblem: problem } : reply({ routes: { ...companion.routes!, tailscale: { ...tailRoute, on: true, name: "ada-macbook.tail4c2e.ts.net", computers: true } }, tailnetShare: { on: true, origin: "http://ada-macbook.tail4c2e.ts.net:8799", https: false, problem: null } })),
   setTailscale: () => reply(), setRoute: () => reply(), dismissNotice: () => reply(), pairing: () => reply(), renewPairing: () => reply(),
-  cloudDesktop: () => reply(), browserControl: () => reply(), routes: () => reply(),
+  cloudDesktop: () => reply(), browserControl: () => reply(), customers: () => reply(), routes: () => reply(),
   revoke: (id: string) => reply({ devices: companion.devices.filter((device) => device.id !== id) }),
 };
 const environments = full ? [

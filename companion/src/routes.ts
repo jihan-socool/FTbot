@@ -54,6 +54,14 @@ export const LOCAL_VM_SCREENSHOT_ROUTE = {
   path: /^\/api\/bots\/[\w-]+\/local-computer\/screenshot$/,
 } as const;
 
+/** Reading the customer list and the Business board: names, contact details, notes, payments, orders and figures.
+ * Changing them stays on the host. */
+export const CUSTOMER_READ_ROUTES = [
+  { method: "GET", path: /^\/api\/crm\/customers$/ },
+  { method: "GET", path: /^\/api\/crm\/customers\/[\w-]+$/ },
+  { method: "GET", path: /^\/api\/crm\/(?:business|reports)$/ },
+] as const;
+
 export function isCloudDesktopJoin(method: string, path: string): boolean {
   return method === CLOUD_DESKTOP_JOIN_ROUTE.method && CLOUD_DESKTOP_JOIN_ROUTE.path.test(path);
 }
@@ -75,6 +83,11 @@ export function isCloudDesktopAccess(method: string, path: string): boolean {
 export function isBrowserControlAccess(method: string, path: string): boolean {
   return (method === BROWSER_LIVE_ROUTE.method && BROWSER_LIVE_ROUTE.path.test(path))
     || (method === BROWSER_ACTION_ROUTE.method && BROWSER_ACTION_ROUTE.path.test(path));
+}
+
+/** Needs the device's customer-access capability. */
+export function isCustomerRead(method: string, path: string): boolean {
+  return CUSTOMER_READ_ROUTES.some((route) => route.method === method && route.path.test(path));
 }
 
 /** Every request the iOS app makes, and nothing else. Paths arrive undecoded
@@ -100,6 +113,10 @@ const ALLOWED: ReadonlyArray<{ method: string; path: RegExp }> = [
   { method: "POST", path: /^\/api\/instances\/(?!\.+\/)[\w.-]+\/auth\/(?:start|complete|cancel|sign-out)$/ },
   { method: "GET", path: /^\/api\/instances\/(?!\.+\/)[\w.-]+\/auth\/status$/ },
   { method: "GET", path: /^\/api\/team-map$/ },
+  // Read-only: the questions, approvals and faults waiting in conversations this device already sees.
+  { method: "GET", path: /^\/api\/needs-you$/ },
+  // Behind a per-device capability check in the proxy.
+  ...CUSTOMER_READ_ROUTES,
   // Sidecar-owned: the proxy answers it locally.
   { method: "GET", path: /^\/api\/companion\/endpoints$/ },
 
