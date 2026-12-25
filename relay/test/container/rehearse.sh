@@ -87,9 +87,10 @@ openssl req -newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes -subj '/CN=relay.
 openssl x509 -req -in "$WORK/tls/relay.csr" -CA "$WORK/tls/ca.crt" -CAkey "$WORK/tls/ca.key" -CAcreateserial -days 2 \
   -extfile <(printf 'subjectAltName=DNS:relay.test\nextendedKeyUsage=serverAuth\n') -out "$WORK/tls/relay.crt" 2>/dev/null
 chmod 644 "$WORK/tls/relay.key"
-# Caddy as shipped, given the test certificate instead of asking a CA on the internet for one.
+# Caddy as shipped, given the test certificate instead of asking a CA on the internet for one, and only relay.test's
+# address: GitHub's Ubuntu 24.04 runners can have an outbound-proxy of their own on 127.0.0.2:443.
 # shellcheck disable=SC2016
-sed 's/^{\$RELAY_DOMAIN} {$/{$RELAY_DOMAIN} {\n\ttls \/tls\/relay.crt \/tls\/relay.key/' "$REPO_DIR/relay/deploy/Caddyfile" > "$WORK/Caddyfile"
+sed 's/^{\$RELAY_DOMAIN} {$/{$RELAY_DOMAIN} {\n\tbind 127.0.0.1\n\ttls \/tls\/relay.crt \/tls\/relay.key/' "$REPO_DIR/relay/deploy/Caddyfile" > "$WORK/Caddyfile"
 grep -q 'tls /tls/relay.crt' "$WORK/Caddyfile" || fail "the shipped Caddyfile no longer has the site block the rehearsal adds TLS to"
 cat > "$LIVE/compose.override.yaml" <<EOF
 services:
