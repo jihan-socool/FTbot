@@ -36,7 +36,7 @@ function setup() {
     });
     return { out, ...sent };
   };
-  return { call };
+  return { call, store, bot };
 }
 
 describe("GET /api/today", () => {
@@ -55,6 +55,21 @@ describe("GET /api/today", () => {
     expect((await call("GET", "/api/today?since=soon")).status).toBe(400);
     expect((await call("POST", `/api/today?since=${NOW}`)).status).toBe(405);
     expect((await call("GET", "/api/todays")).out).toBe(PASS);
+  });
+
+  it("lists a waiting approval on /api/needs-you only when asked to", async () => {
+    const { call, store, bot } = setup();
+    const other = store.createBot({ name: "Buyer" });
+    const permission = { title: "Bash", subtitle: "Send the quote", options: [] as string[], requestType: "permission" as const, tool: "Bash" };
+    store.appendMessage(other.threadId, { role: "bot", kind: "options", at: NOW - 10_000, card: { ...permission, requestId: "p1" } });
+    const done = store.createBot({ name: "Done" });
+    store.appendMessage(done.threadId, { role: "bot", kind: "options", at: NOW - 5_000, card: { ...permission, requestId: "p2", answered: "allow" } });
+    const questions = async (target: string) => (await call("GET", target)).body.items.filter((item: { kind: string }) => item.kind === "question");
+    expect((await questions("/api/needs-you")).map((item: { botId: string }) => item.botId)).toEqual([bot.id]);
+    expect(await questions("/api/needs-you?approvals=1")).toEqual([
+      expect.objectContaining({ botId: other.id, threadId: other.threadId, textCode: "chat.notice.approve", textParams: { what: "Send the quote" } }),
+      expect.objectContaining({ botId: bot.id }),
+    ]);
   });
 
   it("gives engine and app fixes only to an admin, and opens the read to a paired client", async () => {

@@ -18,6 +18,7 @@ import {
 import {
   denyReason,
   isBrowserControlAccess,
+  isCustomerRead,
   isCloudDesktopAccess,
   isMessageFileDownload,
 } from "./routes.ts";
@@ -34,7 +35,7 @@ export interface ProxyOptions {
   mutationToken?: () => string | null;
   authenticate: (
     token: string | undefined,
-  ) => { id?: string; cloudDesktopAccess: boolean; browserControlAccess: boolean; e2eAt?: number } | null;
+  ) => { id?: string; cloudDesktopAccess: boolean; browserControlAccess: boolean; customerAccess?: boolean; e2eAt?: number } | null;
   /** Pairing is handled here and never forwarded: the harness has no such route. */
   redeem: (
     code: string,
@@ -462,6 +463,12 @@ export function createProxyHandler(options: ProxyOptions) {
     if (isBrowserControlAccess(method, path) && !device?.browserControlAccess) {
       return sendJson(res, 403, {
         error: "browser control is off for this device — open Remote access on the computer and turn on \"Allow browser control\" for it",
+      });
+    }
+
+    if (isCustomerRead(method, path) && !device?.customerAccess) {
+      return sendJson(res, 403, {
+        error: "customer access is off for this device — turn on \"Show customers and business\" for it in Settings → Phone & devices on the host computer",
       });
     }
 

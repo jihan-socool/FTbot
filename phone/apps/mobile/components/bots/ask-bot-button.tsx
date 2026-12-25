@@ -1,12 +1,7 @@
 import { useLingui } from "@lingui/react/macro";
 import type { Bot } from "@rakazo/contracts";
 import { useRouter } from "expo-router";
-import {
-  composerDraftScope,
-  readComposerDraft,
-  writeComposerDraft,
-} from "../../lib/composer/composer-draft";
-import { offerComposerText } from "../../lib/composer/composer-offer";
+import { offerBotDraft } from "../../lib/composer/offer-draft";
 import { presentMessageActionSheet } from "../../lib/messages/message-action-sheet";
 import { useResolvedAppearance } from "../../lib/native/native";
 import { accountRpcQuery, rpcQuery } from "../../lib/query/query";
@@ -43,13 +38,7 @@ export function AskBotButton({
   if (!userId || activeBots.length === 0) return null;
 
   function openBot(bot: Bot) {
-    const scope = composerDraftScope(userId!, bot.id, undefined, bot.threadId);
-    if (scope) {
-      const existing = readComposerDraft(scope);
-      const nextText = existing?.text.trim() ? `${existing.text} ${prompt}` : prompt;
-      writeComposerDraft(scope, nextText, existing?.bindings ?? []);
-    }
-    offerComposerText(bot.id, prompt);
+    offerBotDraft(bot, userId!, prompt);
     router.push({ pathname: "/thread", params: { botId: bot.id } });
   }
 

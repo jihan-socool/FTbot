@@ -30,6 +30,7 @@ export function InboxHeader({
   runCreateAction,
   columnInsets,
   embedded = false,
+  pushed = false,
   workspaceApps = [],
 }: {
   initials: string;
@@ -38,6 +39,8 @@ export function InboxHeader({
   runCreateAction: (action: CreateAction) => void;
   columnInsets: { left: number; right: number };
   embedded?: boolean;
+  /** Opened over another screen, which the leading button returns to. */
+  pushed?: boolean;
   workspaceApps?: readonly WorkspaceAppDescriptor[];
 }) {
   const tokens = mobileTokens();
@@ -80,9 +83,15 @@ export function InboxHeader({
         )
       ) : (
         <GlassSurface shape="circle" style={styles.headerCircle} fallbackStyle={styles.headerFill}>
-          <HeaderButton accessibilityLabel={t`Account`} onPress={() => router.push("/account")}>
-            <Text style={styles.profileInitials}>{initials}</Text>
-          </HeaderButton>
+          {pushed ? (
+            <HeaderButton accessibilityLabel={t`Back`} onPress={() => router.back()}>
+              <NativeSymbol ios="chevron.left" android="chevron-back" size={19} />
+            </HeaderButton>
+          ) : (
+            <HeaderButton accessibilityLabel={t`Account`} onPress={() => router.push("/account")}>
+              <Text style={styles.profileInitials}>{initials}</Text>
+            </HeaderButton>
+          )}
         </GlassSurface>
       )}
       <View style={styles.headerActions}>

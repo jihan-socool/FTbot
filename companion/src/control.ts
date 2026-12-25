@@ -343,6 +343,15 @@ export function createControlServer(options: ControlOptions): Server {
       options.disconnectDevice?.(browserControl[1]);
       return json(res, 200, companionState(options));
     }
+    const customers = path.match(/^\/devices\/([\w-]+)\/customers$/);
+    if (customers && (method === "POST" || method === "DELETE")) {
+      try {
+        if (!options.devices.setCustomerAccess(customers[1], method === "POST")) return json(res, 404, { error: "no such device" });
+      } catch {
+        return json(res, 500, { error: "could not save customer access" });
+      }
+      return json(res, 200, companionState(options));
+    }
     const routes = path.match(/^\/devices\/([\w-]+)\/routes$/);
     if (routes && method === "PUT") {
       readSmallJson(req).then(
@@ -480,7 +489,9 @@ function render(s) {
           "<button data-cloud='" + esc(d.id) + "' data-allowed='" + (d.cloudDesktopAccess ? "1" : "0") + "'>" +
           (d.cloudDesktopAccess ? "Cloud desktop on" : "Allow cloud desktop") + "</button>" +
           "<button data-browser='" + esc(d.id) + "' data-browser-allowed='" + (d.browserControlAccess ? "1" : "0") + "'>" +
-          (d.browserControlAccess ? "Browser control on" : "Allow browser control") + "</button></div>" +
+          (d.browserControlAccess ? "Browser control on" : "Allow browser control") + "</button>" +
+          "<button data-customers='" + esc(d.id) + "' data-customers-allowed='" + (d.customerAccess ? "1" : "0") + "'>" +
+          (d.customerAccess ? "Customers and business shown" : "Show customers and business") + "</button></div>" +
           "<button data-revoke='" + esc(d.id) + "'>Remove</button></li>").join("") + "</ul>"
       : "<p class=dim>No phones are paired yet.</p>");
 
@@ -499,6 +510,12 @@ function render(s) {
     b.addEventListener("click", async () => render(await api(
       "/devices/" + b.dataset.browser + "/browser-control",
       b.dataset.browserAllowed === "1" ? "DELETE" : "POST"
+    )));
+  }
+  for (const b of document.querySelectorAll("[data-customers]")) {
+    b.addEventListener("click", async () => render(await api(
+      "/devices/" + b.dataset.customers + "/customers",
+      b.dataset.customersAllowed === "1" ? "DELETE" : "POST"
     )));
   }
   if (s.pairing) {

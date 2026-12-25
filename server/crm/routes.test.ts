@@ -37,7 +37,7 @@ function lazyStore(dir: string): () => CrmStore {
   };
 }
 
-function call(route: ReturnType<typeof createCrmRoutes>, method: string, path: string, body?: unknown) {
+function call(route: ReturnType<typeof createCrmRoutes>, method: string, path: string, body?: unknown, auth: RequestAuth = owner) {
   let status = 0;
   let out: any;
   const url = new URL(`http://127.0.0.1${path}`);
@@ -47,7 +47,7 @@ function call(route: ReturnType<typeof createCrmRoutes>, method: string, path: s
     url,
     path: url.pathname,
     method,
-    auth: owner,
+    auth,
     json: (_res: unknown, code: number, value: unknown) => { status = code; out = value; },
     readBody: async () => body,
   } as unknown as RouteContext;
@@ -55,6 +55,18 @@ function call(route: ReturnType<typeof createCrmRoutes>, method: string, path: s
 }
 
 describe("CRM routes", () => {
+  it("gives a paired phone a customer's record without their conversation", async () => {
+    const crm = lazyStore(freshDir());
+    const route = createCrmRoutes({ crm, personName: () => "" });
+    const customer = crm().create({ name: "Emily", status: "lead", email: "", phone: "", country: "", channel: "", notes: "" }, [], { kind: "bot", name: "Sales" });
+    crm().messages.add(customer.id, [{ from: "customer", text: "A private word", at: 1_000, app: "WhatsApp" }], { kind: "bot", name: "Sales" });
+    const path = `/api/crm/customers/${customer.id}`;
+    expect(JSON.stringify((await call(route, "GET", path)).body)).toContain("A private word");
+    const phone = await call(route, "GET", path, undefined, { kind: "loopback", scopes: ["admin", "client"], companionDevice: "phone-1" });
+    expect(phone.body).toMatchObject({ customer: { name: "Emily" }, payments: [], notes: [], reports: [] });
+    expect(phone.body).not.toHaveProperty("chat");
+  });
+
   it("adds, finds, tags, notes and bills a customer; the file is private to its owner", async () => {
     const dir = freshDir();
     const crm = lazyStore(dir);
