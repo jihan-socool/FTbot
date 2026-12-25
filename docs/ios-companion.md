@@ -432,7 +432,8 @@ Like the bot's overview it needs the admin scope, so a Team Cloud member's sessi
 `GET /api/crm/customers`, `GET /api/crm/customers/:id`, `GET /api/crm/business` and `GET /api/crm/reports` are read-only
 and answer only for a phone whose **Show customers and business** switch is on in **Settings → Phone & devices** (`customerAccess` in `devices.json`, off for every new
 device). Without it the companion answers 403 with an error that starts "customer access is off". Adding, changing and
-deleting customers, notes and payments stay on the host. The list pages with `?limit=` and `?cursor=` (the previous
+deleting customers, notes and payments stay on the host, and so does each customer's conversation: a phone's answer leaves
+out `chat`, and `/api/crm/customers/:id/messages` is closed to it. The list pages with `?limit=` and `?cursor=` (the previous
 page's `nextCursor`). `stage`, `lastContactAt` and `latestNote` are null when nobody recorded them. The SSE frame
 `{ kind: "crm" }`, which carries no customer data, tells an open app to read them again.
 

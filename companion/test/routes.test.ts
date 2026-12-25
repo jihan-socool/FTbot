@@ -494,7 +494,7 @@ describe("customers and what needs the person", () => {
       ["POST", "/api/crm/customers"], ["PATCH", "/api/crm/customers/c-1"], ["DELETE", "/api/crm/customers/c-1"],
       ["POST", "/api/crm/customers/c-1/notes"], ["POST", "/api/crm/customers/c-1/payments"], ["PATCH", "/api/crm/payments/p-1"],
       ["GET", "/api/crm/customers/c-1/../../config"], ["GET", "/api/crm/payments/p-1"],
-      ["PATCH", "/api/crm/reports/r-1"], ["POST", "/api/crm/reports"],
+      ["PATCH", "/api/crm/reports/r-1"], ["POST", "/api/crm/reports"], ["GET", "/api/crm/customers/c-1/messages"],
     ]) expect(allowed(method, path), `${method} ${path}`).toBe(false);
   });
 
