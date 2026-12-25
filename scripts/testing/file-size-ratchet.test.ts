@@ -26,7 +26,7 @@ const LINES: Record<string, number> = {
   "server/drivers/acp/core.ts": 1541,
   "server/drivers/codex.ts": 1585,
   "server/routines.ts": 1553,
-  "src/components/ComputerPanel.tsx": 1782,
+  "src/components/ComputerPanel.tsx": 1781,
   "src/components/RoutineCalendarPage.tsx": 1485,
   "server/config.ts": 1227,
   "src/components/ChatView.tsx": 1201,
