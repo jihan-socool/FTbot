@@ -22,7 +22,7 @@ const READS: Record<string, number> = {
   "src/components/BrowserPanel.tsx": 2,
   "src/components/BrowserProfilesManager.tsx": 1,
   "src/components/BurstCard.tsx": 1,
-  "src/components/CallView.tsx": 4,
+  "src/components/CallView.tsx": 3,
   "src/components/CanvasComputers.tsx": 1,
   "src/components/CardHint.tsx": 1,
   "src/components/ChatEmptyState.tsx": 1,

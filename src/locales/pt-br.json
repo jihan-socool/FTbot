@@ -10755,7 +10755,7 @@
   "relay.settings.phone.afterSave": "Não verificado até o endereço ser salvo e um celular se conectar por ele.",
   "relay.settings.notVerified": "Não verificado",
   "relay.settings.skipped": "Não verificado, porque a etapa anterior falhou.",
-  "relay.settings.keyHint": "Coloque esta linha no relay.env do servidor de relay e reinicie o relay. É a metade pública da chave deste computador; a metade privada nunca sai deste computador.",
+  "relay.settings.keyHint": "Coloque esta linha no relay.env do servidor de relay e reinicie o relay. É a metade pública da chave deste computador; a metade privada nunca sai deste computador. Você pode fazer isso antes de salvar o endereço.",
   "relay.settings.key": "Chave para o servidor de relay",
   "remote.diagnosis.copy": "Copiar diagnóstico",
   "remote.diagnosis.copied": "Copiado",
