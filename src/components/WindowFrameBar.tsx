@@ -19,10 +19,11 @@ export const FRAME_BAR_BUTTON = "flex size-[22px] shrink-0 items-center justify-
  * them there: electron/window-chrome.mjs), the caption buttons on Windows (WindowCaptionButtons, drawn over its right
  * end). The rail's button follows the traffic lights; the place on screen is named in its middle; an update while one
  * waits (unless `sidebarUpdate`: Simple's sidebar is on screen and shows it), the Notifications bell (when
- * `notifications`: the tray is on here) and the app's settings, close the right end.
+ * `notifications`: the tray is on here) and the app's settings (unless `railSettings`: Simple's icon rail has them, on any
+ * window wide enough to show it), close the right end.
  * The whole bar drags the window. It reaches under the window's rail (the page starts --rail-beside in), so its middle
  * is the window's middle. */
-export function WindowFrameBar({ notifications = false, sidebarUpdate = false }: { notifications?: boolean; sidebarUpdate?: boolean }) {
+export function WindowFrameBar({ notifications = false, sidebarUpdate = false, railSettings = false }: { notifications?: boolean; sidebarUpdate?: boolean; railSettings?: boolean }) {
   const { capabilities } = useDesktopCapabilities();
   const { dispatch } = useStore();
   const frameable = windowFrameable(capabilities), framed = windowFramed(capabilities);
@@ -51,7 +52,7 @@ export function WindowFrameBar({ notifications = false, sidebarUpdate = false }:
           aria-label={t("sidebar.menu.settings")}
           title={t("sidebar.menu.settings")}
           onClick={() => dispatch({ type: "toggleAppSettings", open: true })}
-          className={FRAME_BAR_BUTTON}
+          className={cn(FRAME_BAR_BUTTON, railSettings && "md:hidden")}
         >
           <Settings size={15} aria-hidden="true" />
         </button>

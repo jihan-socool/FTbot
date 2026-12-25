@@ -313,7 +313,7 @@ export function phoneDevicesItem(state: PhonePlaceState, place: string, onSelect
   };
 }
 
-export function toolMenuItems({ activeView, automationsNeedYou, onAutomations, onTeamMap, onFiles, onBusiness, onCustomers, onPublishedApps, onSkillBurgers, onTeamFiles, archived }: {
+export function toolMenuItems({ activeView, automationsNeedYou, onAutomations, onTeamMap, onFiles, onBusiness, onCustomers, onPublishedApps, onSkillBurgers, onTeamFiles }: {
   activeView: string;
   automationsNeedYou: boolean;
   onAutomations: () => void;
@@ -327,7 +327,6 @@ export function toolMenuItems({ activeView, automationsNeedYou, onAutomations, o
   onSkillBurgers?: () => void;
   /** set only on a Team Cloud: its shared folder */
   onTeamFiles?: () => void;
-  archived?: ArchivedBots;
 }): SidebarMenuItem[] {
   return [
     ...(onBusiness ? [{ key: "business", label: t("business.title"), icon: <ChartNoAxesColumn size={16} />, active: activeView === "business", onSelect: onBusiness }] : []),
@@ -338,12 +337,15 @@ export function toolMenuItems({ activeView, automationsNeedYou, onAutomations, o
     ...(onPublishedApps ? [{ key: "published-apps", label: t("sidebar.nav.publishedApps"), icon: <Rocket size={16} />, active: activeView === "published-apps", onSelect: onPublishedApps }] : []),
     ...(onSkillBurgers ? [{ key: "skill-burgers", label: t("skillBurger.list.title"), icon: <Hamburger size={16} />, active: activeView === "skill-burgers", onSelect: onSkillBurgers }] : []),
     ...(onTeamFiles ? [{ key: "team-files", label: t("sidebar.nav.teamFiles"), icon: <FolderTree size={16} />, active: activeView === "team-files", onSelect: onTeamFiles }] : []),
-    ...(archived?.count ? [{ key: "archived", label: t("sidebar.archived.title"), icon: <Archive size={16} />, value: String(archived.count), onSelect: archived.open }] : []),
   ];
 }
 
-/** The places Simple mode offers, for the account menu and the window's icon rail (ToolRail). */
-export function useToolItems(): (extra: { automationsNeedYou: boolean; archived?: ArchivedBots; phone?: boolean }) => SidebarMenuItem[] {
+export function archivedMenuItems(archived: ArchivedBots | undefined): SidebarMenuItem[] {
+  return archived?.count ? [{ key: "archived", label: t("sidebar.archived.title"), icon: <Archive size={16} />, value: String(archived.count), onSelect: archived.open }] : [];
+}
+
+/** The places Simple mode offers, for the window's icon rail (ToolRail) and the phone's account menu. */
+export function useToolItems(): (extra: { automationsNeedYou: boolean; phone?: boolean }) => SidebarMenuItem[] {
   const activeView = useStoreSelector((state) => state.activeView);
   const team = useStoreSelector((state) => Boolean(state.config?.team));
   const dispatch = useStoreDispatch();
@@ -499,7 +501,8 @@ export function profileMenuItems({
   /** who is signed in on this device, and Sign out: the last rows */
   accounts?: SidebarMenuItem[];
   simple?: { tools: SidebarMenuItem[] };
-  onSettings: () => void;
+  /** left out beside Simple's icon rail, which has Settings itself */
+  onSettings: (() => void) | null;
   onShortcuts: () => void;
   onAbout: () => void;
   onHelp: () => void;
@@ -528,7 +531,7 @@ export function profileMenuItems({
     { key: "about", label: t("sidebar.menu.aboutApp", { app: productName() }), icon: <Info size={16} />, separatorBefore: !(update && !raised), onSelect: onAbout },
   ];
   const account: SidebarMenuItem = { key: "account", label: header.name, subtitle: header.line, icon: header.avatar, large: true, chevron: true, onSelect: header.onOpen };
-  const settings: SidebarMenuItem = { key: "settings", label: t("sidebar.menu.settings"), icon: <SettingsIcon size={16} />, trailing: settingsKeyHint(), onSelect: onSettings };
+  const settings: SidebarMenuItem | null = onSettings && { key: "settings", label: t("sidebar.menu.settings"), icon: <SettingsIcon size={16} />, trailing: settingsKeyHint(), onSelect: onSettings };
   const support: SidebarMenuItem = { key: "support", label: t("sidebar.menu.helpShort"), icon: <LifeBuoy size={16} />, submenu: help, onSelect: () => {} };
   const news: SidebarMenuItem | null = announcements ? { key: "announcements", label: t("announcements.title"), icon: <Megaphone size={16} />, active: announcements.active,
     attention: announcements.unread, onSelect: announcements.onSelect } : null;
@@ -629,11 +632,10 @@ export function SidebarProfileMenu({ iconOnly = false, rail = false, circle = fa
     switchPlace: !besideRail && desktop && !remote && window.ogb?.workspaces && account?.place.switchable
       ? { key: "switch-place", label: t("sidebar.menu.switchPlace"), icon: <ArrowLeftRight size={16} />, chevron: true, onSelect: account.place.openMenu } : null,
     accounts: accountMenuItems(accounts),
-    // Simple's own places to go, at every width: the phone's round avatar has them too.
-    ...(account || (circle && !advancedMode) ? { simple: {
-      tools: toolItems({ automationsNeedYou: account?.automationsNeedYou ?? automationsNeedYou, archived: account?.archived, phone: circle }),
-    } } : {}),
-    onSettings: () => openSettings("overview"),
+    // Simple's own places to go are on the icon rail beside this menu; the phone, which has no rail, lists them here.
+    ...(account ? { simple: { tools: archivedMenuItems(account.archived) } }
+      : circle && !advancedMode ? { simple: { tools: toolItems({ automationsNeedYou, phone: true }) } } : {}),
+    onSettings: account ? null : () => openSettings("overview"),
     onShortcuts: () => {
       triggerRef.current?.closest("button")?.focus();
       dispatch({ type: "toggleShortcuts", open: true });

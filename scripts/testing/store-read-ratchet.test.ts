@@ -116,7 +116,6 @@ const READS: Record<string, number> = {
   "src/components/SecretRequestCard.tsx": 1,
   "src/components/SetupOffer.tsx": 1,
   "src/components/SidebarBotMenu.tsx": 1,
-  "src/components/SidebarConnectApps.tsx": 2,
   "src/components/SidebarFooter.tsx": 3,
   "src/components/SidebarFooterNav.tsx": 3,
   "src/components/SidebarGroupThreadList.tsx": 1,

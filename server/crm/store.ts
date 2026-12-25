@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 
 import { CRM_LIMITS, type CrmAuthor, type CrmCustomer, type CrmCustomerDetail, type CrmList, type CrmNote, type CrmPayment, type CrmStage, type CrmStatus } from "../../shared/crm.ts";
+import { MESSAGES_SCHEMA, openCrmMessages } from "./messages.ts";
 import { openCrmReports, REPORTS_SCHEMA } from "./reports.ts";
 
 const SCHEMA = `
@@ -142,6 +143,7 @@ export function openCrmStore(dataDir: string, now: () => number = Date.now, chan
   db.function("crm_fold", { deterministic: true }, (value) => String(value ?? "").toLowerCase());
   db.exec(SCHEMA);
   db.exec(REPORTS_SCHEMA);
+  db.exec(MESSAGES_SCHEMA);
   for (const [table, columns] of Object.entries(ADDED_COLUMNS)) {
     const present = new Set((db.prepare(`PRAGMA table_info(${table})`).all() as Row[]).map((column) => String(column.name)));
     for (const [column, type] of Object.entries(columns)) if (!present.has(column)) db.exec(`ALTER TABLE ${table} ADD COLUMN ${column} ${type}`);
@@ -225,9 +227,11 @@ export function openCrmStore(dataDir: string, now: () => number = Date.now, chan
     return id;
   };
   const reports = openCrmReports(db, now, change);
+  const messages = openCrmMessages(db, now, change, author);
 
   return {
     reports,
+    messages,
 
     /** `create` inside a transaction the caller already holds. */
     insert,
@@ -287,7 +291,7 @@ export function openCrmStore(dataDir: string, now: () => number = Date.now, chan
       const notes = (db.prepare("SELECT * FROM crm_notes WHERE customer_id = ? ORDER BY at DESC LIMIT 200").all(id) as Row[]).map((row): CrmNote => ({
         id: String(row.id), customerId: id, text: String(row.text), by: author(row.by), at: Number(row.at),
       }));
-      return { customer: found, payments, notes, reports: reports.ofCustomer(id) };
+      return { customer: found, chat: messages.page(id), payments, notes, reports: reports.ofCustomer(id) };
     },
 
     create(fields: CrmFields, tags: readonly string[], by: CrmAuthor): CrmCustomer {

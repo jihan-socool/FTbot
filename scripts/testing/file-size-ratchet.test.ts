@@ -21,7 +21,7 @@ const LINES: Record<string, number> = {
   "electron/main.mjs": 3125, // FTbot: +1 for the FTbot Cloud switch
   "server/store.ts": 2256,
   "packages/phone-protocol/src/wire.ts": 1002, // FTbot: which bots control this computer
-  "src/components/Sidebar.tsx": 1657,
+  "src/components/Sidebar.tsx": 1655,
   "server/drivers/claude.ts": 2016,
   "server/drivers/acp/core.ts": 1541,
   "server/drivers/codex.ts": 1585,

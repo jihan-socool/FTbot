@@ -1562,7 +1562,7 @@
     },
     {
       "name": "crm_customer",
-      "description": "A CRM customer with payments and notes.",
+      "description": "A CRM customer with payments, notes and latest chat.",
       "inputSchema": {
         "type": "object",
         "additionalProperties": false,
@@ -1579,7 +1579,7 @@
     },
     {
       "name": "crm_save",
-      "description": "Add a CRM customer (no customerId) or change one: fields, tags (replace), a dated note, a payment. Find first to avoid duplicates.",
+      "description": "Add a CRM customer (no customerId) or change one: fields, tags (replace), a dated note, a payment, their chat. Find first to avoid duplicates.",
       "inputSchema": {
         "type": "object",
         "additionalProperties": false,
@@ -1672,6 +1672,9 @@
               },
               "separate": {
                 "type": "boolean"
+              },
+              "remove": {
+                "type": "boolean"
               }
             },
             "required": [
@@ -1679,6 +1682,40 @@
               "amount",
               "currency"
             ]
+          },
+          "chat": {
+            "type": "array",
+            "description": "Verbatim, at as contactedAt; saved ones are skipped.",
+            "items": {
+              "type": "object",
+              "properties": {
+                "from": {
+                  "type": "string",
+                  "enum": [
+                    "customer",
+                    "us"
+                  ]
+                },
+                "text": {
+                  "type": "string"
+                },
+                "at": {
+                  "type": "string"
+                },
+                "app": {
+                  "type": "string"
+                },
+                "ref": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "from",
+                "text",
+                "at",
+                "app"
+              ]
+            }
           }
         }
       }

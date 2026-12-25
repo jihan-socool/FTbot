@@ -16,6 +16,9 @@ export const CRM_LIMITS = {
   tag: 40,
   tags: 20,
   note: 2000,
+  message: 4000,
+  messages: 50,
+  messagePage: 50,
   paymentLabel: 200,
   page: 100,
   query: 200,
@@ -76,8 +79,33 @@ export interface CrmNote {
   at: number;
 }
 
+/** One message between a customer and the shop, in their words, as a bot copied it from the app it was sent in. */
+export interface CrmMessage {
+  id: string;
+  /** `us`: the person, or a bot writing for them. */
+  from: "customer" | "us";
+  text: string;
+  /** When it was sent. */
+  at: number;
+  /** Where: WhatsApp, TikTok, email. */
+  app: string;
+  /** The bot that recorded it. */
+  by: CrmAuthor;
+}
+
+/** GET /api/crm/customers/:id/messages: a stretch of the conversation, oldest first. */
+export interface CrmMessagePage {
+  messages: CrmMessage[];
+  /** Messages in the whole conversation. */
+  total: number;
+  /** Reads the stretch before this one as `?before=`; null at the start of the conversation. */
+  olderCursor: string | null;
+}
+
 export interface CrmCustomerDetail {
   customer: CrmCustomer;
+  /** The latest of the conversation. */
+  chat: CrmMessagePage;
   payments: CrmPayment[];
   notes: CrmNote[];
   /** What bots submitted about this customer, latest first. */

@@ -31,6 +31,7 @@ import { BackupAis } from "./BackupAis";
 import { HeavyBotRow } from "./HeavyBotRow";
 import { SoulChanges } from "./SoulChanges";
 import type { SimplePageId } from "./page-registry";
+import { PlaceRows } from "./WherePage";
 import { buttonCls, Card, ColRow, NavRow, RowIcon, rowCls, RowText, Segmented, SwitchRow, TrashButton, type SegmentOption } from "./rows";
 import { sameFields, useStoreActions, useStoreDispatch, useStoreSelector } from "@/state/store-select";
 
@@ -235,6 +236,7 @@ export function SettingsPage({ bot, derived, onOpen, editingInstructions = false
           value={enabledApps.length > 0 ? enabledApps.join(", ") : t("botPanel.appsNoneYet")}
           onClick={() => onOpen?.("apps")}
         />
+        <PlaceRows bot={bot} browserEnabled={derived.browserEnabled} onOpen={onOpen} />
         <label data-panel-row="job" className={cn(rowCls, "cursor-text")}>
           <RowIcon icon={Tag} />
           <span className="shrink-0 text-[14px] font-medium text-ink">{t("botSettings.simple.job")}</span>

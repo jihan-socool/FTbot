@@ -14,7 +14,7 @@ import { reducedMotion } from "./MenuMotion";
 import { UndoToast, useUndoToast } from "./UndoToast";
 import { MainThreadMark } from "./SidebarRowMarkers";
 
-const SLOT = "pointer-events-none absolute end-[30px] top-1.5 flex size-6 items-center justify-center rounded-lg text-ink-secondary opacity-0 transition-opacity hover:bg-raised hover:text-ink group-hover:pointer-events-auto group-hover:opacity-100 group-focus-within:pointer-events-auto group-focus-within:opacity-100 max-md:hidden touch:pointer-events-auto touch:opacity-70 motion-reduce:transition-none";
+const SLOT = "pointer-events-none absolute end-[30px] top-2.5 flex size-6 items-center justify-center rounded-lg text-ink-secondary opacity-0 transition-opacity hover:bg-raised hover:text-ink group-hover:pointer-events-auto group-hover:opacity-100 group-focus-within:pointer-events-auto group-focus-within:opacity-100 max-md:hidden touch:pointer-events-auto touch:opacity-70 motion-reduce:transition-none";
 const ROW = "group/label relative flex h-8 w-full min-w-0 items-center gap-2 rounded-lg ps-2.5 pe-2 text-start text-[13px] leading-[18px] outline-none transition-colors duration-[120ms] focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-focus motion-reduce:transition-none";
 /** Below tablet width a row's hover controls show at rest, so the fold chevron does too, under the row's ⋯ (its time
  * sits where it is on a wide row): a bot unfolded in a wide window can still be folded after the window narrows. */
@@ -151,7 +151,7 @@ export function SidebarThreadLabels({ bot, selected, drafting = false, rowThread
 
   return <>
     <div ref={tree} id={threadLabelsId(bot.id)} role="tree" aria-label={t("task.namedList", { name: bot.name })} data-thread-labels={bot.id}
-      onKeyDown={onKey} className="mb-1 ms-11 me-1 flex flex-col gap-0.5">
+      onKeyDown={onKey} className="mb-1 ms-13 me-1 flex flex-col gap-0.5">
       {(leaving?.rows ?? rows).map((row, index) => {
         const title = localizedTaskTitle(row.task.title);
         const gone = leaving?.gone.has(row.task.threadId) === true;
