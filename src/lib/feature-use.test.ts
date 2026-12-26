@@ -29,12 +29,13 @@ describe("the feature an action uses", () => {
 
 describe("noteFeatureUse", () => {
   const fetched = vi.fn();
+  let loaded: typeof import("./feature-use");
   const load = async (isActive: boolean | undefined, answer: () => Response) => {
     vi.resetModules();
     fetched.mockReset().mockImplementation(async () => answer());
     vi.stubGlobal("fetch", fetched);
     vi.stubGlobal("navigator", isActive === undefined ? {} : { userActivation: { isActive } });
-    return (await import("./feature-use")).noteFeatureUse;
+    return (loaded = await import("./feature-use")).noteFeatureUse;
   };
   const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
   beforeEach(() => vi.unstubAllGlobals());
@@ -54,6 +55,14 @@ describe("noteFeatureUse", () => {
       (await load(active, () => Response.json({ on: true })))("computerPanel");
       expect(fetched).not.toHaveBeenCalled();
     }
+  });
+
+  it("sends nothing for what the app does right after a person's click on something else", async () => {
+    const note = await load(true, () => Response.json({ on: true }));
+    expect(() => loaded.withoutCounting(() => { note("computerPanel"); throw new Error("stopped"); })).toThrow("stopped");
+    expect(fetched).not.toHaveBeenCalled();
+    note("files");
+    expect(fetched).toHaveBeenCalledTimes(1);
   });
 
   it("asks once where the counting is off or the server is older", async () => {

@@ -9,6 +9,7 @@ import { Segmented, SettingRow, SettingsEmptyRow, SettingsGroup, SettingsRows, S
 import { ADVANCED_PAGES, SETTINGS_PAGES, visiblePages, type SettingsPageId } from "./settings-index";
 import { pageLabel } from "./SettingsNav";
 import { useSettingsShell } from "./settings-shell";
+import { SettingsUnreachable } from "./SettingsStates";
 
 type AppFeature = Exclude<PersonFeature, `settings.${string}`>;
 type Area = "chat" | "bots" | "tools";
@@ -109,12 +110,17 @@ function usePersonRows(person: PersonFeatureCounts): Row[] {
   });
 }
 
-function Report({ report, save }: { report: Extract<FeatureUseReport, { here: true }>; save: (change: { person: PersonFeatureCounts }) => void }) {
+type Change = { on?: boolean; person?: PersonFeatureCounts };
+
+function Report({ report, saving, save }: { report: Extract<FeatureUseReport, { here: true }>; saving: boolean; save: (change: Change) => Promise<boolean> }) {
   const [who, setWho] = useState<"person" | "bots">("person");
   const [cleared, setCleared] = useState<PersonFeatureCounts | null>(null);
   const person = usePersonRows(report.person);
-  const clear = () => { setCleared(report.person); save({ person: {} }); };
-  const undo = () => { if (cleared) save({ person: cleared }); setCleared(null); };
+  const clear = async () => {
+    const before = report.person;
+    if (await save({ person: {} })) setCleared(before);
+  };
+  const undo = async () => { if (cleared && await save({ person: cleared })) setCleared(null); };
   return <>
     <div className="flex">
       <Segmented value={who} onChange={setWho} label={t("featureUse.who")}
@@ -122,37 +128,49 @@ function Report({ report, save }: { report: Extract<FeatureUseReport, { here: tr
     </div>
     {who === "person"
       ? <UseLists rows={person} unusedLabel={t("featureUse.unused")} usedLabel={t("featureUse.used")}
-          actions={cleared ? <button type="button" className="ui-button" onClick={undo}>{t("featureUse.undo")}</button>
-            : Object.keys(report.person).length > 0 && <button type="button" className="ui-button" onClick={clear}>{t("featureUse.clear")}</button>} />
+          actions={cleared ? <button type="button" className="ui-button" disabled={saving} onClick={() => void undo()}>{t("featureUse.undo")}</button>
+            : Object.keys(report.person).length > 0 && <button type="button" className="ui-button" disabled={saving} onClick={() => void clear()}>{t("featureUse.clear")}</button>} />
       : <UseLists rows={BOT_ABILITIES.map((id) => ({ id, title: t(ABILITIES[id]), use: report.bots[id] }))} unusedLabel={t("featureUse.bots.unused")} usedLabel={t("featureUse.bots.used")} />}
   </>;
 }
 
-/** Which features the person and their bots have used on this computer: a switch, and the lists while it is on. */
 export function FeatureUse() {
   const [report, setReport] = useState<FeatureUseReport | null>(null);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState(false);
-  const load = useCallback(() => { void readFeatureUse().then(setReport).catch(() => {}); }, []);
+  const [unread, setUnread] = useState(false);
+  const { ctx, place } = useSettingsShell();
+  const load = useCallback(() => {
+    void readFeatureUse().then((next) => { setReport(next); setUnread(false); }).catch(() => setUnread(true));
+  }, []);
   useEffect(() => {
     load();
     window.addEventListener("focus", load);
     return () => window.removeEventListener("focus", load);
   }, [load]);
-  if (!report?.here) return null;
-  const save = (change: { on?: boolean; person?: PersonFeatureCounts }) => {
+  if (!report) return unread && ctx.here ? <SettingsUnreachable place={place.name} onRetry={load} /> : null;
+  if (!report.here) return null;
+  const save = async (change: Change): Promise<boolean> => {
     setSaving(true);
     setError(false);
-    void saveFeatureUse(change).then(setReport).catch(() => setError(true)).finally(() => setSaving(false));
+    try {
+      setReport(await saveFeatureUse(change));
+      return true;
+    } catch {
+      setError(true);
+      return false;
+    } finally {
+      setSaving(false);
+    }
   };
   return <>
     <SettingsGroup block="feature-use">
       <SettingsRows>
         <SettingRow title={t("featureUse.title")} subtitle={t("featureUse.line")} message={error ? <p role="alert" className="text-danger">{t("settings.features.error")}</p> : null}>
-          <Switch data-feature-switch="featureUse" checked={report.on} aria-label={t("featureUse.title")} disabled={saving} onClick={() => save({ on: !report.on })} className="disabled:cursor-wait disabled:opacity-50" />
+          <Switch data-feature-switch="featureUse" checked={report.on} aria-label={t("featureUse.title")} disabled={saving} onClick={() => void save({ on: !report.on })} className="disabled:cursor-wait disabled:opacity-50" />
         </SettingRow>
       </SettingsRows>
     </SettingsGroup>
-    {report.on && <Report report={report} save={save} />}
+    {report.on && <Report report={report} saving={saving} save={save} />}
   </>;
 }

@@ -3,6 +3,7 @@ import { StrictMode, act, createElement as h, useReducer } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { initialState, reducer, type Action } from "@/state/store";
+import { noteAction } from "@/lib/feature-use";
 import { SIDE_PANEL_OPEN_KEY, useRememberedSidePanel } from "./use-remembered-side-panel";
 
 let root: Root;
@@ -161,4 +162,18 @@ it("starts with panels closed when storage is blocked", async () => {
   await run({ type: "toggleComputer" });
   expect(panel()).toBe("computer");
   vi.restoreAllMocks();
+});
+
+it("does not count putting the panel back as the person opening it, even while their click is being answered", async () => {
+  const fetched = vi.fn(async () => Response.json({ on: true }));
+  vi.stubGlobal("fetch", fetched);
+  vi.stubGlobal("navigator", { userActivation: { isActive: true } });
+  localStorage.setItem(SIDE_PANEL_OPEN_KEY, "computer");
+  const opened: Action[] = [];
+  const dispatch = (action: Action) => { opened.push(action); noteAction(action, initialState); };
+  function Counted() { useRememberedSidePanel(initialState, dispatch, options); return null; }
+  root = createRoot(container);
+  await act(async () => root.render(h(Counted)));
+  expect(opened).toEqual([{ type: "toggleComputer", open: true }]);
+  expect(fetched).not.toHaveBeenCalled();
 });
