@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ChevronLeft, X } from "lucide-react";
 import { cn } from "@/lib/cn";
+import { noteFeatureUse } from "@/lib/feature-use";
 import { t } from "@/lib/i18n";
 import { glassPopupFrameStyle, glassPopupTopInset, GLASS_POPUP_GUTTER } from "@/lib/glass-popup";
 import { scrollWithin } from "@/lib/scroll-within";
@@ -75,6 +76,7 @@ export function SettingsWindow() {
   }, [anchor, target.page]);
   useEffect(() => window.ogb?.onOpenAppSettings?.(() => setQuery("")), []);
   useEffect(markOpened, []);
+  useEffect(() => noteFeatureUse(`settings.${target.page}`), [target.page]);
 
   const hits = useMemo(() => searchSettings(query, ctx, (entry) => hitLabel({ entry, elsewhere: false, score: 0 }, place, ctx.desktop),
     (candidate) => pageLabel(candidate, place, ctx.desktop)), [query, ctx, place]);
