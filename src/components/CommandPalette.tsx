@@ -6,6 +6,7 @@ import { api, openBot } from "@/state/store";
 import { useBotsApartFromTurns, useGroupsApartFromTurns, type BotApartFromTurns, type GroupApartFromTurns } from "@/state/apart-from-turns";
 import { useStoreRef } from "@/state/store-ref";
 import { useActiveLocale } from "@/lib/use-active-locale";
+import { noteFeatureUse } from "@/lib/feature-use";
 import { rankByName } from "@/lib/palette-rank";
 import { useShowThreads } from "@/lib/thread-preferences";
 import { cn } from "@/lib/cn";
@@ -55,6 +56,7 @@ export const CommandPalette = memo(function CommandPalette({ onOpenChange }: { o
 
   useEffect(() => {
     if (!open) return;
+    noteFeatureUse("searchPalette");
     setQuery("");
     setMessageHits([]);
     setCursor(0);

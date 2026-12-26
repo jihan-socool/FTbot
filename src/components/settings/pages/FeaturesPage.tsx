@@ -4,6 +4,7 @@ import { t } from "@/lib/i18n";
 import { useFeature, type Feature } from "@/lib/use-feature";
 import { api, type ConfigStatus } from "@/state/store";
 import { useStoreDispatch, useStoreSelector } from "@/state/store-select";
+import { FeatureUse } from "../FeatureUse";
 import { SettingRow, SettingsGroup, SettingsRows, Switch } from "../../SettingsPrimitives";
 
 const COPY: Record<Feature, { title: LocaleKey; line: LocaleKey }> = {
@@ -42,12 +43,13 @@ function FeatureRow({ name }: { name: Feature }) {
 }
 
 export function FeaturesPage() {
-  return (
+  return <>
     <SettingsGroup block="features">
       <SettingsRows>
         <FeatureRow name="skillBurger" />
         <FeatureRow name="threadTabs" />
       </SettingsRows>
     </SettingsGroup>
-  );
+    <FeatureUse />
+  </>;
 }

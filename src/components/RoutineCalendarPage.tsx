@@ -38,7 +38,7 @@ import { intakeFilesWithNotice } from "@/lib/attach-notice";
 import { useModalDialog } from "@/hooks/use-modal-dialog";
 import type { CalendarCall, CalendarCallAttachment, CalendarCallInput } from "@/lib/calendar-calls";
 import { isDone } from "@/lib/automations";
-import { cn } from "@/lib/cn";
+import { cn } from "@/lib/cn"; import { noteFeatureUse } from "@/lib/feature-use";
 import {
   imageAttachmentFromFile,
   type Attachment,
@@ -497,7 +497,7 @@ export function EventEditor({
           attachments: routineTarget === "room-goal" ? [] : attachments as RoutineContextAttachment[],
           ...(routineTarget === "bot" ? { resultsThreadId } : {}),
         };
-        const response = await editorRequest(existingRoutine ? `/api/routines/${existingRoutine.id}` : "/api/routines", { method: existingRoutine ? "PATCH" : "POST", body: JSON.stringify(input) });
+        if (!existingRoutine) noteFeatureUse("createAutomation"); const response = await editorRequest(existingRoutine ? `/api/routines/${existingRoutine.id}` : "/api/routines", { method: existingRoutine ? "PATCH" : "POST", body: JSON.stringify(input) });
         dispatch({ type: "routinePatched", routine: response.routine });
       } else {
         if (recurrence === "interval" || recurrence === "limit_reset" || isCronChoice(recurrence)) throw new Error(t("routines.error.callSchedule"));
@@ -1063,7 +1063,7 @@ export function QuickComposer({
     setError("");
     try {
       if (kind === "routine" || routinesOnly) {
-        const response = await api("/api/routines", {
+        noteFeatureUse("createAutomation"); const response = await api("/api/routines", {
           method: "POST",
           body: JSON.stringify({
             name,

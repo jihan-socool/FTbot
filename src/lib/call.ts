@@ -1,6 +1,7 @@
 // Read by the SSE fold too: auto-speak stands down for the bot on a call, or the two deadlock over the speaker.
 import { useSyncExternalStore } from "react";
 
+import { noteFeatureUse } from "./feature-use";
 import { stopListening } from "./speech";
 import { speaker } from "./tts";
 
@@ -17,6 +18,7 @@ export function currentCall(): string | null {
 
 export function startCall(targetId: string) {
   if (current === targetId) return;
+  noteFeatureUse("call");
   // Silence both halves before ownership changes: the old overlay may not unmount until React's next render.
   speaker.stop();
   stopListening();

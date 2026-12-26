@@ -6,6 +6,7 @@ import { Cloud, Laptop, Loader2, X } from "lucide-react";
 import { BotAvatar } from "@/components/Avatar";
 import { useModalDialog } from "@/hooks/use-modal-dialog";
 import { cn } from "@/lib/cn";
+import { noteFeatureUse } from "@/lib/feature-use";
 import { t } from "@/lib/i18n";
 import { boatCapableEngine } from "@/lib/remote-desktop";
 import type { RoutineRunOn } from "@/lib/routines";
@@ -42,6 +43,7 @@ export function WebhookEditor({ webhook, bots, initialBotId, onClose, onCredenti
       return;
     }
     const input: WebhookTriggerInput = { name: name.trim() || suggestedName(prompt, bot), prompt: prompt.trim(), botId, runOn, ...webhookActivationDefaults(webhook), eventTypes: eventTypes.split(",").map((value) => value.trim()).filter(Boolean), maxPendingRuns: pendingLimit };
+    if (!webhook) noteFeatureUse("createAutomation");
     setSaving(true);
     setError("");
     try {
