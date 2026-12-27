@@ -472,6 +472,29 @@ describe("browser control capability", () => {
   });
 });
 
+describe("customer access", () => {
+  beforeEach(() => {
+    rmSync(DATA_DIR, { recursive: true, force: true });
+  });
+
+  it("is off until granted to that one device, survives a restart, and is its own grant", () => {
+    const registry = new DeviceRegistry();
+    const first = pair(registry, "First").device;
+    const second = pair(registry, "Second").device;
+    expect(first.customerAccess).toBe(false);
+    registry.setBrowserControlAccess(first.id, true);
+    registry.setCloudDesktopAccess(first.id, true);
+    expect(registry.list().map((device) => device.customerAccess)).toEqual([false, false]);
+
+    expect(registry.setCustomerAccess(second.id, true)).toBe(true);
+    const access = () => Object.fromEntries(new DeviceRegistry().list().map((device) => [device.name, device.customerAccess]));
+    expect(access()).toEqual({ First: false, Second: true });
+    registry.setCustomerAccess(second.id, false);
+    expect(access()).toEqual({ First: false, Second: false });
+    expect(registry.setCustomerAccess("nobody", true)).toBe(false);
+  });
+});
+
 describe("re-pairing with the token a phone already holds", () => {
   beforeEach(() => {
     rmSync(DATA_DIR, { recursive: true, force: true });
