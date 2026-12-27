@@ -6,10 +6,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { FeatureUseReport } from "../../../shared/feature-use";
 import { setLocale } from "@/lib/i18n";
 
-const server = vi.hoisted(() => ({ report: null as unknown, saved: [] as unknown[] }));
+const server = vi.hoisted(() => ({ report: null as unknown, saved: [] as unknown[], down: false }));
 vi.mock("@/lib/feature-use", () => ({
-  readFeatureUse: async () => server.report,
-  saveFeatureUse: async (change: object) => { server.saved.push(change); return server.report = { ...server.report as object, ...change }; },
+  readFeatureUse: async () => { if (server.down) throw new Error("down"); return server.report; },
+  saveFeatureUse: async (change: object) => { if (server.down) throw new Error("down"); server.saved.push(change); return server.report = { ...server.report as object, ...change }; },
 }));
 vi.mock("@/lib/use-feature", () => ({ useFeature: () => true }));
 
@@ -29,6 +29,7 @@ beforeEach(() => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   setLocale("en");
   server.saved = [];
+  server.down = false;
   page = document.body.appendChild(document.createElement("div"));
   root = createRoot(page);
 });
@@ -80,6 +81,26 @@ describe("Feature use on Settings → Features", () => {
     expect(rows("feature-used")).toEqual([]);
     await press("Undo");
     expect(server.saved).toEqual([{ person: {} }, { person: ON.person }]);
+    expect(rows("feature-used")).toHaveLength(3);
+  });
+
+  it("keeps Undo until the counts are back", async () => {
+    await show(ON);
+    await press("Clear");
+    server.down = true;
+    await press("Undo");
+    expect(page.querySelector('[role="alert"]')).not.toBeNull();
+    server.down = false;
+    await press("Undo");
+    expect(rows("feature-used")).toHaveLength(3);
+  });
+
+  it("offers to try again when it could not be read", async () => {
+    server.down = true;
+    await show(ON);
+    expect(page.textContent).toContain("Try again");
+    server.down = false;
+    await press("Try again");
     expect(rows("feature-used")).toHaveLength(3);
   });
 });

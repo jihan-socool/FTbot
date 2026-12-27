@@ -1,4 +1,5 @@
 import { useEffect, useRef } from "react";
+import { withoutCounting } from "@/lib/feature-use";
 import type { Action, AppState } from "@/state/store";
 
 /** Per device: the right-side panel (the bot's screen or the bot info panel) last left open in the chat view. */
@@ -51,8 +52,8 @@ export function useRememberedSidePanel(
     }
     if (arrived && !open) {
       const panel = rememberedSidePanel();
-      if (panel === "computer") dispatch({ type: "toggleComputer", open: true });
-      else if (panel === "inspector" && inspector) dispatch({ type: "toggleInspector", open: true });
+      if (panel === "computer") withoutCounting(() => dispatch({ type: "toggleComputer", open: true }));
+      else if (panel === "inspector" && inspector) withoutCounting(() => dispatch({ type: "toggleInspector", open: true }));
       return;
     }
     if (open) rememberSidePanel(open);

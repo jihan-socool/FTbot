@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { FeatureUseReport } from "../../shared/feature-use.ts";
 import { botAbility } from "../bot-abilities.ts";
 import { removeTempDir } from "../testing/cleanup.ts";
+import { toolDetailPreview } from "../tool-summary.ts";
 import { createFeatureUseRoutes } from "./feature-use.ts";
 import { PASS, type RouteContext, type RouteHandler } from "./table.ts";
 
@@ -121,6 +122,32 @@ describe("botAbility", () => {
     ["mcp__device__PHONE_CREATE_EVENT", "phone"], ["agents_fill_login", "browser"], ["agents_tool_result_read", null], ["constructor", null],
   ])("counts %s under %s", (title, ability) => {
     expect(botAbility(title, undefined)).toBe(ability);
+  });
+
+  it.each([
+    ["a Codex command, titled by itself", "ls -la", { command: "ls -la", cwd: "/work" }, "commands"],
+    ["a one-word Codex command", "pwd", { command: "pwd" }, "commands"],
+    ["an ACP command, its title cut", "x".repeat(80), { command: "x".repeat(200) }, "commands"],
+    ["a command whose secret was masked in the log", "curl -H token https://example.com", { command: "[redacted]" }, "commands"],
+    ["a Codex file change", "edit", [{ path: "a.ts" }], "files"],
+    ["a Codex MCP call, without its server", "crm_find", { query: "x" }, "customers"],
+    ["a Codex browser call", "agent_browser_open", { url: "https://example.com" }, "browser"],
+    ["a Codex computer call", "get_window_state", {}, "computer"],
+    ["a Codex data call", "data_sql", {}, "data"],
+    ["an ACP agents call", "agents__crm_find", {}, "customers"],
+    ["an ACP browser call", "browser__agent_browser_open", {}, "browser"],
+    ["an ACP call to a person's own MCP server", "linear__save_issue", {}, "apps"],
+    ["an ACP file edit", "Edit notes.md", { path: "notes.md" }, "files"],
+    ["an ACP plan line", "Plan: 1 of 3 done", undefined, null],
+  ])("counts %s", (_what, title, input, ability) => {
+    expect(botAbility(title, toolDetailPreview(input))).toBe(ability);
+  });
+
+  it("counts a command too long for its log line", () => {
+    const command = `echo ${"word ".repeat(2_000)}`;
+    const input = toolDetailPreview({ command, cwd: "/work" })!;
+    expect(() => JSON.parse(input)).toThrow();
+    expect(botAbility(command, input)).toBe("commands");
   });
 
   it("counts a bridged call as the tool it ran", () => {

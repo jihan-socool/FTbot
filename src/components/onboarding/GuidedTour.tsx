@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { readAdvancedMode, useAdvancedMode } from "@/lib/interface-mode";
+import { withoutCounting } from "@/lib/feature-use";
 import { ANCHOR_EFFECTS, currentStep, stepNumber, TOUR_STEPS, withTourFinished, type TourEffect, type TourStep } from "@/lib/guided-tour";
 import { t } from "@/lib/i18n";
 import type { MausState } from "@/lib/mascot";
@@ -66,7 +67,7 @@ export function GuidedTour() {
     (effect: TourEffect | undefined) => {
       switch (effect) {
         case "openComputer":
-          if (!state.computerOpen) dispatch({ type: "toggleComputer", open: true });
+          if (!state.computerOpen) withoutCounting(() => dispatch({ type: "toggleComputer", open: true }));
           return;
         case "closeComputer":
           dispatch({ type: "toggleComputer", open: false });

@@ -22,10 +22,17 @@ export const readFeatureUse = (): Promise<FeatureUseReport> => answer();
 export const saveFeatureUse = (change: { on?: boolean; person?: PersonFeatureCounts }): Promise<FeatureUseReport> =>
   answer({ method: "PUT", headers: JSON_HEADERS, body: JSON.stringify(change) });
 
-/** Counts one use, only while the person's own click or key press is what the page is answering: a panel the app puts
- * back when it starts, or one a bot opens, is not a use. */
+let byTheApp = false;
+
+/** Runs what the app does by itself, such as putting back a remembered panel, even right after a click on something else. */
+export function withoutCounting(act: () => void): void {
+  byTheApp = true;
+  try { act(); } finally { byTheApp = false; }
+}
+
+/** Counts one use, only while the page is answering the person's own click or key press. */
 export function noteFeatureUse(feature: PersonFeature): void {
-  if (counting === false || !globalThis.navigator?.userActivation?.isActive) return;
+  if (byTheApp || counting === false || !globalThis.navigator?.userActivation?.isActive) return;
   void serverFetch(PATH, { method: "POST", headers: JSON_HEADERS, body: JSON.stringify({ feature }) })
     .then(async (response) => {
       if (response.ok) counting = (await response.json() as { on: boolean }).on;
