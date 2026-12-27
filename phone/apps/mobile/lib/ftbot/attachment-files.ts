@@ -28,6 +28,7 @@ function fetchInto(batch: Map<string, Promise<File>>, artifactId: string, mimeTy
       `/api/threads/${encodeURIComponent(attachment.threadId)}/messages/${encodeURIComponent(attachment.messageId)}/file`,
       { path: attachment.path },
     );
+    if (currentComputer() !== client) throw new Error("This file is from a computer this iPhone no longer uses.");
     const folder = new Directory(Paths.cache, FOLDER);
     folder.create({ intermediates: true, idempotent: true });
     written += 1;

@@ -7,6 +7,13 @@ export const usePaired = () => useSyncExternalStore(subscribePaired, isPaired, i
 /** The screens that work against a paired FTbot computer. Every other screen asks a Rakazo server for what it shows. */
 export const PAIRED_ROUTES: ReadonlySet<string> = new Set([
   "/",
+  "/chats",
+  "/material",
+  "/library",
+  "/customer",
+  "/inquiry-sources",
+  "/follow-ups",
+  "/workspace",
   "/thread",
   "/group-thread",
   "/search",

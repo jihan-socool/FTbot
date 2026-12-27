@@ -18,6 +18,9 @@ export interface Pairing {
   pairedAt: number;
 }
 
+/** Names a paired computer in file names and keys: every FTbot computer answers with the same owner and space ids. */
+export const computerKey = (pairing: Pick<Pairing, "transportKey">): string => encodeURIComponent(pairing.transportKey);
+
 const options = (): SecureStore.SecureStoreOptions => ({ keychainAccessible: SecureStore.AFTER_FIRST_UNLOCK_THIS_DEVICE_ONLY });
 
 export function parsePairing(raw: string): Pairing | null {

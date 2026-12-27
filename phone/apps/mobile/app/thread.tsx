@@ -4,6 +4,7 @@ import { isRetryableError } from "@rakazo/core";
 import { useIsFocused, useLocalSearchParams, useRouter } from "expo-router";
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { ActivityIndicator, Alert, Pressable, Text, View } from "react-native";
+import { MainChatFrame } from "../components/home/main-chat-frame";
 import { Thread } from "../components/thread/thread-screen";
 import { currentApiBase, selectedSpaceId } from "../lib/api/api";
 import {
@@ -14,6 +15,9 @@ import {
 } from "../lib/api/session";
 import { errorText } from "../lib/api/user-error";
 import { verifiedScope } from "../lib/api/verified-scope";
+import { usePaired } from "../lib/ftbot/paired";
+import { MAIN_CHAT_ENTRY } from "../lib/home/home-tabs";
+import { useSplitView } from "../lib/layout/split-view";
 import { useMobileTokens } from "../lib/native/native";
 import {
   threadRouteSpaceOnFocus,
@@ -28,6 +32,17 @@ type ThreadOwner = { key: string; generation: number; userId: string; apiBase: s
 let confirmedOwner: ThreadOwner | null = null;
 
 export default function ThreadRoute() {
+  const paired = usePaired();
+  const { split } = useSplitView();
+  const { entry } = useLocalSearchParams<{ entry?: string }>();
+  return (
+    <MainChatFrame asTab={paired && !split && entry === MAIN_CHAT_ENTRY}>
+      <VerifiedThread />
+    </MainChatFrame>
+  );
+}
+
+function VerifiedThread() {
   const generation = useSyncExternalStore(subscribeSessionGeneration, currentSessionGeneration);
   const ready = useSyncExternalStore(subscribeSessionGeneration, currentReadySessionGeneration);
   const [owner, setOwner] = useState<ThreadOwner | null>(() =>

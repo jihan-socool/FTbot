@@ -21,8 +21,11 @@ import { adoptPairing, currentComputer, loadComputer, pairComputer, takeRemovedN
 import { FTBOT_SESSION_MARKER } from "../../lib/ftbot/paired-session";
 import { useSideInsets } from "../../lib/layout/side-insets";
 import { announceToScreenReader } from "../../lib/native/announce";
-import { useMobileTokens } from "../../lib/native/native";
+import { useHomePalette } from "../../lib/home/palette";
+import { Card, LineRow } from "../home/kit";
+import { Sky } from "../home/sky";
 import { NativeActionButton } from "../native/native-action-button";
+import { NativeSymbol } from "../native/native-symbol";
 
 const isPairingLink = (text: string) => /^ftbot(-dev|-next)?:\/\/pair\?/i.test(text.trim());
 
@@ -39,7 +42,8 @@ function linkFromParams(params: Record<string, string | string[] | undefined>): 
 
 export function PairComputerScreen({ sheet = false }: { sheet?: boolean }) {
   const { t } = useLingui();
-  const tokens = useMobileTokens();
+  const palette = useHomePalette();
+  const { tokens } = palette;
   const sideInsets = useSideInsets();
   const router = useRouter();
   const params = useLocalSearchParams();
@@ -142,15 +146,21 @@ export function PairComputerScreen({ sheet = false }: { sheet?: boolean }) {
       ]);
     return (
       <SafeAreaView edges={sheet ? ["bottom"] : undefined} style={{ flex: 1, backgroundColor: tokens.background }}>
+        <Sky />
         <ScrollView style={sideInsets} contentInsetAdjustmentBehavior="automatic" contentContainerStyle={styles.content}>
           {!sheet ? (
             <Text accessibilityRole="header" style={[styles.title, { color: tokens.foreground }]}>
               {t`Paired computer`}
             </Text>
           ) : null}
-          <Text style={[styles.body, { color: tokens.mutedForeground }]}>
-            {t`This iPhone is paired with ${computer}.`}
-          </Text>
+          <Card style={styles.pairedCard}>
+            <LineRow
+              first
+              icon={{ ios: "desktopcomputer", android: "desktop-outline" }}
+              title={computer}
+              detail={t`This iPhone is paired with ${computer}.`}
+            />
+          </Card>
           <NativeActionButton label={t`Pair with another computer`} onPress={() => setPairAnother(true)} />
           <NativeActionButton label={t`Forget this computer`} prominence="destructive" onPress={forget} />
         </ScrollView>
@@ -165,6 +175,7 @@ export function PairComputerScreen({ sheet = false }: { sheet?: boolean }) {
       edges={sheet ? ["bottom"] : undefined}
       style={{ flex: 1, backgroundColor: tokens.background }}
     >
+      <Sky />
       <KeyboardAvoidingView
         behavior={Platform.OS === "ios" ? "padding" : undefined}
         style={{ flex: 1 }}
@@ -180,10 +191,14 @@ export function PairComputerScreen({ sheet = false }: { sheet?: boolean }) {
               {t`Pair with computer`}
             </Text>
           ) : null}
-          <Text style={[styles.body, { color: tokens.mutedForeground }]}>
-            {t`On the computer, open FTbot, choose Settings → Phone & devices, and scan the QR code it shows.`}
-          </Text>
-          <View style={[styles.camera, { backgroundColor: tokens.muted }]}>
+          <Card style={styles.link}>
+            <NativeSymbol ios="desktopcomputer" android="desktop-outline" size={19} color={palette.text} />
+            <Text style={[styles.linkText, { color: palette.text }]}>{t`Computer`}</Text>
+            <NativeSymbol ios="arrow.left.arrow.right" android="swap-horizontal" size={14} color={palette.muted} />
+            <NativeSymbol ios="iphone" android="phone-portrait-outline" size={19} color={palette.text} />
+            <Text style={[styles.linkText, { color: palette.text }]}>{t`iPhone`}</Text>
+          </Card>
+          <View style={[styles.camera, permission?.granted ? styles.cameraOn : { backgroundColor: palette.glass }]}>
             {permission?.granted ? (
               <CameraView
                 style={StyleSheet.absoluteFill}
@@ -214,6 +229,11 @@ export function PairComputerScreen({ sheet = false }: { sheet?: boolean }) {
                 ) : null}
               </View>
             )}
+            {permission?.granted && !busy ? (
+              <View pointerEvents="none" style={[StyleSheet.absoluteFill, styles.finder]}>
+                <NativeSymbol ios="viewfinder" android="scan-outline" size={210} weight="ultraLight" color="#FFFFFF" />
+              </View>
+            ) : null}
             {busy ? (
               <View style={[StyleSheet.absoluteFill, styles.busy]}>
                 <ActivityIndicator color="#fff" size="large" />
@@ -221,8 +241,12 @@ export function PairComputerScreen({ sheet = false }: { sheet?: boolean }) {
               </View>
             ) : null}
           </View>
+          <Text style={[styles.scanTitle, { color: palette.text }]}>{t`Scan the code on your computer`}</Text>
+          <Text style={[styles.body, styles.centred, { color: palette.muted }]}>
+            {t`On the computer, open FTbot, choose Settings → Phone & devices, and scan the QR code it shows.`}
+          </Text>
           {error ? (
-            <Text accessibilityRole="alert" style={[styles.body, { color: tokens.destructive }]}>
+            <Text accessibilityRole="alert" style={[styles.body, styles.centred, { color: tokens.destructive }]}>
               {error}
             </Text>
           ) : null}
@@ -243,7 +267,7 @@ export function PairComputerScreen({ sheet = false }: { sheet?: boolean }) {
             placeholder="ftbot://pair?…"
             placeholderTextColor={tokens.mutedForeground}
             returnKeyType="go"
-            style={[styles.field, { backgroundColor: tokens.muted, color: tokens.foreground }]}
+            style={[styles.field, { backgroundColor: palette.glass, borderColor: palette.line, color: palette.text }]}
             value={pasted}
           />
           {pasted.trim() ? (
@@ -263,9 +287,16 @@ const styles = StyleSheet.create({
   content: { paddingHorizontal: 24, paddingTop: 32, paddingBottom: 24, gap: 16 },
   title: { fontSize: 28, fontWeight: "700" },
   body: { fontSize: 15, lineHeight: 21 },
-  camera: { aspectRatio: 1, borderRadius: 20, overflow: "hidden" },
+  pairedCard: { paddingVertical: 8 },
+  link: { flexDirection: "row", alignItems: "center", alignSelf: "center", gap: 9, borderRadius: 30, paddingVertical: 11, paddingHorizontal: 18 },
+  linkText: { fontSize: 15, lineHeight: 20, fontWeight: "500" },
+  camera: { width: "100%", maxWidth: 270, alignSelf: "center", aspectRatio: 1, borderRadius: 24, borderCurve: "continuous", overflow: "hidden", marginTop: 10 },
+  cameraOn: { backgroundColor: "#102534" },
+  finder: { alignItems: "center", justifyContent: "center" },
+  scanTitle: { fontSize: 21, lineHeight: 27, fontWeight: "700", textAlign: "center", marginTop: 6 },
+  centred: { textAlign: "center" },
   cameraOff: { flex: 1, alignItems: "center", justifyContent: "center", gap: 16, padding: 24 },
   busy: { backgroundColor: "rgba(0,0,0,0.55)", alignItems: "center", justifyContent: "center", gap: 10 },
   busyText: { color: "#fff", fontSize: 17, fontWeight: "600" },
-  field: { borderRadius: 13, padding: 16, fontSize: 16 },
+  field: { borderRadius: 16, borderWidth: StyleSheet.hairlineWidth, padding: 16, fontSize: 16 },
 });
