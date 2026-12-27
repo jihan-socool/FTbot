@@ -5,6 +5,8 @@ import { mobileTokens } from "../../../lib/appearance/appearance";
 import { setInboxHidden } from "../../../lib/layout/split-view";
 import { iosAtLeast } from "../../../lib/native/native-controls";
 import { threadEdgeOptions } from "../../../lib/thread/scroll/thread-edges";
+import { MAIN_CHAT_ENTRY } from "../../../lib/home/home-tabs";
+import { mainChatHeader } from "../../home/main-chat-header";
 import { NativeSymbol } from "../../native/native-symbol";
 import type { ChatTitleParams } from "./chat-header-title";
 import { ChatHeaderTitle } from "./chat-header-title";
@@ -30,7 +32,7 @@ export function chatRouteHeader(
   router: ImperativeRouter,
   canInvite = false,
 ): NativeStackNavigationOptions {
-  const params = (route.params ?? {}) as ChatTitleParams;
+  const params = (route.params ?? {}) as ChatTitleParams & { entry?: string };
   const { groupId, botId } = params;
   const readOnly = params.readOnly === "1";
   const color = mobileTokens().foreground;
@@ -53,6 +55,9 @@ export function chatRouteHeader(
       restore: readOnly ? { onPress: () => undefined } : undefined,
     }),
     ...threadHeaderLeft({ split, inboxHidden, foldActive, color }),
+    ...(params.entry === MAIN_CHAT_ENTRY && botId && !split && isPaired()
+      ? mainChatHeader(chatMenuLead(router, { botId, name: params.name ?? "" }), color)
+      : {}),
   };
 }
 

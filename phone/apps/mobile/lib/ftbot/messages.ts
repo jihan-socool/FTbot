@@ -55,7 +55,7 @@ export type FtbotMessage = {
   secret?: { label: string; provided?: boolean; savedAt?: number; dismissed?: boolean; superseded?: boolean; stopped?: boolean };
   from?: { botId: string; name: string; color: string };
   signIn?: { site?: string; done?: boolean; cancelled?: boolean; expired?: boolean; stopped?: boolean; savedLogin?: unknown };
-  attachments?: Array<{ kind: string; path: string; name?: string; mime?: string }>;
+  attachments?: Array<{ kind: string; path: string; name?: string; mime?: string; fromTool?: boolean }>;
 };
 
 const ANSWER_PREAMBLE = "The user answered your questions.";

@@ -468,6 +468,14 @@ export async function companionCloudDesktopAccess(deviceId, allowed) {
   return companionState();
 }
 
+/** Reading the customer list is its own per-device grant. */
+export async function companionCustomerAccess(deviceId, allowed) {
+  if (!proc) return companionState();
+  if (!/^[\w-]{1,64}$/.test(String(deviceId ?? ""))) return companionState();
+  await control(allowed ? "POST" : "DELETE", `/devices/${deviceId}/customers`);
+  return companionState();
+}
+
 /** Browser access is its own per-device grant, never inherited from VM access. */
 export async function companionBrowserControlAccess(deviceId, allowed) {
   if (!proc) return companionState();

@@ -17723,7 +17723,6 @@ msgstr "電腦上的 FTbot 沒查到最新版本，請稍後再試。"
 
 ||||||| 615aa68eb
 
-
 msgid "Can't reach {name}. Check that the computer is awake and FTbot is open; this iPhone keeps trying."
 msgstr "連不上「{name}」。請確認電腦沒有休眠、FTbot 已經打開，手機會自動重試。"
 
@@ -17803,3 +17802,551 @@ msgstr "正在連線 {computerName}…"
 #: apps/mobile/components/ftbot/launch-splash.tsx
 msgid "FTbot is starting"
 msgstr "FTbot 正在啟動"
+
+#: apps/mobile/app/material.tsx
+msgid "Couldn’t confirm which bot is your FTbot"
+msgstr "無法確認哪個是你的 FTbot"
+
+#: apps/mobile/app/material.tsx
+msgid "Nothing was added to a draft."
+msgstr "沒有寫入任何草稿。"
+
+#: apps/mobile/app/material.tsx
+msgid "Pick a conversation"
+msgstr "選擇對話"
+
+#: apps/mobile/app/material.tsx
+msgid "This file is no longer available on this iPhone."
+msgstr "這台 iPhone 上已無法查看此檔案。"
+
+#: apps/mobile/app/material.tsx
+msgid "Video"
+msgstr "影片"
+
+#: apps/mobile/app/material.tsx
+msgid "Picture"
+msgstr "圖片"
+
+#: apps/mobile/app/material.tsx
+msgid "About the file “{name}” shared in this conversation ({time}): "
+msgstr "關於這個對話裡的檔案「{name}」（{time}）："
+
+#: apps/mobile/app/material.tsx
+msgid "Pass on a description only?"
+msgstr "只交給它一段文字說明？"
+
+#: apps/mobile/app/material.tsx
+msgid "This file is in {source}, which FTbot may not be able to open. Only its name and where it is go into the draft."
+msgstr "這個檔案在「{source}」的對話裡，FTbot 可能無法開啟。草稿裡只會寫上檔名和它在哪裡。"
+
+#: apps/mobile/app/material.tsx
+msgid "About “{name}” ({kind}, in the conversation with {source}, {time}): "
+msgstr "關於「{name}」（{kind}，在「{source}」的對話裡，{time}）："
+
+#: apps/mobile/app/material.tsx
+msgid "From {source} · {time}"
+msgstr "來自 {source} · {time}"
+
+#: apps/mobile/app/material.tsx
+msgid "Remove from favorites"
+msgstr "取消收藏"
+
+#: apps/mobile/app/material.tsx
+msgid "Add to favorites"
+msgstr "收藏"
+
+#: apps/mobile/app/material.tsx
+msgid "Could not save the favorite"
+msgstr "無法儲存收藏"
+
+#: apps/mobile/app/material.tsx
+msgid "Hand to FTbot"
+msgstr "交給 AI"
+
+#: apps/mobile/app/material.tsx
+msgid "Adds a line to the draft. Nothing is sent until you send it. Favorites stay on this iPhone."
+msgstr "會在草稿裡加一句話，由你確認後再傳送。收藏只儲存在這台 iPhone 上。"
+
+#: apps/mobile/app/material.tsx
+msgid "This iPhone can’t play this video’s format."
+msgstr "這台 iPhone 無法播放這種影片格式。"
+
+#: apps/mobile/app/material.tsx
+msgid "Getting the video from the computer…"
+msgstr "正在從電腦取回影片…"
+
+#: apps/mobile/app/material.tsx
+msgid "Could not get the file from the computer."
+msgstr "無法從電腦取回檔案。"
+
+#: apps/mobile/components/home/assistants-drawer.tsx
+msgid "Close assistants"
+msgstr "關閉助手面板"
+
+#: apps/mobile/components/home/assistants-drawer.tsx
+msgid "My assistants"
+msgstr "我的助手"
+
+#: apps/mobile/components/home/assistants-drawer.tsx
+msgid "Assistants: {count} · status and latest replies"
+msgstr "{count} 位助手 · 工作狀態與最近回覆"
+
+#: apps/mobile/components/home/assistants-drawer.tsx
+msgid "{0} · last known status"
+msgstr "{0} · 顯示的是上次的狀態"
+
+#: apps/mobile/components/home/assistants-drawer.tsx
+msgid "No other assistants yet."
+msgstr "還沒有其他助手。"
+
+#: apps/mobile/components/home/assistants-drawer.tsx
+msgid "All conversations"
+msgstr "全部對話"
+
+#: apps/mobile/components/home/assistants-drawer.tsx
+msgid "Waiting for you"
+msgstr "待確認"
+
+#: apps/mobile/components/home/assistants-drawer.tsx
+msgid "Idle"
+msgstr "待命"
+
+#: apps/mobile/components/home/assistants-drawer.tsx
+msgid "No reply to show yet."
+msgstr "暫無可顯示的回覆。"
+
+#: apps/mobile/components/home/business-sections.tsx
+msgid "Ask FTbot"
+msgstr "問 FTbot"
+
+#: apps/mobile/components/home/business-sections.tsx
+msgid "These figures may be out of date."
+msgstr "這些資料可能已經過時。"
+
+#: apps/mobile/components/home/business-sections.tsx
+msgid "Which customers should I get back to today?"
+msgstr "今天我應該回覆哪些客戶？"
+
+#: apps/mobile/components/home/business-sections.tsx
+msgid "How is business this month? Say where each figure comes from."
+msgstr "這個月經營情況怎麼樣？請註明每個數字的來源。"
+
+#: apps/mobile/components/home/business-sections.tsx
+msgid "Last 7 days"
+msgstr "近 7 天"
+
+#: apps/mobile/components/home/business-sections.tsx
+msgid "This quarter"
+msgstr "本季度"
+
+#: apps/mobile/components/home/business-sections.tsx
+msgid "Inquiries"
+msgstr "有效詢盤"
+
+#: apps/mobile/components/home/business-sections.tsx
+msgid "Spend"
+msgstr "獲客投入"
+
+#: apps/mobile/components/home/business-sections.tsx
+msgid "Cost per inquiry"
+msgstr "詢盤成本"
+
+#: apps/mobile/components/home/content-library.tsx
+msgid "Videos"
+msgstr "影片"
+
+#: apps/mobile/components/home/content-library.tsx
+msgid "Pictures"
+msgstr "圖片"
+
+#: apps/mobile/components/home/content-library.tsx
+msgid "Favorites"
+msgstr "收藏"
+
+#: apps/mobile/components/home/content-library.tsx
+msgid "Content"
+msgstr "內容"
+
+#: apps/mobile/components/home/content-library.tsx
+msgid "Close search"
+msgstr "關閉搜尋"
+
+#: apps/mobile/components/home/content-library.tsx
+msgid "Search files"
+msgstr "搜尋檔案"
+
+#: apps/mobile/components/home/content-library.tsx
+msgid "Files from conversations this iPhone has loaded, not everything on the computer."
+msgstr "對話素材：只包含這台 iPhone 已載入的對話，不是電腦上的全部檔案。"
+
+#: apps/mobile/components/home/content-library.tsx
+msgid "File name"
+msgstr "檔名"
+
+#: apps/mobile/components/home/content-library.tsx
+msgid "No files match."
+msgstr "沒有符合條件的檔案。"
+
+#: apps/mobile/components/home/content-library.tsx
+msgid "No pictures or videos in the conversations loaded so far. Open a conversation to load more of it."
+msgstr "已載入的對話裡還沒有圖片或影片。開啟對話可以載入更多內容。"
+
+#: apps/mobile/components/home/content-library.tsx
+msgid "Favorite"
+msgstr "已收藏"
+
+#: apps/mobile/components/home/dashboard.tsx
+msgid "Good morning"
+msgstr "早安"
+
+#: apps/mobile/components/home/dashboard.tsx
+msgid "Good afternoon"
+msgstr "午安"
+
+#: apps/mobile/components/home/dashboard.tsx
+msgid "Good evening"
+msgstr "晚安"
+
+#: apps/mobile/components/home/dashboard.tsx
+msgid "Assistants waiting for you"
+msgstr "等你確認的助手"
+
+#: apps/mobile/components/home/dashboard.tsx
+msgid "Nobody is waiting for an answer"
+msgstr "沒有助手在等你回覆"
+
+#: apps/mobile/components/home/dashboard.tsx
+msgid "Assistants"
+msgstr "助手"
+
+#: apps/mobile/components/home/dashboard.tsx
+msgid "To do today"
+msgstr "今日待辦"
+
+#: apps/mobile/components/home/dashboard.tsx
+msgid "Nothing needs you right now."
+msgstr "現在沒有需要你處理的事。"
+
+#: apps/mobile/components/home/dashboard.tsx
+msgid "Look through what is going on today and tell me what to handle first."
+msgstr "幫我看看今天的情況，告訴我應該先處理什麼。"
+
+#: apps/mobile/components/home/dashboard.tsx
+msgid "Ask FTbot what comes first"
+msgstr "問問 FTbot 先做什麼"
+
+#: apps/mobile/components/home/dashboard.tsx
+msgid "Opens a draft you can change before sending."
+msgstr "會開啟一份草稿，改好後再傳送。"
+
+#: apps/mobile/components/home/dashboard.tsx
+msgid "Customers"
+msgstr "客戶"
+
+#: apps/mobile/components/home/dashboard.tsx
+msgid "Business"
+msgstr "經營"
+
+#: apps/mobile/components/home/dashboard.tsx
+msgid "Assistants updated {updated}"
+msgstr "助手狀態更新於 {updated}"
+
+#: apps/mobile/components/home/dashboard.tsx
+msgid "{0} · last updated {updated}"
+msgstr "{0} · 上次更新 {updated}"
+
+#: apps/mobile/components/home/dashboard.tsx
+msgid "{name} is waiting for your answer"
+msgstr "{name} 在等你回覆"
+
+#: apps/mobile/components/home/dashboard.tsx
+msgid "New messages from {name}"
+msgstr "{name} 有新訊息"
+
+#: apps/mobile/components/home/home-tab-bar.tsx
+msgid "AI"
+msgstr "AI"
+
+#: apps/mobile/components/home/paired-home.tsx
+msgid "Finding FTbot…"
+msgstr "正在尋找 FTbot…"
+
+#: apps/mobile/components/home/paired-home.tsx
+msgid "The computer named no single FTbot. Nothing is sent until you pick a conversation yourself."
+msgstr "電腦沒有指明唯一的 FTbot。在你自己選擇對話之前，不會傳送任何內容。"
+
+#: apps/mobile/app/_layout.tsx
+msgid "Shared file"
+msgstr "對話素材"
+
+#: apps/mobile/lib/ftbot/computer-text.ts
+msgid "This file is no longer on the computer."
+msgstr "電腦上已經沒有這個檔案了。"
+
+#: apps/mobile/components/home/content-library.tsx
+msgid "No favorites among the files loaded so far."
+msgstr "已載入的檔案裡沒有收藏。"
+
+#: apps/mobile/app/customer.tsx
+msgid "Draft a reply to {shownName} for me to review. Don’t send it."
+msgstr "幫我草擬一則給 {shownName} 的回覆，先給我看，不要傳送。"
+
+#: apps/mobile/app/customer.tsx
+msgid "Ask FTbot to draft a reply"
+msgstr "讓 FTbot 草擬回覆"
+
+#: apps/mobile/app/customer.tsx
+msgid "Inquiry"
+msgstr "詢盤"
+
+#: apps/mobile/app/customer.tsx
+msgid "Order"
+msgstr "訂單"
+
+#: apps/mobile/app/customer.tsx
+msgid "Inquiries and orders"
+msgstr "詢盤和訂單"
+
+#: apps/mobile/app/customer.tsx
+msgid "Payments"
+msgstr "收款"
+
+#: apps/mobile/app/customer.tsx
+msgid "Due {0}"
+msgstr "{0} 到期"
+
+#: apps/mobile/app/customer.tsx
+msgid "No due date"
+msgstr "未設到期日"
+
+#: apps/mobile/app/customer.tsx
+msgid "Paid {0}"
+msgstr "{0} 已付"
+
+#: apps/mobile/app/customer.tsx
+msgid "Unpaid"
+msgstr "未付"
+
+#: apps/mobile/app/customer.tsx
+msgid "Paid"
+msgstr "已付"
+
+#: apps/mobile/app/follow-ups.tsx
+msgid "Waiting on you"
+msgstr "優先處理"
+
+#: apps/mobile/app/follow-ups.tsx
+msgid "Check more customers"
+msgstr "查看更多客戶"
+
+#: apps/mobile/app/inquiry-sources.tsx
+msgid "Which channels brought this month’s inquiries, and what should I do next?"
+msgstr "本月的詢盤來自哪些渠道？下一步我該做什麼？"
+
+#: apps/mobile/app/inquiry-sources.tsx
+msgid "Ask FTbot what to do next"
+msgstr "問 FTbot 下一步做什麼"
+
+#: apps/mobile/app/inquiry-sources.tsx
+msgid "No inquiries recorded this month."
+msgstr "本月還沒有記錄到詢盤。"
+
+#: apps/mobile/app/inquiry-sources.tsx
+msgid "Inquiries this month"
+msgstr "本月詢盤"
+
+#: apps/mobile/app/inquiry-sources.tsx
+msgid "Source not recorded"
+msgstr "來源未記錄"
+
+#: apps/mobile/app/inquiry-sources.tsx
+msgid "Latest inquiries"
+msgstr "最近的詢盤"
+
+#: apps/mobile/app/inquiry-sources.tsx
+msgid "Counted from what your bots recorded. Inquiries with no recorded source are listed on their own."
+msgstr "按 Bot 的記錄統計。沒有記錄來源的詢盤會單獨列出。"
+
+#: apps/mobile/app/library.tsx
+msgid "From conversations"
+msgstr "對話素材"
+
+#: apps/mobile/app/library.tsx
+msgid "Files: {count}"
+msgstr "{count} 項"
+
+#: apps/mobile/app/library.tsx
+msgid "Selected: {0}"
+msgstr "已選 {0} 項"
+
+#: apps/mobile/app/workspace.tsx
+msgid "Assistants: {0}"
+msgstr "{0} 位助手"
+
+#: apps/mobile/app/workspace.tsx
+msgid "Device and settings"
+msgstr "裝置與設定"
+
+#: apps/mobile/app/workspace.tsx
+msgid "Pair with another computer, or forget this one"
+msgstr "配對其他電腦，或忘記這台電腦"
+
+#: apps/mobile/app/workspace.tsx
+msgid "Notifications, appearance, language and usage"
+msgstr "通知、外觀、語言和用量"
+
+#: apps/mobile/components/home/business-board.tsx
+msgid "Inquiry sources"
+msgstr "詢盤來源"
+
+#: apps/mobile/components/home/business-board.tsx
+msgid "No figures yet. They appear once a bot records an inquiry, an order or spend on the computer."
+msgstr "還沒有資料。Bot 在電腦上記錄詢盤、訂單或花費後，這裡就會顯示。"
+
+#: apps/mobile/components/home/business-board.tsx
+msgid "Ask FTbot about these figures"
+msgstr "讓 FTbot 分析這些資料"
+
+#: apps/mobile/components/home/business-board.tsx
+msgid "Orders ({0})"
+msgstr "成交金額（{0}）"
+
+#: apps/mobile/components/home/business-board.tsx
+msgid "Orders"
+msgstr "成交訂單"
+
+#: apps/mobile/components/home/business-board.tsx
+msgid "Confirmed orders added up day by day"
+msgstr "已確認訂單，按日累計"
+
+#: apps/mobile/components/home/business-board.tsx
+msgid "This month, by the app they came in through"
+msgstr "本月，按詢盤來自的應用程式統計"
+
+#: apps/mobile/components/home/business-board.tsx
+msgid "Recorded by"
+msgstr "資料來自"
+
+#: apps/mobile/components/home/business-board.tsx
+msgid "Inquiries {0} · orders {1} · spend {2}"
+msgstr "詢盤 {0} · 訂單 {1} · 花費 {2}"
+
+#: apps/mobile/components/home/business-board.tsx
+msgid "Updated {0} · from what your bots recorded"
+msgstr "更新於 {0} · 按 Bot 的記錄統計"
+
+#: apps/mobile/components/home/content-library.tsx
+msgid "File library"
+msgstr "素材庫"
+
+#: apps/mobile/components/home/content-library.tsx
+msgid "File type"
+msgstr "檔案類型"
+
+#: apps/mobile/components/home/customer-list.tsx
+msgid "Follow-ups"
+msgstr "今日跟進"
+
+#: apps/mobile/components/home/customer-list.tsx
+msgid "Sources"
+msgstr "來源分析"
+
+#: apps/mobile/components/home/customer-list.tsx
+msgid "Same days last month"
+msgstr "上月同期"
+
+#: apps/mobile/components/home/customer-list.tsx
+msgid "None among the customers loaded so far."
+msgstr "已載入的客戶裡沒有。"
+
+#: apps/mobile/components/home/customer-list.tsx
+msgid "No customers here right now."
+msgstr "現在沒有這類客戶。"
+
+#: apps/mobile/components/home/customer-list.tsx
+msgid "No customers yet. A bot adds them on the computer as it works with them."
+msgstr "還沒有客戶。Bot 在電腦上跟進客戶時會自動新增。"
+
+#: apps/mobile/components/home/dashboard.tsx
+msgid "{count} customers to reply to"
+msgstr "{count} 位客戶待回覆"
+
+#: apps/mobile/components/home/dashboard.tsx
+msgid "{count} customers waiting for a quote"
+msgstr "{count} 位客戶待報價"
+
+#: apps/mobile/components/home/dashboard.tsx
+msgid "{count} customers waiting for a sample"
+msgstr "{count} 位客戶待打樣"
+
+#: apps/mobile/components/home/dashboard.tsx
+msgid "Follow-ups, {0} waiting"
+msgstr "今日跟進，{0} 項待處理"
+
+#: apps/mobile/components/home/dashboard.tsx
+msgid "Orders this month ({currency})"
+msgstr "本月成交金額（{currency}）"
+
+#: apps/mobile/components/home/dashboard.tsx
+msgid "vs the same days last month"
+msgstr "較上月同期"
+
+#: apps/mobile/components/home/home-tab-bar.tsx
+msgid "Home page"
+msgstr "首頁"
+
+#: apps/mobile/components/home/stage-label.ts
+msgid "To reply"
+msgstr "待回覆"
+
+#: apps/mobile/components/home/stage-label.ts
+msgid "To quote"
+msgstr "待報價"
+
+#: apps/mobile/components/home/stage-label.ts
+msgid "To sample"
+msgstr "待打樣"
+
+#: apps/mobile/components/home/stage-label.ts
+msgid "Followed up"
+msgstr "已跟進"
+
+#: apps/mobile/lib/home/hand-over.ts
+msgid "Some of these files are in {source}, which FTbot may not be able to open. Only their names and where they are go into the draft."
+msgstr "其中有檔案在「{source}」的對話裡，FTbot 可能無法開啟。草稿裡只會寫上檔名和它們在哪裡。"
+
+#: apps/mobile/app/_layout.tsx
+msgid "Customer"
+msgstr "客戶"
+
+#: apps/mobile/components/ftbot/pair-computer-screen.tsx
+msgid "iPhone"
+msgstr "iPhone"
+
+#: apps/mobile/components/ftbot/pair-computer-screen.tsx
+msgid "Scan the code on your computer"
+msgstr "掃描電腦上的配對碼"
+
+#: apps/mobile/components/home/crm-state.tsx
+msgid "Hidden from this iPhone. On the computer, open FTbot, go to Settings → Phone & devices, and turn on “Show customers and business” for it."
+msgstr "這台 iPhone 還沒有檢視權限。請在電腦上開啟 FTbot，進入「設定 → 手機和裝置」，為它開啟「顯示客戶和經營」。"
+
+#: apps/mobile/components/home/crm-state.tsx
+msgid "This needs a newer FTbot on the computer. Update it there, then turn on “Show customers and business” for this iPhone in Settings → Phone & devices."
+msgstr "需要先更新電腦上的 FTbot，再到「設定 → 手機和裝置」，為這台 iPhone 開啟「顯示客戶和經營」。"
+
+#: apps/mobile/app/customer.tsx
+msgid "Messages with this customer stay on the computer."
+msgstr "與這位客戶的聊天原文只儲存在電腦上。"
+
+#: apps/mobile/app/customer.tsx
+msgid "Quoted"
+msgstr "已報價"
+
+#: apps/mobile/app/customer.tsx
+msgid "Ordered"
+msgstr "已成交"
+
+#: apps/mobile/app/customer.tsx
+msgid "Lost"
+msgstr "未成交"

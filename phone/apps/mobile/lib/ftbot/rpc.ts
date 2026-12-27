@@ -46,6 +46,8 @@ import {
   threadMessage,
   turnRunId,
 } from "./messages";
+import { activeBranch, lastBotReply, type PairedBot } from "./roster";
+import { noteSharedMedia } from "./shared-media";
 
 export { FTBOT_SPACE_ID };
 const PAGE = 50;
@@ -62,7 +64,9 @@ type FtbotBot = FtbotBotState & {
   notifications: boolean;
   pinned?: boolean;
   hidden?: boolean;
+  defaultBot?: { person?: string };
   messages?: FtbotMessage[];
+  activeLeafId?: string | null;
 };
 
 /** The fields of the computer's `WireGroup` (packages/phone-protocol) this app reads. */
@@ -76,6 +80,7 @@ type FtbotGroup = {
   working?: boolean;
   dm?: boolean;
   messages?: FtbotMessage[];
+  activeLeafId?: string | null;
 };
 
 type Fleet = { bots: FtbotBot[]; groups: FtbotGroup[] };
@@ -154,7 +159,7 @@ export function ftbotBotLook(bot: Pick<FtbotBot, "color" | "mascotBody">): strin
   return shape ? `${hex}::shape_${SHIPPED_BOT_AVATAR_SHAPE_KEYS.indexOf(shape)}` : hex;
 }
 
-export function listedBot(bot: FtbotBot): ListedBot {
+export function listedBot(bot: FtbotBot): PairedBot {
   const last = latest(bot.messages);
   const lastAt = iso(last.at);
   return {
@@ -194,6 +199,8 @@ export function listedBot(bot: FtbotBot): ListedBot {
     disabledBuiltinTools: [],
     webhookConfigured: false,
     spawnKey: null,
+    ...(bot.defaultBot ? { defaultBot: bot.defaultBot } : {}),
+    lastReply: lastBotReply(activeBranch(bot.messages ?? [], bot.activeLeafId), bot.id),
   };
 }
 
@@ -246,6 +253,10 @@ export function listedGroup(group: FtbotGroup, bots: readonly FtbotBot[]): Group
   };
 }
 
+function notePreview(chat: FtbotChat, from: Pick<FtbotBot, "threadId" | "messages" | "activeLeafId">) {
+  noteSharedMedia(from.threadId, chat, activeBranch(from.messages ?? [], from.activeLeafId));
+}
+
 async function fleet(client: FtbotClient, messages: boolean, signal?: AbortSignal): Promise<Fleet> {
   const reply = await client.api<{ bots: FtbotBot[]; groups?: FtbotGroup[] }>(
     "GET",
@@ -256,6 +267,10 @@ async function fleet(client: FtbotClient, messages: boolean, signal?: AbortSigna
   const groups = (reply.groups ?? []).filter((group) => !group.dm);
   for (const bot of reply.bots) noteBot(bot);
   for (const group of groups) noteGroup(group);
+  if (messages) {
+    for (const bot of reply.bots) if (!bot.hidden) notePreview({ kind: "bot", id: bot.id }, bot);
+    for (const group of groups) notePreview({ kind: "group", id: group.id }, group);
+  }
   return { bots: reply.bots, groups };
 }
 

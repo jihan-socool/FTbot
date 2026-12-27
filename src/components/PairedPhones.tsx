@@ -125,6 +125,20 @@ export function PhoneRow({ device, connected, state, c, onRemoved, onPairAgain, 
               onClick={() => void c.act((companion) => companion.browserControl(device.id, !device.browserControlAccess))}
             />
           </div>
+          {device.customerAccess !== undefined && (
+            <div className="flex items-center justify-between gap-3">
+              <div>
+                <div className="text-[13px] leading-[18px] text-ink">{t("remote.devices.showCustomers")}</div>
+                <div className="text-[12px] leading-4 text-ink-secondary">{t("remote.devices.showCustomersDetail")}</div>
+              </div>
+              <Switch
+                checked={device.customerAccess}
+                aria-label={t("remote.devices.customersAria", { name: device.name })}
+                disabled={c.busy}
+                onClick={() => void c.act((companion) => (companion.customers ? companion.customers(device.id, !device.customerAccess) : companion.state()))}
+              />
+            </div>
+          )}
         </div>
       )}
     </li>

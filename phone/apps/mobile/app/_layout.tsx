@@ -546,6 +546,16 @@ function LayoutContent() {
                         name="index"
                         options={{ headerShown: false, title: "FTbot" }}
                       />
+                      <Stack.Screen name="chats" options={{ headerShown: false, title: t`Chats` }} />
+                      <Stack.Screen
+                        name="material"
+                        options={{ ...glassHeaderOptions(t`Shared file`), statusBarStyle: "light" }}
+                      />
+                      <Stack.Screen name="library" options={glassHeaderOptions(t`File library`)} />
+                      <Stack.Screen name="customer" options={glassHeaderOptions(t`Customer`)} />
+                      <Stack.Screen name="inquiry-sources" options={glassHeaderOptions(t`Inquiry sources`)} />
+                      <Stack.Screen name="follow-ups" options={glassHeaderOptions(t`Follow-ups`)} />
+                      <Stack.Screen name="workspace" options={glassHeaderOptions(t`Workspace`)} />
                       <Stack.Screen
                         name="search"
                         options={{

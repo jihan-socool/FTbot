@@ -13,6 +13,7 @@ import type { MobileMessage } from "../../lib/api/mobile-types";
 import { mobileTokens } from "../../lib/appearance/appearance";
 import type { MobileArtifactTarget } from "../../lib/artifacts/artifact-open";
 import { CallKeyboardContext } from "../../lib/calls/call-keyboard-context";
+import { useBottomBarInset } from "../../lib/layout/bottom-bar-inset";
 import type { ThreadColumnPadding } from "../../lib/thread/scroll/thread-edges";
 import type { PendingAttachment } from "../../lib/thread/send/thread-attachments";
 import type { ArmedQuote } from "../../lib/thread/send/thread-send";
@@ -77,13 +78,16 @@ export function ThreadComposerDock({
   // input on the safe area as system apps do. Other iOS windows (landscape, iPad, one pane of a
   // dual-screen phone) keep it just above the indicator.
   const fullHeightPhone = Platform.OS === "ios" && !Platform.isPad && insets.top > 0;
-  const composerRestingPadding = rootOwnsBottom
-    ? 12
-    : fullHeightPhone
-      ? insets.bottom
-      : Platform.OS === "ios"
-        ? Math.max(insets.bottom - 14, 8)
-        : Math.max(insets.bottom + 12, 24);
+  const overBottomBar = useBottomBarInset() > 0;
+  const composerRestingPadding = overBottomBar
+    ? 10
+    : rootOwnsBottom
+      ? 12
+      : fullHeightPhone
+        ? insets.bottom
+        : Platform.OS === "ios"
+          ? Math.max(insets.bottom - 14, 8)
+          : Math.max(insets.bottom + 12, 24);
   // Hands the composer from the keyboard to the safe area as the keyboard moves, so it never
   // dips into the home indicator and then jumps back up.
   const composerKeyboardPadding = useAnimatedStyle(() => ({
@@ -92,7 +96,11 @@ export function ThreadComposerDock({
 
   // Ends about halfway up the input, following it as the keyboard moves.
   const fadeHeight = useAnimatedStyle(() => ({
-    height: interpolate(keyboardProgress.value, [0, 1], [composerRestingPadding, 12]) + 22,
+    height: interpolate(
+      keyboardProgress.value,
+      [0, 1],
+      [composerRestingPadding + (overBottomBar ? 48 : 22), 12 + 22],
+    ),
   }));
 
   // A read-only chat has no composer, but its messages can still be chosen and copied.

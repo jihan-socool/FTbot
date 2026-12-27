@@ -6,7 +6,7 @@ import { ConnectionStopped, type ConnectionStatus, type StopReason } from "./cor
 import type * as NativeSocket from "../../modules/ftbot-socket";
 import { followComputer, resetLive } from "./live";
 import { reconcilePairedSession } from "./paired-session";
-import { clearLockEnabled, clearPairing, loadLockEnabled, loadPairing, type Pairing, savePairing } from "./pairing-store";
+import { clearLockEnabled, clearPairing, computerKey, loadLockEnabled, loadPairing, type Pairing, savePairing } from "./pairing-store";
 
 let client: FtbotClient | null = null;
 let status: ConnectionStatus | null = null;
@@ -20,6 +20,8 @@ const listeners = new Set<() => void>();
 const nativeSocket = (): typeof NativeSocket => require("../../modules/ftbot-socket");
 const appState = (): typeof import("react-native").AppState => require("react-native").AppState;
 const forgetAttachmentFiles = () => (require("./attachment-files") as typeof import("./attachment-files")).forgetAttachmentFiles();
+const forgetFavorites = (next?: Pairing) =>
+  (require("./favorites") as typeof import("./favorites")).forgetFavorites(next && computerKey(next));
 
 function publish() {
   setPaired(client !== null);
@@ -109,8 +111,9 @@ async function forgetLockedPairing(): Promise<void> {
 }
 
 export async function adoptPairing(pairing: Pairing): Promise<void> {
-  forgetAttachmentFiles();
   await savePairing(pairing);
+  forgetAttachmentFiles();
+  forgetFavorites(pairing);
   connect(pairing);
 }
 
@@ -120,6 +123,7 @@ export async function forgetComputer(): Promise<void> {
   status = null;
   await clearPairing();
   forgetAttachmentFiles();
+  forgetFavorites();
   publish();
 }
 

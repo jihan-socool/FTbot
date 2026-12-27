@@ -10,7 +10,9 @@ const state = vi.hoisted(() => ({
   selected: "space-1" as string | null,
   selectSpace: vi.fn(),
   replace: vi.fn(),
-  params: {} as { spaceId?: string },
+  params: {} as { spaceId?: string; entry?: string },
+  paired: false,
+  split: false,
 }));
 
 const { element } = vi.hoisted(() => ({
@@ -35,6 +37,12 @@ vi.mock("react-native", () => ({
 vi.mock("../../components/thread/thread-screen", () => ({
   Thread: ({ userId }: { userId: string }) => createElement("main", null, `thread:${userId}`),
 }));
+vi.mock("../../components/home/main-chat-frame", () => ({
+  MainChatFrame: ({ asTab, children }: { asTab: boolean; children: ReactNode }) =>
+    createElement("section", { "data-tab": asTab }, children),
+}));
+vi.mock("../ftbot/paired", () => ({ usePaired: () => state.paired }));
+vi.mock("../layout/split-view", () => ({ useSplitView: () => ({ split: state.split }) }));
 vi.mock("../api/api", () => ({
   currentApiBase: () => "https://app.example.test",
   selectedSpaceId: () => state.selected,
@@ -62,6 +70,8 @@ beforeEach(() => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   state.selected = "space-1";
   state.params = {};
+  state.paired = false;
+  state.split = false;
   state.selectSpace.mockReset();
   state.replace.mockReset();
   container = document.createElement("div");
@@ -111,4 +121,26 @@ it("draws the next chat in its first commit once a chat confirmed the account", 
   act(() => root.render(createElement(ThreadRoute)));
 
   expect(container.textContent).toBe("thread:user-1");
+});
+
+it("shows the tab bar only for the paired main chat opened as a tab", async () => {
+  const asTab = () => container.querySelector("section")?.getAttribute("data-tab");
+  state.paired = true;
+  await render();
+  expect(asTab()).toBe("false");
+
+  state.params = { entry: "main" };
+  await render();
+  expect(asTab()).toBe("true");
+  const thread = container.querySelector("main");
+
+  state.split = true;
+  await render();
+  expect(asTab()).toBe("false");
+  expect(container.querySelector("main")).toBe(thread);
+
+  state.split = false;
+  state.paired = false;
+  await render();
+  expect(asTab()).toBe("false");
 });

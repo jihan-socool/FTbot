@@ -4,7 +4,7 @@ import { z } from "zod";
 
 import { CRM_CURRENCY, CRM_DATE, CRM_LIMITS, CRM_STAGES, CRM_STATUSES, crmMinorUnits, type CrmAuthor, type CrmPayment } from "../../shared/crm.ts";
 import { CRM_REPORT_LIMITS } from "../../shared/crm-reports.ts";
-import type { RequestAuth } from "../request-auth.ts";
+import { fromPairedDevice, type RequestAuth } from "../request-auth.ts";
 import { PASS, type RouteHandler } from "../routes/table.ts";
 import { pastIsoTime, pastTime, problem } from "./input.ts";
 import { parseMessageCursor } from "./messages.ts";
@@ -99,7 +99,9 @@ export function createCrmRoutes(deps: CrmRouteDeps): RouteHandler {
       const id = match[1]!;
       if (method === "GET") {
         const detail = deps.crm().detail(id);
-        return detail ? json(res, 200, detail) : json(res, 404, { error: "No such customer." });
+        if (!detail) return json(res, 404, { error: "No such customer." });
+        const { chat, ...record } = detail;
+        return json(res, 200, fromPairedDevice(req, auth) ? record : { ...record, chat });
       }
       if (method === "DELETE") return deps.crm().remove(id) ? json(res, 200, { ok: true }) : json(res, 404, { error: "No such customer." });
       if (method !== "PATCH") return json(res, 405, { error: "Use GET, PATCH or DELETE." });
