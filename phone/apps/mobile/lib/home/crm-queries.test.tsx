@@ -48,21 +48,24 @@ afterEach(async () => {
   vi.unstubAllGlobals();
 });
 
-const render = async (focused: boolean) => {
-  await act(async () => root.render(<Customer focused={focused} />));
-  await act(flush);
-};
+const render = (focused: boolean) => act(async () => root.render(<Customer focused={focused} />));
+
+/** The query library tells its readers in a timer of its own, so an answer shows some turns after it arrives. */
+const shows = (text: string) =>
+  vi.waitFor(async () => {
+    await act(flush);
+    expect(container.textContent).toBe(text);
+  });
 
 it("shows a customer's change while their screen is in front, and stops listening behind another", async () => {
   await render(true);
-  expect(container.textContent).toBe("Before");
+  await shows("Before");
 
   state.api.mockResolvedValue({ customer: { name: "After" } });
   await act(async () => {
     for (const listener of state.listeners) listener();
-    await flush();
   });
-  expect(container.textContent).toBe("After");
+  await shows("After");
 
   await render(false);
   expect(state.listeners.size).toBe(0);
@@ -70,10 +73,11 @@ it("shows a customer's change while their screen is in front, and stops listenin
 
 it("reads again when the app returns to the foreground", async () => {
   await render(true);
+  await shows("Before");
   state.foreground = false;
   await render(true);
   state.api.mockResolvedValue({ customer: { name: "After" } });
   state.foreground = true;
   await render(true);
-  expect(container.textContent).toBe("After");
+  await shows("After");
 });
