@@ -24,7 +24,8 @@ function toRead<T>(query: Pick<UseQueryResult<T, Error>, "data" | "error" | "ref
   return { state: "loading" };
 }
 
-function useCrmFreshness(active: boolean) {
+/** For the one screen in front: reads its figures again when it opens and on each change on the computer. */
+export function useCrmFreshness(active: boolean) {
   const foreground = useAppForeground();
   useEffect(() => {
     if (!active || !foreground) return;
@@ -43,10 +44,7 @@ function useCrmRead<T>(key: readonly unknown[], active: boolean, read: (client: 
   return toRead(query, online);
 }
 
-export function useBusiness(active: boolean) {
-  useCrmFreshness(active);
-  return useCrmRead(["business"], active, readBusiness);
-}
+export const useBusiness = (active: boolean) => useCrmRead(["business"], active, readBusiness);
 
 export const useCustomer = (id: string) => useCrmRead(["customer", id], Boolean(id), (client, signal) => readCustomer(client, id, signal));
 

@@ -16,10 +16,13 @@ export type Customer = {
   updatedAt: number;
 };
 
+export type RecordStage = "open" | "quoted" | "ordered" | "lost" | "confirmed" | "cancelled" | "spent";
+
 /** The fields of the computer's `CrmReport` (shared/crm-reports.ts) this app reads. Amounts are whole minor units. */
 export type BusinessRecord = {
   id: string;
   kind: "inquiry" | "order" | "spend";
+  stage: RecordStage;
   customer: { id: string | null; name: string } | null;
   what: string;
   quantity: string;

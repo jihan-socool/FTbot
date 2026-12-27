@@ -1,14 +1,14 @@
 import { useLingui } from "@lingui/react/macro";
-import { useLocalSearchParams, useNavigation } from "expo-router";
+import { useIsFocused, useLocalSearchParams, useNavigation } from "expo-router";
 import { useLayoutEffect } from "react";
 import { StyleSheet, Text, View } from "react-native";
 import { CrmState, StaleNotice } from "../components/home/crm-state";
 import { ActionButton, Card, GroupHead, LineRow, PersonMark, Tag } from "../components/home/kit";
 import { SubPage } from "../components/home/page";
 import { useStageLabels } from "../components/home/stage-label";
-import type { BusinessRecord, CustomerDetail } from "../lib/ftbot/crm";
+import type { BusinessRecord, CustomerDetail, RecordStage } from "../lib/ftbot/crm";
 import { moneyText } from "../lib/home/business";
-import { useCustomer } from "../lib/home/crm-queries";
+import { useCrmFreshness, useCustomer } from "../lib/home/crm-queries";
 import { useAskMain } from "../lib/home/hand-over";
 import { useHomePalette } from "../lib/home/palette";
 import { useDateLocale } from "../lib/i18n/i18n";
@@ -18,6 +18,7 @@ export default function CustomerScreen() {
   const { t } = useLingui();
   const { id = "", name = "" } = useLocalSearchParams<{ id?: string; name?: string }>();
   const navigation = useNavigation();
+  useCrmFreshness(useIsFocused());
   const read = useCustomer(id);
   const { ask } = useAskMain();
   const shownName = read.state === "ready" ? read.data.customer.name : name;
@@ -44,10 +45,20 @@ function Detail({ detail }: { detail: CustomerDetail }) {
   const palette = useHomePalette();
   const locale = useDateLocale();
   const stages = useStageLabels();
-  const { customer, payments, notes, reports } = detail;
+  const { customer, payments, notes } = detail;
+  const reports = detail.reports.filter((record) => !record.excluded);
   const stage = customer.stage ? stages[customer.stage] : null;
   const when = (at: number) => formatThreadTime(new Date(at).toISOString(), new Date(), locale);
   const kinds: Record<BusinessRecord["kind"], string> = { inquiry: t`Inquiry`, order: t`Order`, spend: t`Spend` };
+  const recordStages: Record<RecordStage, string | null> = {
+    open: null,
+    quoted: t`Quoted`,
+    ordered: t`Ordered`,
+    lost: t`Lost`,
+    confirmed: null,
+    cancelled: t`Cancelled`,
+    spent: null,
+  };
   const about = [customer.country, customer.channel].filter(Boolean).join(" · ");
   return (
     <>
@@ -71,10 +82,12 @@ function Detail({ detail }: { detail: CustomerDetail }) {
               first={index === 0}
               icon={record.kind === "order" ? { ios: "shippingbox", android: "cube-outline" } : { ios: "doc.text", android: "document-text-outline" }}
               title={record.what}
-              detail={[kinds[record.kind], record.quantity, record.app, when(record.at)].filter(Boolean).join(" · ")}
+              detail={[kinds[record.kind], recordStages[record.stage], record.quantity, record.app, when(record.at)].filter(Boolean).join(" · ")}
               trailing={
                 record.amount !== null && record.currency ? (
-                  <Text style={[styles.amount, { color: palette.text }]}>{moneyText(record.amount, record.currency, locale)}</Text>
+                  <Text style={[styles.amount, { color: palette.text }, record.stage === "cancelled" && [styles.cancelled, { color: palette.muted }]]}>
+                    {moneyText(record.amount, record.currency, locale)}
+                  </Text>
                 ) : undefined
               }
             />
@@ -126,6 +139,7 @@ const styles = StyleSheet.create({
   small: { fontSize: 12, lineHeight: 17, marginTop: 4 },
   body: { fontSize: 15, lineHeight: 22 },
   amount: { fontSize: 15, lineHeight: 20, fontWeight: "600" },
+  cancelled: { textDecorationLine: "line-through" },
   payment: { alignItems: "flex-end", gap: 5 },
   notes: { gap: 14 },
   foot: { marginTop: 18 },

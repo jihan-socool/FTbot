@@ -5,7 +5,7 @@ import { CrmState, NothingYet, StaleNotice } from "../components/home/crm-state"
 import { ActionButton, GroupHead, LineRow, PersonMark } from "../components/home/kit";
 import { SubPage } from "../components/home/page";
 import { inquirySources } from "../lib/home/business";
-import { useBusiness, useInquiries } from "../lib/home/crm-queries";
+import { useBusiness, useCrmFreshness, useInquiries } from "../lib/home/crm-queries";
 import { useAskMain } from "../lib/home/hand-over";
 import { useHomePalette } from "../lib/home/palette";
 import { useDateLocale } from "../lib/i18n/i18n";
@@ -21,7 +21,9 @@ export default function InquirySources() {
   const router = useRouter();
   const locale = useDateLocale();
   const { ask } = useAskMain();
-  const business = useBusiness(useIsFocused());
+  const focused = useIsFocused();
+  useCrmFreshness(focused);
+  const business = useBusiness(focused);
   const month = business.state === "ready" ? business.data.periods.find((one) => one.period === "month") : undefined;
   const inquiries = useInquiries(month?.from ?? null);
   const read = business.state === "ready" ? inquiries : business;

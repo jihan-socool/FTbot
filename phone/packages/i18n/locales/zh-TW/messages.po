@@ -18338,3 +18338,15 @@ msgstr "需要先更新電腦上的 FTbot，再到「設定 → 手機和裝置�
 #: apps/mobile/app/customer.tsx
 msgid "Messages with this customer stay on the computer."
 msgstr "與這位客戶的聊天原文只儲存在電腦上。"
+
+#: apps/mobile/app/customer.tsx
+msgid "Quoted"
+msgstr "已報價"
+
+#: apps/mobile/app/customer.tsx
+msgid "Ordered"
+msgstr "已成交"
+
+#: apps/mobile/app/customer.tsx
+msgid "Lost"
+msgstr "未成交"

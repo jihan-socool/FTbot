@@ -9,7 +9,7 @@ import { NativeSymbol } from "../components/native/native-symbol";
 import { LoadFailure } from "../components/ui/load-failure";
 import { LoadingIndicator } from "../components/ui/loading-indicator";
 import { mainBot } from "../lib/ftbot/roster";
-import { useCustomers } from "../lib/home/crm-queries";
+import { useCrmFreshness, useCustomers } from "../lib/home/crm-queries";
 import { todoRows } from "../lib/home/dashboard";
 import { useHomePalette } from "../lib/home/palette";
 import { usePairedBots } from "../lib/home/roster-query";
@@ -28,6 +28,7 @@ export default function FollowUps() {
   const focused = useIsFocused();
   const stages = useStageLabels();
   useInboxDay();
+  useCrmFreshness(focused);
   const { bots, error, refetch } = usePairedBots(focused);
   const { data: groups = [] } = useQuery(rpcQuery("groups/list"), queryClient);
   const { read, more, loadMore } = useCustomers(focused);

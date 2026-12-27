@@ -15,7 +15,7 @@ import {
 import { mainBot, type PairedBot } from "../../lib/ftbot/roster";
 import { useComputerLink } from "../../lib/home/computer-link";
 import { useHomeBarLayout } from "../../lib/home/home-bar-layout";
-import { refreshCrm, useBusiness, useCustomers } from "../../lib/home/crm-queries";
+import { refreshCrm, useBusiness, useCrmFreshness, useCustomers } from "../../lib/home/crm-queries";
 import type { HomeTab } from "../../lib/home/home-tabs";
 import { setCustomerFilter, setHomeTab, useHomeTab } from "../../lib/home/home-tabs";
 import { useHomePalette } from "../../lib/home/palette";
@@ -122,6 +122,7 @@ function Home({ computer }: { computer: string }) {
   const tab = useHomeTab(computer);
   const main = mainBot(roster.bots);
   const chat = useMainChat(main, () => setHomeTab(computer, "ai"));
+  useCrmFreshness(focused);
   const business = useBusiness(focused);
   const customers = useCustomers(focused);
   const [opened, setOpened] = useState<ReadonlySet<HomeTab>>(() => new Set([tab]));
