@@ -53,7 +53,7 @@ function open(over: { destination?: () => Destination | null; analyst?: string; 
     signedIn: (connection) => signed[connection], connectionName: (connection) => signInName(connection, "layer"),
     destination: over.destination ?? (() => MAIN), analyst: () => over.analyst ?? "main",
     ask: async (_, prompt) => { prompts.push(prompt); return (over.ask ?? followsInstructions)(prompt); },
-    draw, handOff: (one) => { handedOff.push(one.id); }, notify: (one) => { notified.push(one.id); }, changed: () => undefined,
+    draw, handOff: (one) => { handedOff.push(one.id); }, notify: (one) => { notified.push(one.id); },
   });
   return { store, settings, gateway, launcher, service, signed, drawn, notified, handedOff, prompts };
 }

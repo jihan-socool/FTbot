@@ -188,7 +188,7 @@ export function createTikTokGateway(deps: GatewayDeps) {
     write: (tool: WriteTool, args: Json) => call("business", WRITE_TOOLS, tool, args, WRITE_MS),
     /** The sign-in or the endpoint changed. */
     reset(): void {
-      for (const name of [...open.keys()]) drop(name);
+      for (const name of open.keys()) drop(name);
       tools.clear();
     },
   };

@@ -37,6 +37,8 @@ export interface TikTokServiceDeps {
   destination(): Destination | null;
   /** The bot whose AI reads the numbers; the main bot unless the person picked another. */
   analyst(): string | null;
+  /** The language of the person who is asked. */
+  language(): string | undefined;
   /** One text answer from that bot's AI, with no tools. */
   ask(botId: string, prompt: string): Promise<string>;
   /** Draws the card in the chat, or patches the one there, and returns its message. */
@@ -44,7 +46,6 @@ export interface TikTokServiceDeps {
   /** Another bot judged this one: it hands the main bot the recommendation's ID. */
   handOff(one: Recommendation): void;
   notify(one: Recommendation): void;
-  changed(): void;
   now?: () => number;
 }
 
@@ -67,7 +68,6 @@ export function createTikTokService(deps: TikTokServiceDeps) {
   function draw(one: Recommendation): Recommendation {
     const to = one.threadId && one.mainBotId ? { botId: one.mainBotId, threadId: one.threadId } : null;
     if (to) deps.draw(one, to);
-    deps.changed();
     return one;
   }
   const change = (id: string, edit: (one: Recommendation) => void): Recommendation => draw(store.update(id, edit)!);
@@ -157,7 +157,7 @@ export function createTikTokService(deps: TikTokServiceDeps) {
 
   async function judgeAll(candidates: Array<{ known: Known; assessment: Assessment }>, analyst: string): Promise<Map<string, ModelDecision>> {
     if (!candidates.length) return new Map();
-    const answer = await deps.ask(analyst, decisionPrompt(candidates.map(({ known, assessment }) => ({ assessment, caption: known.post.caption }))));
+    const answer = await deps.ask(analyst, decisionPrompt(candidates.map(({ known, assessment }) => ({ assessment, caption: known.post.caption })), deps.language()));
     return readDecisions(answer, new Set(candidates.map(({ known }) => known.post.id)));
   }
 
@@ -207,7 +207,6 @@ export function createTikTokService(deps: TikTokServiceDeps) {
   function scan(): Promise<{ outcome: "quiet" | "asked" | "failed"; trouble?: Trouble }> {
     scanning ??= runScan().then((result) => {
       deps.settings.update((config) => { config.scan = { at: now(), ...result }; });
-      deps.changed();
       return result;
     }).finally(() => { scanning = null; });
     return scanning;
