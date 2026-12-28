@@ -64,7 +64,7 @@ it("shows a finding without an amount field while money cannot be asked for", as
   const { ask: _, ...finding } = asking;
   await draw({ ...finding, phase: "finding", blocker: "business-not-connected" });
   expect(host.querySelector("[data-tiktok-amount]")).toBeNull();
-  expect(host.textContent).toContain("connect TikTok for Business in Plugins");
+  expect(host.textContent).toContain("connect TikTok for Business in Apps");
 });
 
 it("says a lost answer is being checked, offers no second launch, and shows a refusal in words", async () => {
