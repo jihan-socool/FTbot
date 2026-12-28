@@ -9,6 +9,7 @@ import { join } from "node:path";
 import type { AppTriggerManager } from "./app-triggers.ts";
 import { writeFileAtomic } from "./atomic.ts";
 import type { CalendarCallManager } from "./calendar-calls.ts";
+import type { InboundListenerService } from "./inbound/listener.ts";
 import type { RoutineManager } from "./routines.ts";
 import type { WaitManager } from "./waits.ts";
 import type { WebhookManager } from "./webhooks.ts";
@@ -49,10 +50,11 @@ export interface MoveAutomations {
   webhooks(): Pick<WebhookManager, "list" | "update"> | null;
   appEvents(): Pick<AppTriggerManager, "list" | "update"> | null;
   waits(): Pick<WaitManager, "all" | "cancel"> | null;
+  inbound?(): Pick<InboundListenerService, "pause" | "snapshot"> | null;
 }
 
 /** Switches off every automation that is on, or only those named by key ("routine:<id>", "call:<id>", "webhook:<id>",
- * "app-event:<id>", "wait:<id>"); the person can switch each on again by hand, and a wait is cancelled. Done while frozen,
+ * "app-event:<id>", "wait:<id>", "inbound:<id>"); the person can switch each on again by hand, and a wait is cancelled. Done while frozen,
  * so none of them runs once the freeze lifts. One that can't be switched off is logged, never a reason to stay frozen.
  * The keys of those switched off. */
 export async function switchAutomationsOff(automations: MoveAutomations, only?: ReadonlySet<string>): Promise<string[]> {
@@ -68,6 +70,8 @@ export async function switchAutomationsOff(automations: MoveAutomations, only?: 
   for (const webhook of webhooks?.list() ?? []) if (webhook.enabled) await off("webhook", webhook.id, () => webhooks!.update(webhook.id, { enabled: false }));
   for (const trigger of appEvents?.list() ?? []) if (trigger.enabled) await off("app-event", trigger.id, () => appEvents!.update(trigger.id, { enabled: false }));
   for (const wait of waits?.all() ?? []) await off("wait", wait.id, () => { if (!waits!.cancel(wait.id, wait.botId)) throw new Error("it already ended"); });
+  const listener = automations.inbound?.()?.snapshot().listener;
+  if (listener?.state === "running") await off("inbound", listener.id, () => automations.inbound!()!.pause());
   return done;
 }
 

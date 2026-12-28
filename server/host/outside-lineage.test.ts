@@ -7,7 +7,7 @@ import type { RoutineRun } from "../routines.ts";
 import { createOutsideLineage, type OutsideLineageDeps } from "./outside-lineage.ts";
 
 function world(over: Partial<OutsideLineageDeps> = {}) {
-  const tasks = new Map<string, { threadId: string; outside?: true }>();
+  const tasks = new Map<string, { threadId: string; outside?: true; inbound?: true }>();
   for (const threadId of ["chat", "hook-run", "teammate", "results", "person-work"]) tasks.set(threadId, { threadId });
   const lines = new Map<string, Array<Record<string, unknown>>>();
   const rooms = new Set<string>();
@@ -16,7 +16,7 @@ function world(over: Partial<OutsideLineageDeps> = {}) {
   const store = {
     botByThread: (threadId: string) => (tasks.has(threadId) ? { id: "bot" } : null),
     taskByThread: (_botId: string, threadId: string) => tasks.get(threadId),
-    patchTask: (_botId: string, threadId: string, patch: { outside?: true }) => { Object.assign(tasks.get(threadId)!, patch); },
+    patchTask: (_botId: string, threadId: string, patch: { outside?: true; inbound?: true }) => { Object.assign(tasks.get(threadId)!, patch); },
     messagesFor: (threadId: string) => lines.get(threadId) ?? [],
     groupByThread: (threadId: string) => (rooms.has(threadId) ? { id: threadId } : undefined),
     appendMessage: (threadId: string, row: Record<string, unknown>) => { lines.set(threadId, [...(lines.get(threadId) ?? []), row]); return row; },
@@ -49,6 +49,17 @@ describe("work from outside stays with that work", () => {
     expect(w.tasks.get("teammate")?.outside).toBe(true);
     w.lineage.carry("chat", "person-work");
     expect(w.tasks.get("person-work")?.outside).toBeUndefined();
+  });
+
+  it("confines a stranger's message on a person's own computer too, with everything it hands on", () => {
+    const w = world({ home: false, team: false });
+    w.lineage.mark("hook-run");
+    expect(w.lineage.cloudGuestDriven("hook-run")).toBe(false);
+    w.lineage.markInbound("chat");
+    w.lineage.carry("chat", "teammate");
+    for (const threadId of ["chat", "teammate"]) expect([w.lineage.cloudGuestDriven(threadId), w.tasks.get(threadId)]).toEqual([true, { threadId, outside: true, inbound: true }]);
+    expect(w.lineage.mayReach("chat", "person-work")).toBe(false);
+    expect(w.lineage.cloudGuestDriven("person-work")).toBe(false);
   });
 
   it("lets confined work reach only what is confined already, and everything else reach anything", () => {
