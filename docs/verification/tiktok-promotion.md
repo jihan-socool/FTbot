@@ -21,8 +21,8 @@ pnpm exec vitest run server/tiktok server/tiktok.e2e.test.ts src/components/TikT
   refused and mismatched steps.
 - `server/tiktok.e2e.test.ts`: a real server with the fake engine. It covers both
   sign-ins, the routine, an amount typed in the chat, two videos waiting for one
-  amount, and confirmations refused for a local program, a bearer token and changed
-  terms. Two presses at once make one campaign. No token appears in an answer, a
+  amount, and confirmations refused for a local program, a paired token sent as a
+  bearer or a cookie, and changed terms. Two presses at once make one campaign. No token appears in an answer, a
   prompt, the log or a data file other than `tiktok-oauth.json`.
 
 ## Screenshots

@@ -29,10 +29,10 @@ try {
   const [bot] = (await api("GET", "/api/bots")).bots;
   let consent = "";
   ui = await mountPreview(fixture, {
-    entry: "/scripts/testing/tiktok-preview.tsx", route: "/__tiktok.html", title: "Isolated TikTok promotion", logLevel: "error",
+    entry: "/scripts/testing/tiktok-preview.tsx", route: "/__tiktok.html", title: "Isolated TikTok promotion", logLevel: "error", proxyHeaders: { ...appWindow, host: new URL(fixture.info.url).host },
     // The page is shown TikTok's https address; this script visits the stand-in's consent on the person's behalf.
-    extraRoutes: [{ path: /^\/api\/tiktok\/(social|business)\/sign-in$/, method: "POST", handler: async (req, res, match) => {
-      const answer = await fetch(`${fixture.info.url}/api/tiktok/${match![1]}/sign-in`, { method: "POST", headers: { cookie: req.headers.cookie ?? "" } });
+    extraRoutes: [{ path: /^\/api\/tiktok\/(social|business)\/sign-in$/, method: "POST", handler: async (_req, res, match) => {
+      const answer = await fetch(`${fixture.info.url}/api/tiktok/${match![1]}/sign-in`, { method: "POST", headers: appWindow });
       const body = await answer.json();
       if (body.auth?.authorizationUrl) { consent = body.auth.authorizationUrl; body.auth.authorizationUrl = `https://business-api.tiktok.com/authorize${new URL(consent).search}`; }
       res.writeHead(answer.status, { "content-type": "application/json" }).end(JSON.stringify(body));
@@ -59,9 +59,6 @@ try {
 
   // Vite compiles the app for the first page.
   await page.goto(`${ui.previewUrl}?view=apps`, { timeout: 90_000 });
-  const { code } = await api("POST", "/api/auth/pairing", { scopes: ["admin", "client"] });
-  assert.equal(await page.evaluate(async (pairing: string) => (await fetch("/api/auth/pair", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ code: pairing, cookie: true, label: "TikTok fixture" }) })).status, code), 200);
-  await show({ view: "apps" });
   const tile = page.locator('[data-app-tile="tiktok"]');
   await tile.waitFor({ timeout: 60_000 });
   await tile.scrollIntoViewIfNeeded();

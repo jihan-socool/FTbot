@@ -51,7 +51,7 @@ export const USER_ERROR = {
   "serverError.tiktok.notYours": "Only the person who turned TikTok promotion on can answer this.",
   "serverError.tiktok.closed": "This can't be changed now. The card shows where it stands.",
   "serverError.tiktok.planGone": "This plan is no longer current, so nothing was sent. Review it again.",
-  "serverError.tiktok.approveHere": "Confirm in the FTbot window on this computer, or in a signed-in browser.",
+  "serverError.tiktok.approveHere": "Confirm in the FTbot app window on this computer.",
   "serverError.tiktok.screenInUse": "A bot is using this computer's screen. Wait until it finishes, then confirm.",
   "serverError.routine.checks": "Choose checks from calendar, mail and runs",
   "serverError.routine.checksRepeat": "Checks need a bot routine that repeats",

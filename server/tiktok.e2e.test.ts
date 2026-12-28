@@ -47,12 +47,17 @@ async function signIn(which: "social" | "business"): Promise<void> {
 
 function filesHolding(secret: string): string[] {
   const found: string[] = [];
+  const read = (path: string): Buffer => {
+    try { return readFileSync(path); } catch (error) { if ((error as NodeJS.ErrnoException).code === "ENOENT") return Buffer.alloc(0); throw error; }
+  };
   const walk = (dir: string) => {
     for (const name of readdirSync(dir)) {
       const path = join(dir, name);
-      const stat = statSync(path);
+      // The server replaces its files through short-lived temporary ones, which can be gone by now.
+      const stat = statSync(path, { throwIfNoEntry: false });
+      if (!stat) continue;
       if (stat.isDirectory()) walk(path);
-      else if (stat.isFile() && stat.size < 20_000_000 && readFileSync(path).includes(secret)) found.push(relative(fixture.info.dataDir, path));
+      else if (stat.isFile() && stat.size < 20_000_000 && read(path).includes(secret)) found.push(relative(fixture.info.dataDir, path));
     }
   };
   walk(fixture.info.dataDir);
@@ -121,7 +126,7 @@ it("goes from two sign-ins to one promotion the person confirmed, and spends not
   expect(review.plan).toMatchObject({ action: "launch", total: { currency: "USD", amount: "50" }, advertiser: { id: FAKE_ADVERTISER }, markets: ["US"] });
   expect(tiktok.mutations()).toEqual([]);
 
-  // Only FTbot's own window, or a signed-in browser's own page, can confirm: not a program here, not a token.
+  // Only FTbot's own window can confirm: not a program here, and not a paired token, as a bearer or as a cookie.
   const { proposalId, revision, digest } = review.plan!;
   const confirm = `/api/tiktok/cards/${review.recommendationId}/confirm`;
   const terms = { proposalId, revision, digest };
@@ -129,6 +134,13 @@ it("goes from two sign-ins to one promotion the person confirmed, and spends not
   const { code } = (await app("POST", "/api/auth/pairing", { scopes: ["admin", "client"] })).body;
   const { token } = (await call("POST", "/api/auth/pair", { code })).body;
   expect(await call("POST", confirm, terms, { authorization: `Bearer ${token}` })).toMatchObject({ status: 403, body: { errorKey: "serverError.tiktok.approveHere" } });
+  const paired = await realFetch(`${fixture.info.url}/api/auth/pair`, { method: "POST", headers: { "content-type": "application/json" },
+    body: JSON.stringify({ code: (await app("POST", "/api/auth/pairing", { scopes: ["admin", "client"] })).body.code, cookie: true }) });
+  const cookie = paired.headers.get("set-cookie")!.split(";")[0]!;
+  expect((await call("GET", "/api/tiktok", undefined, { cookie, origin: fixture.info.url })).status).toBe(200);
+  for (const value of [cookie, `${cookie.split("=")[0]}=${token}`]) {
+    expect(await call("POST", confirm, terms, { cookie: value, origin: fixture.info.url })).toMatchObject({ status: 403, body: { errorKey: "serverError.tiktok.approveHere" } });
+  }
   expect((await card(review.recommendationId, "confirm", { ...terms, digest: "0".repeat(64) })).status).toBe(409);
   expect((await card(review.recommendationId, "confirm", { ...terms, total: "5000" })).status).toBe(400);
   expect(tiktok.mutations()).toEqual([]);

@@ -47,16 +47,21 @@ asked about again until you choose **Allow asking again**.
 | Step | Accepted from |
 |---|---|
 | Enter an amount | The card, or a reply in the main bot's private chat |
-| Confirm a launch, pause, resume or new total | The FTbot desktop window, or a signed-in browser on its own page |
+| Confirm a launch, pause, resume or new total | The FTbot desktop window only |
 
 - Only the person who turned the feature on can answer. A desktop window and a
   remote sign-in with an email are two different people to FTbot.
 - A confirmation names the stored plan, its revision and its digest. The server
   refuses it after 25 minutes, after an edit, or when the rights, ad account or
   post have changed.
-- A chat message, a routine, a bot with Full access, a local program and a bearer
-  token (phone, script, or a desktop app connected to a remote server) cannot
-  confirm.
+- A chat message, a routine, a bot with Full access and a local program cannot
+  confirm. Neither can any paired session: a phone, a script, a browser, or a
+  desktop app connected to a remote server. A server cannot tell a browser's cookie
+  from the same token sent by a program.
+- An FTbot server without the desktop app can therefore analyse posts and prepare a
+  plan, but not launch one.
+- A running promotion can still be paused or changed after TikTok Social is
+  disconnected or another ad account is chosen. It needs TikTok for Business.
 - Bots get no TikTok tool. Tokens stay in `tiktok-oauth.json` on the server.
 - FTbot never applies for the right to promote a post. Grant it in TikTok.
 

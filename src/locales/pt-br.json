@@ -12029,7 +12029,7 @@
   "serverError.tiktok.notYours": "Só quem ativou a promoção no TikTok pode responder a isto.",
   "serverError.tiktok.closed": "Não é possível mudar isto agora. O cartão mostra a situação.",
   "serverError.tiktok.planGone": "Este plano não é mais o atual, então nada foi enviado. Revise de novo.",
-  "serverError.tiktok.approveHere": "Confirme na janela do FTbot neste computador ou em um navegador conectado.",
+  "serverError.tiktok.approveHere": "Confirme na janela do app FTbot neste computador.",
   "serverError.tiktok.screenInUse": "Um bot está usando a tela deste computador. Espere ele terminar e confirme.",
   "handoff.place.browser": "Navegador",
   "handoff.place.computer": "Computador",

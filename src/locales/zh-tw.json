@@ -8984,7 +8984,7 @@
   "serverError.tiktok.notYours": "只有開啟 TikTok 推廣的人可以回答。",
   "serverError.tiktok.closed": "現在無法變更。卡片上顯示目前狀態。",
   "serverError.tiktok.planGone": "這個方案已不是最新，因此沒有傳送任何內容。請重新查看。",
-  "serverError.tiktok.approveHere": "請在這台電腦的 FTbot 視窗或已登入的瀏覽器中確認。",
+  "serverError.tiktok.approveHere": "請在這台電腦的 FTbot 應用程式視窗中確認。",
   "serverError.tiktok.screenInUse": "有機器人正在使用這台電腦的螢幕。請等它完成後再確認。",
   "serverError.routine.access": "請選擇讀取與草稿存取權，或不給予存取權",
   "serverError.routine.deliver": "只有機器人例行工作可以傳送到簡報",

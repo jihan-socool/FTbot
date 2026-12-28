@@ -9706,7 +9706,7 @@
   "serverError.tiktok.notYours": "只有开启 TikTok 推广的人可以回答。",
   "serverError.tiktok.closed": "现在不能更改。卡片上显示当前状态。",
   "serverError.tiktok.planGone": "这个方案已不是最新，因此没有发送任何内容。请重新查看。",
-  "serverError.tiktok.approveHere": "请在这台电脑的 FTbot 窗口或已登录的浏览器中确认。",
+  "serverError.tiktok.approveHere": "请在这台电脑的 FTbot 应用窗口中确认。",
   "serverError.tiktok.screenInUse": "有机器人正在使用这台电脑的屏幕。请等它完成后再确认。",
   "serverError.routine.access": "请选择“读取并起草”权限，或“无”",
   "serverError.routine.deliver": "只有机器人例行任务才能投递到简报",

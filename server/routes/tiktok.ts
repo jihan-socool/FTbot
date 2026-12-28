@@ -9,7 +9,7 @@ import { z } from "zod";
 
 import { TIKTOK_REFUSAL, tiktokOperator, type SetupResult, type TikTokHost } from "../host/tiktok.ts";
 import { McpOAuthError, McpSignInError } from "../mcp-oauth.ts";
-import { isLoopbackHost, isProxied, provesSameOrigin, type RequestAuth } from "../request-auth.ts";
+import { isLoopbackHost, isProxied, type RequestAuth } from "../request-auth.ts";
 import { settingsPatchSchema } from "../tiktok/settings.ts";
 import type { Outcome } from "../tiktok/service.ts";
 import { userError } from "../user-errors.ts";
@@ -33,11 +33,10 @@ export interface TikTokRouteDeps {
   sessionLive(id: string): boolean;
 }
 
-/** A person at FTbot's own page: its desktop window, or a signed-in browser. A program holding a token is not one. */
-function atOwnPage(ctx: Pick<RouteContext, "auth" | "req">, desktopWindow: boolean): boolean {
-  const { auth, req } = ctx;
-  if (auth.kind === "loopback") return desktopWindow && !auth.trust && !auth.companionDevice;
-  return auth.via === "cookie" && provesSameOrigin(req);
+/** FTbot's own desktop window, which proves itself with a secret only the app holds. A session is not enough, not even a
+ * browser's: any program can send a paired token as a cookie. */
+function atDesktop(auth: RequestAuth, desktopWindow: boolean): boolean {
+  return auth.kind === "loopback" && desktopWindow && !auth.trust && !auth.companionDevice;
 }
 
 export function createTikTokRoutes(deps: TikTokRouteDeps): RouteHandler {
@@ -84,7 +83,7 @@ export function createTikTokRoutes(deps: TikTokRouteDeps): RouteHandler {
     const bad = () => json(res, 400, userError("serverError.tiktok.request"));
     let outcome: Outcome;
     if (action === "confirm") {
-      if (!atOwnPage(ctx, deps.desktopWindow())) return json(res, 403, userError("serverError.tiktok.approveHere"));
+      if (!atDesktop(ctx.auth, deps.desktopWindow())) return json(res, 403, userError("serverError.tiktok.approveHere"));
       const asked = await body(confirmBody);
       if (!asked) return bad();
       if (deps.screenInUse()) return json(res, 409, userError("serverError.tiktok.screenInUse"));
