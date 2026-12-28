@@ -251,9 +251,10 @@ export function createTikTokService(deps: TikTokServiceDeps) {
     return Boolean(to && one.mainBotId === to.botId && one.threadId === to.threadId);
   };
 
+  const businessTerms = (advertiserId: string): string => `${deps.connectionName("business")}:${advertiserId}`;
   const basePlan = (one: Recommendation, times: ReturnType<typeof planTimes>) => ({
     proposalId: randomUUID(), recommendationId: one.id, ...times, workspace: deps.workspace, operator: one.operator, mainBotId: one.mainBotId!, threadId: one.threadId!,
-    connections: { social: `${deps.connectionName("social")}:${one.scope.creatorId}`, business: `${deps.connectionName("business")}:${settings().advertiser?.id ?? ""}` },
+    connections: { social: `${deps.connectionName("social")}:${one.scope.creatorId}`, business: businessTerms(settings().advertiser?.id ?? "") },
   });
   const propose = (id: string, plan: Omit<TikTokPlan, "revision" | "campaignName">, name = (revision: number) => campaignName(plan.proposalId, revision)): Outcome => {
     const stored = store.propose(plan, name);
@@ -318,9 +319,11 @@ export function createTikTokService(deps: TikTokServiceDeps) {
       total = read.money;
     }
     const times = planTimes(now(), 0);
-    // The run's own dates stay: a change only has its own deadline to be confirmed.
+    const base = basePlan(one, times);
+    // The run's own dates stay: a change only has its own deadline to be confirmed. Its ad account is the promotion's own,
+    // whatever the setup has chosen since for the next one.
     return propose(id, {
-      ...plan, ...basePlan(one, times), startsAt: plan.startsAt, endsAt: plan.endsAt, action, total,
+      ...plan, ...base, connections: { ...base.connections, business: businessTerms(plan.advertiser.id) }, startsAt: plan.startsAt, endsAt: plan.endsAt, action, total,
       current: { total: promotion.total, state: phase === "paused" ? "paused" : "running" },
     }, () => plan.campaignName);
   }
@@ -336,9 +339,9 @@ export function createTikTokService(deps: TikTokServiceDeps) {
       return problem(id, { code: "plan-expired" }, running);
     }
     if (typeof plan === "string" || plan.recommendationId !== id || plan.operator !== operator || plan.workspace !== deps.workspace) return refuse("plan-gone");
-    const sameTerms = () => plan.connections.social === `${deps.connectionName("social")}:${settings().creator?.id ?? ""}`
-      && plan.connections.business === `${deps.connectionName("business")}:${settings().advertiser?.id ?? ""}`
-      && plan.advertiser.id === settings().advertiser?.id && sameChat(mineNow.one);
+    // A running promotion can be paused or changed after TikTok Social is disconnected or another ad account is chosen.
+    const sameSetup = () => plan.connections.social === `${deps.connectionName("social")}:${settings().creator?.id ?? ""}` && plan.advertiser.id === settings().advertiser?.id;
+    const sameTerms = () => plan.connections.business === businessTerms(plan.advertiser.id) && sameChat(mineNow.one) && (plan.action !== "launch" || sameSetup());
     if (!sameTerms()) return refuse("plan-gone");
     if (plan.action === "launch") {
       const checked = await recheck(mineNow.one);

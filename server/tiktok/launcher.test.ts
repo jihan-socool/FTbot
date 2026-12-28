@@ -206,6 +206,26 @@ describe("a running promotion", () => {
     expect(fake.mutations()).toEqual(["campaign_status_update", "campaign_status_update"]);
   });
 
+  it("can still be paused after TikTok Social is disconnected and another ad account is chosen", async () => {
+    const one = await running();
+    world.signed.social = "not-connected";
+    world.settings.update((config) => { delete config.settings.creator; config.settings.on = false; config.settings.advertiser = { id: "another", name: "Another", currency: "USD" }; });
+    await world.service.proposeChange(one.id, "pause", OWNER);
+    const asked = world.store.get(one.id)!;
+    expect(asked.card.plan).toMatchObject({ action: "pause", advertiser: { id: FAKE_ADVERTISER } });
+    expect(await approve(asked)).toMatchObject({ ok: true });
+    await world.launcher.idle();
+    expect(card(one.id)).toMatchObject({ phase: "paused", launch: { live: "no" } });
+    expect(fake.state.campaigns[0]!.operation_status).toBe("DISABLE");
+
+    world.signed.business = "not-connected";
+    fake.calls.length = 0;
+    await world.service.proposeChange(one.id, "resume", OWNER);
+    const again = world.store.get(one.id)!;
+    if (again.card.plan) expect(await approve(again)).toMatchObject({ ok: false });
+    expect(fake.mutations()).toEqual([]);
+  });
+
   it("holds the larger total while a budget change is unresolved", async () => {
     const one = await running();
     await world.service.proposeChange(one.id, "budget", OWNER, "80");
