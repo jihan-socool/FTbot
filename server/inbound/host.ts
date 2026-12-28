@@ -1,16 +1,31 @@
 // Wires the inbound listener into this server. Until the person saves one there is no inbound.db and nothing runs.
-import { existsSync } from "node:fs";
+import { existsSync, readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 
 import type { InboundHold, InboundListener } from "../../shared/inbound-events.ts";
+import { writeFileAtomic } from "../atomic.ts";
 import type { RoutineRun } from "../routines.ts";
 import type { RouteHandler } from "../routes/table.ts";
 import { createInboundListener, isInboundRun, type InboundListenerDeps, type InboundListenerService } from "./listener.ts";
 import { createInboundRoutes } from "./routes.ts";
+import { RELTTK_TIMING, relttkSource, type RelttkTiming } from "./relttk.ts";
 import { simulatedSource, type InboundSources } from "./source.ts";
 import { openInboundStore } from "./store.ts";
 
-const SOURCES: InboundSources = { simulated: simulatedSource };
+/** Holds full control of a TikTok account: never logged, answered or backed up (workspace-backup-policy.ts). */
+const RELTTK_TOKEN_FILE = "relttk-token";
+
+function sourcesFor(dataDir: string): InboundSources {
+  const file = join(dataDir, RELTTK_TOKEN_FILE), scale = Number(process.env.OMB_INBOUND_TIME_SCALE) || 1;
+  const timing = Object.fromEntries(Object.entries(RELTTK_TIMING).map(([name, ms]) => [name, name === "requestMs" ? ms : ms * scale])) as unknown as RelttkTiming;
+  return {
+    simulated: simulatedSource,
+    relttk: {
+      ...relttkSource({ timing, token: () => { try { return readFileSync(file, "utf8").trim() || null; } catch { return null; } } }),
+      keepToken: (token) => (token ? writeFileAtomic(file, token, { mode: 0o600 }) : rmSync(file, { force: true })),
+    },
+  };
+}
 
 export interface InboundHostDeps extends Omit<InboundListenerDeps, "store" | "sources"> {
   dataDir: string;
@@ -29,7 +44,7 @@ export interface InboundHost {
   runChanged(run: RoutineRun): void;
 }
 
-export function createInboundHost({ dataDir, unavailable, sources = SOURCES, ...deps }: InboundHostDeps): InboundHost {
+export function createInboundHost({ dataDir, unavailable, sources = sourcesFor(dataDir), ...deps }: InboundHostDeps): InboundHost {
   let service: InboundListenerService | null = null;
   let up = false;
   const make = (): InboundListenerService => {

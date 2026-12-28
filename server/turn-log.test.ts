@@ -15,5 +15,6 @@ describe("turnStartLogLine", () => {
     const line = turnStartLogLine({ ...turn, images: 1, depth: 0, card: true, spoken: true });
     expect(line).not.toContain("six times seven");
     expect(line).toBe("[omb-turn] bot=bot-1 text=(spoken) images=1 depth=0 card=true");
+    expect(turnStartLogLine({ ...turn, spoken: false, inbound: true })).toBe("[omb-turn] bot=bot-1 text=(inbound) images=0 depth=0 card=false");
   });
 });

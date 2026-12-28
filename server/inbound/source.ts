@@ -16,7 +16,9 @@ export interface InboundSource {
   /** How people know it, on runs and in what the bot reads. */
   readonly label: string;
   /** Why this account cannot be watched as asked; null when it can. */
-  refusal?(listener: InboundListener): string | null;
+  refusal?(listener: InboundListener, token: { given: boolean; sameAccount: boolean }): string | null;
+  /** Keeps what the source signs in with; null forgets it. It is never read back out. */
+  keepToken?(token: string | null): void;
   /** Returns the way to stop. Nothing may reach the context after that has been called. */
   start(context: InboundSourceContext): () => void;
 }

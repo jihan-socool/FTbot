@@ -36,6 +36,8 @@ export const inboundListenerInputSchema = z.object({
   accountId: id,
   accountName: z.string().trim().max(INBOUND_LIMITS.name).optional(),
   instructions: z.string().trim().max(INBOUND_LIMITS.instructions).default(""),
+  relttk: z.object({ port: z.number().int().min(1).max(65_535), session: id, videoId: z.string().regex(/^\d{1,30}$/, "is the number in the video's address").optional() }).strict().optional(),
+  token: z.string().trim().min(1).max(500).optional(),
 }).strict();
 export type InboundListenerInput = z.output<typeof inboundListenerInputSchema>;
 
@@ -280,11 +282,12 @@ export function createInboundListener(deps: InboundListenerDeps) {
     const same = held && held.source === input.source && held.accountId === input.accountId ? held : null;
     const listener: InboundListener = {
       id: same?.id ?? randomUUID(), source: input.source, accountId: input.accountId, ...(input.accountName ? { accountName: input.accountName } : {}),
-      botId: main.id, instructions: input.instructions, state: same?.state ?? "paused", createdAt: same?.createdAt ?? at, updatedAt: at,
+      botId: main.id, instructions: input.instructions, ...(input.relttk ? { relttk: input.relttk } : {}), state: same?.state ?? "paused", createdAt: same?.createdAt ?? at, updatedAt: at,
     };
-    const refusal = deps.sources[input.source].refusal?.(listener);
+    const source = deps.sources[input.source], refusal = source.refusal?.(listener, { given: Boolean(input.token), sameAccount: Boolean(same) });
     if (refusal) fail(refusal, 400);
     if (held && !same) remove();
+    if (input.token) source.keepToken?.(input.token);
     store.saveListener(listener);
     hold = null;
     connect();
@@ -316,6 +319,7 @@ export function createInboundListener(deps: InboundListenerDeps) {
     disconnect();
     takeBack(listener, "The inbound listener was removed before this run started");
     store.removeListener(listener.id);
+    sourceOf(listener).keepToken?.(null);
     hold = null;
     connection = { state: "off", gaps: [] };
     deps.changed();

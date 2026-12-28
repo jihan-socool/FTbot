@@ -1,7 +1,8 @@
 // The inbound listener: one outside account whose incoming messages wake the main bot (server/inbound/listener.ts).
 
-/** Where the messages come from. "simulated" takes them from POST /api/inbound-listener/events and contacts nothing. */
-export const INBOUND_SOURCES = ["simulated"] as const;
+/** Where the messages come from. "simulated" takes them from POST /api/inbound-listener/events and contacts nothing;
+ * "relttk" reads a TikTok account through a ReLttk the owner runs on this computer. */
+export const INBOUND_SOURCES = ["simulated", "relttk"] as const;
 export type InboundSourceId = (typeof INBOUND_SOURCES)[number];
 
 export const INBOUND_LIMITS = { id: 200, name: 120, text: 10_000, instructions: 20_000 } as const;
@@ -34,6 +35,8 @@ export interface InboundListener {
   botId: string;
   /** The owner's own words: the only instructions a run follows. */
   instructions: string;
+  /** Which ReLttk session on this computer to read, and the one video whose comments count. */
+  relttk?: { port: number; session: string; videoId?: string };
   state: "running" | "paused";
   createdAt: number;
   updatedAt: number;
