@@ -35,6 +35,7 @@ vi.mock("@/lib/connector-oauth", () => ({
 vi.mock("./McpServersPanel", () => ({ McpServersPanel: () => null }));
 vi.mock("./XCard", () => ({ X_CARD_SEARCH: "x", XCard: () => null }));
 vi.mock("./PostizCard", () => ({ PostizCard: () => null }));
+vi.mock("./TikTokSetup", () => ({ TikTokTile: () => null }));
 vi.mock("./EmailCard", () => ({ EmailCard: () => null }));
 vi.mock("./Avatar", () => ({ BotAvatar: () => null }));
 

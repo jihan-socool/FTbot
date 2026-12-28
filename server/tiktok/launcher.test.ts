@@ -2,7 +2,8 @@
 import { describe, expect, it } from "vitest";
 
 import { FAKE_ADVERTISER, STRONG_POST, WEAK_POST } from "../testing/fake-tiktok.ts";
-import { approve, card, fake, followsInstructions, HOUR, later, launched, OWNER, restart, reviewed, time, useTikTokWorld, world } from "../testing/tiktok-world.ts";
+import { followsInstructions } from "../testing/fake-tiktok-analyst.ts";
+import { approve, card, fake, HOUR, later, launched, OWNER, restart, reviewed, time, useTikTokWorld, world } from "../testing/tiktok-world.ts";
 import { TikTokError, type SocialRead } from "./gateway.ts";
 import { SETTLE_MS } from "./launcher.ts";
 import type { Recommendation } from "./store.ts";

@@ -28,6 +28,8 @@
 //     calls a tool first
 //   FAKE_CLAUDE_GONE_AFTER_TURN  path: after the turn stop reading stdin, write <path>.closed, exit once <path> exists
 //   FAKE_CLAUDE_TEXT_FILE  path of the one-shot text reply; missing or exactly __FAIL__ fails the call
+//   FAKE_CLAUDE_TEXT_SCRIPT  path of a module whose default export answers one-shot prompts from their text; undefined leaves
+//     the prompt to the knobs below
 //   FAKE_CLAUDE_TEXT_ROUTES  path of {"marker": "reply"}: the first marker a one-shot prompt contains picks the reply
 //   FAKE_CLAUDE_CACHE_READ_TOKENS  cache_read_input_tokens per model call (default 2)
 //   FAKE_CLAUDE_PING_DUMP  path for a keep-warm ping's {argv, env, prompt, mcpConfig, settings, systemPrompt}
@@ -107,6 +109,7 @@ import { spawn, spawnSync, type ChildProcess } from "node:child_process";
 import { appendFileSync, closeSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, statSync, unlinkSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
+import { pathToFileURL } from "node:url";
 import { hookMatches, type FakeHookEvent } from "./claude-hook-matcher.ts";
 import { runRoomHandoffAgent } from "./room-handoff-agent.ts";
 import { playStreamScript, streamScript } from "./stream-script.ts";
@@ -570,6 +573,11 @@ if (["text", "json"].includes(argAfter("--output-format") ?? "")) {
   if (process.env.FAKE_CLAUDE_TEXT_HANG) {
     // An unsettled top-level await is fatal in Node; a repeating timer keeps the loop alive.
     await new Promise(() => setInterval(() => {}, 1 << 30));
+  }
+  if (process.env.FAKE_CLAUDE_TEXT_SCRIPT) {
+    const { default: answer } = await import(pathToFileURL(process.env.FAKE_CLAUDE_TEXT_SCRIPT).href) as { default(prompt: string): string | undefined };
+    const scripted = answer(prompt);
+    if (scripted !== undefined) replyText(scripted);
   }
   if (process.env.FAKE_CLAUDE_TEXT_ROUTES && existsSync(process.env.FAKE_CLAUDE_TEXT_ROUTES)) {
     try {

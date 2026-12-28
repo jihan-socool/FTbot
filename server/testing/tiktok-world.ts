@@ -6,6 +6,7 @@ import { join } from "node:path";
 import { afterEach, beforeEach, expect, vi } from "vitest";
 
 import { FAKE_ADVERTISER, fixturePosts, startFakeTikTok, type FakeTikTok } from "./fake-tiktok.ts";
+import { followsInstructions } from "./fake-tiktok-analyst.ts";
 import { createTikTokGateway, signInName } from "../tiktok/gateway.ts";
 import { createTikTokLauncher } from "../tiktok/launcher.ts";
 import { createTikTokService, type Destination } from "../tiktok/service.ts";
@@ -16,16 +17,6 @@ export const HOUR = 3_600_000;
 export const OWNER = "owner";
 export const MAIN: Destination = { botId: "main", threadId: "main-private" };
 
-/** An AI that follows the instructions it was given, as far as the numbers in the prompt go. */
-export function followsInstructions(prompt: string): string {
-  const rows = JSON.parse(prompt.slice(prompt.lastIndexOf("Posts:\n") + 7)) as Array<{ postId: string; goal: string; observedAt: number; comparisons: Array<{ metric: string; ratio: number }> }>;
-  return JSON.stringify(rows.map(({ postId, goal, observedAt, comparisons }) => {
-    const beats = comparisons.filter((one) => one.ratio >= 1.2).map((one) => one.metric);
-    const decision = beats.length > 1 ? "PROMOTE" : comparisons[0]!.ratio < 1 ? "SKIP" : "WATCH";
-    return { postId, goal, observedAt, decision, metrics: beats, rationale: "It holds people longer than usual." };
-  }));
-}
-
 export let fake: FakeTikTok;
 export let world: ReturnType<typeof open>;
 let dir: string;
@@ -33,7 +24,7 @@ let clock: number;
 export const later = (ms: number): void => { clock += ms; };
 export const time = (): number => clock;
 
-function open(over: { destination?: () => Destination | null; analyst?: string; ask?: (prompt: string) => string } = {}) {
+function open(over: { destination?: () => Destination | null; analyst?: string; ask?: (prompt: string) => string; language?: string } = {}) {
   const store = openTikTokStore(dir);
   const settings = openTikTokSettings(dir, () => "UTC");
   const tokens = { [signInName("social", "layer")]: fake.token("tt-ads-mcp-organic-social"), [signInName("business", "layer")]: fake.token("tt-ads-mcp-layer") };
@@ -53,7 +44,7 @@ function open(over: { destination?: () => Destination | null; analyst?: string; 
     signedIn: (connection) => signed[connection], connectionName: (connection) => signInName(connection, "layer"),
     destination: over.destination ?? (() => MAIN), analyst: () => over.analyst ?? "main",
     ask: async (_, prompt) => { prompts.push(prompt); return (over.ask ?? followsInstructions)(prompt); },
-    draw, handOff: (one) => { handedOff.push(one.id); }, notify: (one) => { notified.push(one.id); },
+    language: () => over.language, draw, handOff: (one) => { handedOff.push(one.id); }, notify: (one) => { notified.push(one.id); },
   });
   return { store, settings, gateway, launcher, service, signed, drawn, notified, handedOff, prompts };
 }
