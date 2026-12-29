@@ -1,70 +1,148 @@
-// Wires the inbound listener into this server. Until the person saves one there is no inbound.db and nothing runs.
+// Wires the Message Center into this server. Until the person adds an account there is no inbound.db and nothing runs.
 import { existsSync, readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 
-import type { InboundHold, InboundListener } from "../../shared/inbound-events.ts";
+import type { HandoffStatusLine } from "../../shared/handoff-status.ts";
+import type { InboundHold } from "../../shared/inbound-events.ts";
 import { writeFileAtomic } from "../atomic.ts";
+import type { CrmStore } from "../crm/store.ts";
+import { mainBotOf } from "../ftbot-main-bot.ts";
+import type { Notification } from "../../shared/notification.ts";
+import { buildNoticeNotification, buildNotification } from "../notify.ts";
+import type { ProviderRegistry } from "../harness/registry.ts";
 import type { RoutineRun } from "../routines.ts";
 import type { RouteHandler } from "../routes/table.ts";
-import { createInboundListener, isInboundRun, type InboundListenerDeps, type InboundListenerService } from "./listener.ts";
-import { createInboundRoutes } from "./routes.ts";
+import { serverLine } from "../server-lines.ts";
+import type { Store } from "../store.ts";
+import { inboundEngineProblem } from "./engine.ts";
+import { createInboundListener, isInboundRun, type InboundAssignment, type InboundCustomers, type InboundListenerDeps, type InboundListenerService } from "./listener.ts";
+import { INBOUND_REFUSAL, inboundRouteRefused } from "./fence.ts";
+import { createInboundRoutes, type InboundRouteDeps } from "./routes.ts";
 import { RELTTK_TIMING, relttkSource, type RelttkTiming } from "./relttk.ts";
 import { simulatedSource, type InboundSources } from "./source.ts";
 import { openInboundStore } from "./store.ts";
 
-/** Holds full control of a TikTok account: never logged, answered or backed up (workspace-backup-policy.ts). */
+/** Holds full control of TikTok accounts: never logged, answered or backed up (workspace-backup-policy.ts). */
 const RELTTK_TOKEN_FILE = "relttk-token";
 
 function sourcesFor(dataDir: string): InboundSources {
   const file = join(dataDir, RELTTK_TOKEN_FILE), scale = Number(process.env.OMB_INBOUND_TIME_SCALE) || 1;
   const timing = Object.fromEntries(Object.entries(RELTTK_TIMING).map(([name, ms]) => [name, name === "requestMs" ? ms : ms * scale])) as unknown as RelttkTiming;
+  const tokens = (): Record<string, string> => { try { return JSON.parse(readFileSync(file, "utf8")) as Record<string, string>; } catch { return {}; } };
   return {
     simulated: simulatedSource,
     relttk: {
-      ...relttkSource({ timing, token: () => { try { return readFileSync(file, "utf8").trim() || null; } catch { return null; } } }),
-      keepToken: (token) => (token ? writeFileAtomic(file, token, { mode: 0o600 }) : rmSync(file, { force: true })),
+      ...relttkSource({ timing, token: (account) => tokens()[account] ?? null }),
+      keepToken(account, token) {
+        const { [account]: _old, ...rest } = tokens(), next = token ? { ...rest, [account]: token } : rest;
+        if (Object.keys(next).length) writeFileAtomic(file, JSON.stringify(next), { mode: 0o600 });
+        else rmSync(file, { force: true });
+      },
     },
   };
 }
 
-export interface InboundHostDeps extends Omit<InboundListenerDeps, "store" | "sources"> {
+export function inboundCustomers(crm: () => CrmStore): InboundCustomers {
+  const known = (customer: { id: string; number: number; name: string } | null) => (customer ? { id: customer.id, number: customer.number, name: customer.name } : null);
+  const person = { kind: "person", name: "" } as const;
+  return {
+    get: (id) => known(crm().customer(id)),
+    add: (customerId, messages) => { crm().messages.add(customerId, messages, person); },
+    convert: (lead, messages, by) => known(crm().fromMessages(lead, messages, { kind: "person", name: by }))!,
+    forget: (customerId, messages) => crm().messages.forget(customerId, messages),
+  };
+}
+
+export interface InboundHostDeps {
   dataDir: string;
-  /** Why this server has no listener (a Cloud); null on the person's own computer. */
+  workspace: string;
+  /** Why this server has no Message Center (a Cloud); null on the person's own computer. */
   unavailable: string | null;
+  store: Pick<Store, "bot" | "bots" | "messagesFor" | "onChange">;
+  registry: Pick<ProviderRegistry, "get" | "lastSnapshot">;
+  runs: InboundListenerDeps["runs"];
+  crm: () => CrmStore;
+  language(threadId: string): string | undefined;
+  /** Why this bot is held or over its cap, in words for the person. */
+  paused(botId: string): string | null | undefined;
+  capped(botId: string): string | null | undefined;
+  notify(notification: Notification | null): void;
+  broadcast(): void;
+  personName: InboundRouteDeps["personName"];
   sources?: InboundSources;
 }
 
 export interface InboundHost {
   routes: RouteHandler;
-  /** The listener once the person has ever saved one. */
+  /** The Message Center once the person ever added an account. */
   existing(): InboundListenerService | null;
   open(): void;
   close(): void;
-  runRefusal(run: Pick<RoutineRun, "webhookId">): string | null;
+  /** Whether the Message Center woke the main bot in this conversation. */
+  woke(threadId: string): boolean;
+  /** Why a turn working on a stranger's words may not make this call; null when it may. */
+  refusesRoute(threadId: string, method: string, path: string): { status: number; error: string } | null;
+  runRefusal(run: Pick<RoutineRun, "id" | "botId" | "webhookId">): string | null;
   runChanged(run: RoutineRun): void;
 }
 
-export function createInboundHost({ dataDir, unavailable, sources = sourcesFor(dataDir), ...deps }: InboundHostDeps): InboundHost {
-  let service: InboundListenerService | null = null;
-  let up = false;
+export function createInboundHost(deps: InboundHostDeps): InboundHost {
+  const { dataDir, unavailable, store, sources = sourcesFor(dataDir) } = deps;
+  const main = () => mainBotOf(store.bots.filter((bot) => !bot.hidden));
+  const testKey = process.env.OMB_TEST_INTERNAL_CAPABILITY_KEY ?? "";
+  const line = (bot: { threadId: string }, key: Parameters<typeof serverLine>[1], params?: Record<string, string>) => serverLine(deps.language(bot.threadId), key, params);
+
+  function hold(botId: string): InboundHold | null {
+    const bot = store.bot(botId);
+    if (!bot) return { code: "no-main-bot", text: "The main bot is gone." };
+    const paused = deps.paused(botId);
+    if (paused) return { code: "bot-paused", text: paused };
+    const engine = inboundEngineProblem(bot.name, deps.registry.get(bot.modelSelection.instanceId), deps.registry.lastSnapshot(bot.modelSelection.instanceId));
+    if (engine) return { code: "engine", text: engine };
+    const capped = deps.capped(botId);
+    return capped ? { code: "usage-cap", text: capped } : null;
+  }
+
+  function assignments(threadId: string): InboundAssignment[] {
+    return store.messagesFor(threadId).flatMap((message) => {
+      const handoff = message.handoff as HandoffStatusLine | undefined, to = message.threadRef?.botId;
+      if (!handoff || !to) return [];
+      const state = handoff.state === "done" || handoff.state === "failed" ? handoff.state : "open";
+      return [{ id: handoff.id, botId: to, botName: store.bot(to)?.name ?? "", state, at: message.at } satisfies InboundAssignment];
+    });
+  }
+
+  let service: InboundListenerService | null = null, up = false;
   const make = (): InboundListenerService => {
     if (!service) {
-      service = createInboundListener({ ...deps, sources, store: openInboundStore(dataDir) });
+      service = createInboundListener({
+        store: openInboundStore(dataDir, deps.workspace), sources, simulation: Boolean(testKey), mainBot: main, botName: (id) => store.bot(id)?.name, hold, runs: deps.runs, assignments,
+        customers: inboundCustomers(deps.crm), changed: deps.broadcast,
+        language: () => new Intl.DisplayNames("en", { type: "language" }).of(deps.language(main()?.threadId ?? "") ?? "en") ?? "English",
+        held: ({ text }) => { const bot = main(); if (bot) deps.notify(buildNotification("routine-deferred", bot, bot.threadId, line(bot, "server.inbound.waiting", { why: text }))); },
+        wroteAgain: ({ sender }) => { const bot = main(); if (bot) deps.notify(buildNoticeNotification(bot, bot.threadId, line(bot, "server.inbound.wroteAgain", { name: sender }))); },
+      });
       if (up) service.open();
     }
     return service;
   };
   const existing = () => service ?? (!unavailable && existsSync(join(dataDir, "inbound.db")) ? make() : null);
+  store.onChange((change) => {
+    if (change.type.startsWith("bot")) existing()?.drain();
+    else if ((change.type === "message" || change.type === "message.patch") && change.message.handoff) existing()?.handoffsChanged();
+  });
   return {
-    routes: createInboundRoutes({ unavailable, existing, make }),
+    routes: createInboundRoutes({ unavailable, existing, make, personName: deps.personName, testKey }),
     existing,
     open: () => { if (up) return; up = true; if (service) service.open(); else existing(); },
     close: () => { up = false; service?.close(); },
+    woke: (threadId) => deps.runs.listRuns().some((run) => run.threadId === threadId && isInboundRun(run)),
+    refusesRoute(threadId, method, path) {
+      if (inboundRouteRefused(method, path)) return { status: 403, error: INBOUND_REFUSAL };
+      const settled = path === "/api/internal/coordinate-bots" ? existing()?.handoffRefusal(threadId) : null;
+      return settled ? { status: 409, error: settled } : null;
+    },
     runRefusal: (run) => (isInboundRun(run) ? existing()?.runRefusal(run) ?? null : null),
     runChanged: (run) => { if (isInboundRun(run)) existing()?.runChanged(run); },
   };
 }
-
-/** What waits, and why, in one line for the person. */
-export const heldLine = (listener: InboundListener, hold: InboundHold): string =>
-  `Messages to ${listener.accountName ?? listener.accountId} are waiting. ${hold.text}`;

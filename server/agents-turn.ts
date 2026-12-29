@@ -16,6 +16,8 @@ export interface AgentsConversation {
   teamComputer: boolean;
   /** Only bots or automation drive it (`botDrivenConversation`): no turn in it is a person's own message to pick a computer for. */
   botDriven?: boolean;
+  /** The Message Center woke the main bot in it: message_decision is listed. */
+  inbound?: boolean;
   /** `x`: a research credential is held (a treg key or a plan's); `research`: research works for it too; `appHosting`:
    * the plan's included app hosting reaches this server. */
   host: { skillAuthoring: boolean; skillBurger?: boolean; sharedComputers: boolean; cloudHome: boolean; team: boolean; voiceNotes: boolean; x: boolean; research: boolean; imageGeneration: boolean; meetings?: boolean; appHosting?: boolean; localVm: boolean; thisComputerShell?: boolean };
@@ -54,6 +56,7 @@ export function agentsServerEnv(conversation: AgentsConversation, turn: AgentsTu
     OMB_MEETINGS: flag(host.meetings === true && !conversation.room),
     OMB_APP_HOSTING: flag(host.appHosting === true),
     OMB_COMPUTER_SELECTION: flag(!conversation.room && bot.computer !== "off" && !conversation.teamComputer && !conversation.botDriven),
+    OMB_INBOUND: flag(conversation.inbound === true),
     OMB_LOCAL_VM: flag(host.localVm),
     OMB_THIS_COMPUTER_SHELL: flag(host.thisComputerShell === true),
     [TOOLS_OFF_ENV]: (bot.toolsOff ?? []).join(","),

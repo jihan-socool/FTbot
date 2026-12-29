@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 
 import { CRM_LIMITS, type CrmAuthor, type CrmCustomer, type CrmCustomerDetail, type CrmList, type CrmNote, type CrmPayment, type CrmStage, type CrmStatus } from "../../shared/crm.ts";
-import { MESSAGES_SCHEMA, openCrmMessages } from "./messages.ts";
+import { MESSAGES_SCHEMA, openCrmMessages, type NewMessage } from "./messages.ts";
 import { openCrmReports, REPORTS_SCHEMA } from "./reports.ts";
 
 const SCHEMA = `
@@ -296,6 +296,15 @@ export function openCrmStore(dataDir: string, now: () => number = Date.now, chan
 
     create(fields: CrmFields, tags: readonly string[], by: CrmAuthor): CrmCustomer {
       return customer(change(() => insert(fields, tags, by)))!;
+    },
+
+    /** The customer who already holds one of these messages, else a new lead who does: asked twice, it is one customer. */
+    fromMessages(lead: { name: string; channel: string }, chat: readonly NewMessage[], by: CrmAuthor): CrmCustomer {
+      return customer(change(() => {
+        const id = messages.holder(chat) ?? insert({ name: lead.name.slice(0, CRM_LIMITS.name), status: "lead", email: "", phone: "", country: "", channel: lead.channel.slice(0, CRM_LIMITS.field), notes: "" }, [], by);
+        messages.write(id, chat, by);
+        return id;
+      }))!;
     },
 
     update(id: string, patch: Partial<CrmFields>, tags?: readonly string[]): CrmCustomer | null {

@@ -6,7 +6,7 @@
 // after each connect, and now and then in between, recent chats are read back, and what can't be is reported as a gap.
 import WebSocket from "ws";
 
-import type { InboundConnection, InboundEvent, InboundGap, InboundListener } from "../../shared/inbound-events.ts";
+import type { InboundAccount, InboundConnection, InboundEvent, InboundGap } from "../../shared/inbound-events.ts";
 import type { InboundSource, InboundSourceContext } from "./source.ts";
 
 const HOST = "127.0.0.1";
@@ -27,7 +27,7 @@ export const RELTTK_TIMING: RelttkTiming = {
   silentMs: 75_000, requestMs: 60_000,
 };
 
-export interface RelttkSourceDeps { token(): string | null; timing?: RelttkTiming; now?: () => number }
+export interface RelttkSourceDeps { token(account: string): string | null; timing?: RelttkTiming; now?: () => number }
 
 interface Status { session: string; user_id: string; connected: boolean; needs_login: boolean; running?: boolean }
 interface Message { server_id: string; conv_id: string; sender_id: string; is_group: boolean; own: boolean; kind: string; text: string; comment_text?: string; time: number }
@@ -41,23 +41,25 @@ export function relttkSource(deps: RelttkSourceDeps): InboundSource {
   const timing = deps.timing ?? RELTTK_TIMING, now = deps.now ?? Date.now;
   return {
     label: "TikTok",
-    refusal(listener, token) {
-      if (!listener.relttk) return "Say which ReLttk session to read: relttk {port, session}.";
-      if (!/^\d+$/.test(listener.accountId)) return "Use the account's numeric TikTok id. ReLttk shows it as user_id.";
-      return token.given || (token.sameAccount && deps.token()) ? null : "Send ReLttk's API token once, as token.";
+    refusal(account, tokenGiven) {
+      if (!account.relttk) return "Say which ReLttk session to read: its port and session name.";
+      if (!/^\d+$/.test(account.accountId)) return "Use the account's numeric TikTok id. ReLttk shows it as user_id.";
+      if (account.videos.some((video) => !/^\d+$/.test(video.id))) return "A video is chosen by the number in its address.";
+      return tokenGiven || deps.token(account.id) ? null : "ReLttk's API token is needed once.";
     },
-    start: (context) => watch(context, context.listener.relttk!, deps.token() ?? "", timing, now),
+    start: (context) => watch(context, context.account.relttk!, deps.token(context.account.id) ?? "", timing, now),
   };
 }
 
-function watch(context: InboundSourceContext, settings: NonNullable<InboundListener["relttk"]>, token: string, timing: RelttkTiming, now: () => number): () => void {
-  const { listener } = context;
+function watch(context: InboundSourceContext, settings: NonNullable<InboundAccount["relttk"]>, token: string, timing: RelttkTiming, now: () => number): () => void {
+  const { account } = context, { collect } = account, videos = collect.comment ? account.videos : [];
   const stopped = new AbortController();
   const timers = new Map<string, ReturnType<typeof setTimeout>>();
   const notes = new Map<string, string>();
   const names = new Map<string, string>();
   const delivered = new Set<string>();
-  const synced: { chats?: number; comments?: number } = {};
+  const synced = new Map<string, number>();
+  const reads = [...(collect.direct_message ? ["chats"] : []), ...videos.map((video) => `comments:${video.id}`)];
   let socket: WebSocket | null = null;
   let failures = 0, commentFailures = 0;
   /** The stream is up and ReLttk is connected to TikTok as this very account. */
@@ -74,7 +76,7 @@ function watch(context: InboundSourceContext, settings: NonNullable<InboundListe
 
   let state: InboundConnection["state"] = "connecting", reason: string | undefined, retryAt: number | undefined;
   function report(gap?: InboundGap): void {
-    const lastSyncAt = synced.chats && (settings.videoId ? synced.comments && Math.min(synced.chats, synced.comments) : synced.chats);
+    const lastSyncAt = reads.length && reads.every((name) => synced.has(name)) ? Math.min(...synced.values()) : undefined;
     const detail = [reason, ...(live ? notes.values() : [])].filter(Boolean).join(" ");
     context.connection({ state, detail: detail || undefined, retryAt, ...(lastSyncAt ? { lastSyncAt } : {}), ...(gap ? { gap } : {}) });
   }
@@ -101,9 +103,9 @@ function watch(context: InboundSourceContext, settings: NonNullable<InboundListe
   function eventOf(message: Message): InboundEvent | null {
     const { server_id: eventId, conv_id: conversationId, sender_id: senderId } = message;
     // A private chat's id names both people: "0:1:<one>:<other>".
-    if (message.is_group || message.own || NOT_WRITTEN.has(message.kind) || !conversationId?.startsWith("0:1:") || !conversationId.split(":").slice(2).includes(listener.accountId)) return null;
+    if (!collect.direct_message || message.is_group || message.own || NOT_WRITTEN.has(message.kind) || !conversationId?.startsWith("0:1:") || !conversationId.split(":").slice(2).includes(account.accountId)) return null;
     const senderName = names.get(conversationId);
-    return { source: "relttk", accountId: listener.accountId, type: "direct_message", eventId, conversationId, senderId, ...(senderName ? { senderName } : {}),
+    return { source: "relttk", accountId: account.accountId, type: "direct_message", eventId, conversationId, senderId, ...(senderName ? { senderName } : {}),
       text: message.text || message.comment_text || `[${message.kind}]`, at: message.time };
   }
 
@@ -165,7 +167,7 @@ function watch(context: InboundSourceContext, settings: NonNullable<InboundListe
   function onStatus(status: Status): void {
     if (status.needs_login) return offline("login_required", "TikTok wants a new sign-in. Scan the code ReLttk shows.");
     if (!status.connected) return offline("retrying", "ReLttk is connecting to TikTok.");
-    if (String(status.user_id) !== listener.accountId) return offline("login_required", "ReLttk is signed in to another account, so nothing is read.");
+    if (String(status.user_id) !== account.accountId) return offline("login_required", "ReLttk is signed in to another account, so nothing is read.");
     if (live) return;
     live = true;
     stand("connected");
@@ -180,7 +182,7 @@ function watch(context: InboundSourceContext, settings: NonNullable<InboundListe
   }
 
   async function reconcile(): Promise<void> {
-    if (reconciling || !live) return;
+    if (reconciling || !live || !collect.direct_message) return;
     reconciling = true;
     let next = timing.reconcileMs;
     try {
@@ -197,7 +199,7 @@ function watch(context: InboundSourceContext, settings: NonNullable<InboundListe
       }
       for (const event of events.sort((one, other) => one.at - other.at)) deliver(event);
       if (unread) next = timing.commentsMs;
-      else { notes.delete("chats"); context.remember("chats-since", at); synced.chats = at; }
+      else { notes.delete("chats"); context.remember("chats-since", at); synced.set("chats", at); }
       const requests = (await get<{ conversations: Conversation[] }>("/api/conversations", { type: "requests" })).conversations.length;
       note("requests", requests ? `${requests} message requests wait in TikTok and are not read here. Accept one there to let its messages in.` : null);
     } catch (error) {
@@ -228,37 +230,13 @@ function watch(context: InboundSourceContext, settings: NonNullable<InboundListe
   }
 
   async function pollComments(): Promise<void> {
-    const { videoId } = settings;
-    if (!videoId || polling || !live) return;
+    if (polling || !live || !videos.length) return;
     polling = true;
     let next = timing.commentsMs;
     try {
-      const { comments } = await get<{ comments: Comment[] }>(`/api/items/${videoId}/comments`, { count: COMMENTS_LIMIT });
-      const at = now(), key = `comments:${videoId}`, seen = context.recall<SeenComments>(key);
-      const known = new Map(Object.entries(seen?.replies ?? {}));
-      if (seen && comments.length >= COMMENTS_LIMIT && !comments.some((comment) => known.has(comment.id))) {
-        report({ from: seen.polledAt, to: at, why: `More than ${COMMENTS_LIMIT} new comments arrived between two reads. Some were not read.` });
-      }
-      let replies = 0;
-      for (const comment of [...comments].sort((one, other) => one.time - other.time)) {
-        const before = known.get(comment.id), sent = comment.time * 1_000;
-        // An old comment can enter the first 200 late: it is not new.
-        if (seen && before === undefined && sent >= seen.since - OVERLAP_MS) {
-          deliver({ source: "relttk", accountId: listener.accountId, type: "comment", eventId: comment.id, videoId, senderId: comment.uid,
-            ...(comment.nickname || comment.username ? { senderName: comment.nickname || comment.username } : {}), text: comment.text, at: sent });
-        }
-        replies += Math.max(0, (comment.replies ?? 0) - (before ?? (seen ? 0 : comment.replies ?? 0)));
-        known.delete(comment.id);
-        // The count from the first sight stays, so replies since then keep showing.
-        known.set(comment.id, before ?? (seen ? 0 : comment.replies ?? 0));
-      }
-      while (known.size > COMMENTS_KEPT) known.delete(known.keys().next().value!);
-      context.remember(key, { since: seen?.since ?? at, polledAt: at, replies: Object.fromEntries(known) } satisfies SeenComments);
-      synced.comments = at;
+      for (const video of videos) await readComments(video.id);
       commentFailures = 0;
-      notes.delete("comments");
-      if (comments.length >= COMMENTS_LIMIT) notes.set("limit", `Only ${COMMENTS_LIMIT} of the video's comments can be read, so new ones may never show.`); else notes.delete("limit");
-      note("replies", replies ? `${replies} replies to comments were posted since the start. Replies are not read here.` : null);
+      note("comments", null);
     } catch (error) {
       if (stopped.signal.aborted) return;
       next = Math.min(timing.commentsMaxMs, timing.commentsMs * 2 ** (commentFailures += 1));
@@ -267,6 +245,33 @@ function watch(context: InboundSourceContext, settings: NonNullable<InboundListe
       polling = false;
       later("comments", next, () => void pollComments());
     }
+  }
+
+  async function readComments(videoId: string): Promise<void> {
+    const { comments } = await get<{ comments: Comment[] }>(`/api/items/${videoId}/comments`, { count: COMMENTS_LIMIT });
+    const at = now(), key = `comments:${videoId}`, seen = context.recall<SeenComments>(key);
+    const known = new Map(Object.entries(seen?.replies ?? {}));
+    if (seen && comments.length >= COMMENTS_LIMIT && !comments.some((comment) => known.has(comment.id))) {
+      report({ from: seen.polledAt, to: at, why: `More than ${COMMENTS_LIMIT} new comments arrived between two reads of one video. Some were not read.` });
+    }
+    let replies = 0;
+    for (const comment of [...comments].sort((one, other) => one.time - other.time)) {
+      const before = known.get(comment.id), sent = comment.time * 1_000;
+      // An old comment can enter the first 200 late: it is not new.
+      if (seen && before === undefined && sent >= seen.since - OVERLAP_MS) {
+        deliver({ source: "relttk", accountId: account.accountId, type: "comment", eventId: comment.id, videoId, senderId: comment.uid,
+          ...(comment.nickname || comment.username ? { senderName: comment.nickname || comment.username } : {}), text: comment.text, at: sent });
+      }
+      replies += Math.max(0, (comment.replies ?? 0) - (before ?? (seen ? 0 : comment.replies ?? 0)));
+      known.delete(comment.id);
+      // The count from the first sight stays, so replies since then keep showing.
+      known.set(comment.id, before ?? (seen ? 0 : comment.replies ?? 0));
+    }
+    while (known.size > COMMENTS_KEPT) known.delete(known.keys().next().value!);
+    context.remember(key, { since: seen?.since ?? at, polledAt: at, replies: Object.fromEntries(known) } satisfies SeenComments);
+    synced.set(key, at);
+    note(`limit:${videoId}`, comments.length >= COMMENTS_LIMIT ? `Only ${COMMENTS_LIMIT} comments of video ${videoId} can be read, so new ones may never show.` : null);
+    note(`replies:${videoId}`, replies ? `${replies} replies to comments of video ${videoId} were posted since the start. Replies are not read here.` : null);
   }
 
   stand("connecting");

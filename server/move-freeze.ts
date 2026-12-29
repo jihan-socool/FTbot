@@ -50,7 +50,7 @@ export interface MoveAutomations {
   webhooks(): Pick<WebhookManager, "list" | "update"> | null;
   appEvents(): Pick<AppTriggerManager, "list" | "update"> | null;
   waits(): Pick<WaitManager, "all" | "cancel"> | null;
-  inbound?(): Pick<InboundListenerService, "pause" | "snapshot"> | null;
+  inbound?(): Pick<InboundListenerService, "running" | "setAccount"> | null;
 }
 
 /** Switches off every automation that is on, or only those named by key ("routine:<id>", "call:<id>", "webhook:<id>",
@@ -70,8 +70,8 @@ export async function switchAutomationsOff(automations: MoveAutomations, only?: 
   for (const webhook of webhooks?.list() ?? []) if (webhook.enabled) await off("webhook", webhook.id, () => webhooks!.update(webhook.id, { enabled: false }));
   for (const trigger of appEvents?.list() ?? []) if (trigger.enabled) await off("app-event", trigger.id, () => appEvents!.update(trigger.id, { enabled: false }));
   for (const wait of waits?.all() ?? []) await off("wait", wait.id, () => { if (!waits!.cancel(wait.id, wait.botId)) throw new Error("it already ended"); });
-  const listener = automations.inbound?.()?.snapshot().listener;
-  if (listener?.state === "running") await off("inbound", listener.id, () => automations.inbound!()!.pause());
+  const inbound = automations.inbound?.();
+  for (const account of inbound?.running() ?? []) await off("inbound", account.id, () => inbound!.setAccount(account.id, { state: "paused" }));
   return done;
 }
 

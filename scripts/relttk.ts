@@ -1,6 +1,6 @@
 // Runs ReLttk, the unofficial TikTok client the inbound listener can read (server/inbound/relttk.ts), read-only on this
 // computer. `setup` fetches the one reviewed revision and takes out what could act on the account by itself; `run` starts
-// it in the foreground, on loopback, and shows its sign-in code. Recipe: docs/verification/inbound-listener.md.
+// it in the foreground, on loopback, and shows its sign-in code. Recipe: docs/verification/message-center.md.
 import { execFileSync, spawn } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";

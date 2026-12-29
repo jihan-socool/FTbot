@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import type { InboundConnection, InboundEvent, InboundListener } from "../../shared/inbound-events.ts";
+import type { InboundAccount, InboundConnection, InboundEvent } from "../../shared/inbound-events.ts";
 import { FAKE_RELTTK_TOKEN, startFakeRelttk, type FakeRelttk } from "../testing/fake-relttk.ts";
 import { relttkSource, RELTTK_TIMING, type RelttkTiming } from "./relttk.ts";
 import type { InboundSourceContext } from "./source.ts";
@@ -10,16 +10,16 @@ const FAST: RelttkTiming = { ...RELTTK_TIMING, retryMs: 30, retryMaxMs: 120, che
 const open: Array<() => unknown> = [];
 afterEach(async () => { for (const close of open.splice(0).reverse()) await close(); });
 
-async function watching(prepare: (fake: FakeRelttk) => void = () => {}, more: { videoId?: string; token?: string; timing?: Partial<RelttkTiming> } = {}) {
+async function watching(prepare: (fake: FakeRelttk) => void = () => {}, more: { videos?: string[]; collect?: Partial<InboundAccount["collect"]>; token?: string; timing?: Partial<RelttkTiming> } = {}) {
   const fake = await startFakeRelttk(ACCOUNT);
   prepare(fake);
   open.push(() => fake.close().catch(() => {}));
   const events: InboundEvent[] = [], kept = new Map<string, unknown>(), states: string[] = [];
   let connection: InboundConnection = { state: "off", gaps: [] };
-  const listener = { id: "l", source: "relttk", accountId: ACCOUNT, botId: "b", instructions: "", state: "running", createdAt: 0, updatedAt: 0,
-    relttk: { port: fake.port, session: "shop", ...("videoId" in more ? { videoId: more.videoId } : { videoId: VIDEO }) } } as InboundListener;
+  const account: InboundAccount = { id: "l", source: "relttk", accountId: ACCOUNT, name: "Shop", collect: { direct_message: true, comment: true, ...more.collect }, state: "running", createdAt: 0, updatedAt: 0,
+    videos: (more.videos ?? [VIDEO]).map((id) => ({ id, title: "" })), relttk: { port: fake.port, session: "shop" } };
   const context: InboundSourceContext = {
-    listener, accept: (event) => { events.push(event); return { outcome: "accepted", key: event.eventId }; },
+    account, accept: (event) => { events.push(event); return { outcome: "accepted", key: event.eventId }; },
     connection: ({ gap, ...change }) => { connection = { ...connection, ...change, gaps: gap ? [gap, ...connection.gaps] : connection.gaps }; if (states.at(-1) !== connection.state) states.push(connection.state); },
     recall: (name) => structuredClone(kept.get(name)) as never, remember: (name, value) => { kept.set(name, structuredClone(value)); },
   };
@@ -92,7 +92,7 @@ describe("TikTok through ReLttk", () => {
   });
 
   it("reports what it could not read back as a gap", async () => {
-    const t = await watching(undefined, { videoId: undefined });
+    const t = await watching(undefined, { videos: [] });
     await synced(t);
     t.stop();
     for (let n = 0; n < 230; n += 1) t.fake.message(String(n), `m${n}`, { pushed: false });
@@ -135,6 +135,14 @@ describe("TikTok through ReLttk", () => {
     const t = await watching(undefined, { token: "wrong" });
     await until(() => expect(t.connection).toMatchObject({ state: "retrying", detail: expect.stringContaining("refused the API token") }));
     expect(JSON.stringify(t.connection)).not.toContain("wrong");
+  });
+
+  it("reads only what the account collects", async () => {
+    const chats = await watching(undefined, { collect: { comment: false } }), comments = await watching(undefined, { collect: { direct_message: false } });
+    await synced(chats); await synced(comments);
+    for (const { fake } of [chats, comments]) { fake.message("1", "hello"); fake.comment("c", "hi"); }
+    await until(() => { expect(chats.texts()).toEqual(["hello"]); expect(comments.texts()).toEqual(["hi"]); });
+    expect(chats.fake.requests.join("\n")).not.toContain("/comments");
   });
 
   it("does nothing more once stopped", async () => {
