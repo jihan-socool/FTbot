@@ -58,11 +58,13 @@ describe("the Message Center", () => {
     console.log(`simulated DM: run ${run}, assignment ${assignment}`);
   }, 90_000);
 
-  it("stays out of the person's chats, unread marks and customers", async () => {
+  it("stays out of the person's chats, Inbox, notifications and customers", async () => {
     const main = (await t.bots()).find((bot) => bot.id === t.main.id)!;
     const visible = main.tasks.filter((task: any) => !task.routineRunId);
     expect(visible.some((task: any) => task.unread)).toBe(false);
     for (const task of visible) expect(JSON.stringify(await t.messages(task.threadId))).not.toContain("500 units");
+    expect((await t.api("/api/inbox")).rows).toEqual([]);
+    expect((await t.api("/api/notifications")).notifications).toEqual([]);
     expect(await customers()).toEqual([]);
   });
 

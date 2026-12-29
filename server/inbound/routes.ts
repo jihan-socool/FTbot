@@ -11,7 +11,7 @@ import { InboundError, inboundAccountInputSchema, type InboundListenerService } 
 
 const BASE = "/api/inbound";
 const MAX_BODY = 64_000;
-const NOTHING = { accounts: [], today: { direct_message: 0, comment: 0 }, states: { open: 0, following: 0, resolved: 0, archived: 0 }, unseen: { count: 0, latest: null }, waiting: 0, hold: null, owners: [] } satisfies Omit<InboundOverview, "simulation">;
+const NOTHING = { accounts: [], today: { direct_message: 0, comment: 0 }, states: { open: 0, following: 0, resolved: 0, archived: 0 }, unseen: { count: 0, latest: null }, waiting: 0, hold: null, owners: [] } satisfies InboundOverview;
 const NO_CONVERSATIONS: InboundConversationList = { conversations: [], total: 0, nextCursor: null };
 
 const ACCOUNT = /^\/accounts\/([\w-]{1,64})(?:\/(start|pause|events))?$/;
@@ -64,7 +64,7 @@ export function createInboundRoutes(deps: InboundRouteDeps): RouteHandler {
       const center = deps.existing();
       if (route === "GET ") {
         const since = take(z.object({ since: time.default(0) }).strict(), query()).since;
-        return json(res, 200, center?.overview(since) ?? { ...NOTHING, simulation: deps.testKey !== "" });
+        return json(res, 200, center?.overview(since) ?? NOTHING);
       }
       if (route === "PUT /accounts") return json(res, 200, { account: deps.make().saveAccount(take(inboundAccountInputSchema, await body())) });
       if (route === "GET /conversations") return json(res, 200, center?.list(take(listQuery, query())) ?? NO_CONVERSATIONS);

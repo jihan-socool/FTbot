@@ -174,7 +174,7 @@ describe("waking the main bot", () => {
     expect(t.queue.runs).toHaveLength(1);
     t.queue.runs[0]!.status = "completed";
     t.restart();
-    expect(t.latest()).toMatchObject({ work: "failed", error: expect.stringContaining("without recording") });
+    expect(t.latest()).toMatchObject({ work: "failed", error: "" });
     t.service.act(t.latest().id, "retry", "");
     expect(t.queue.runs).toHaveLength(2);
   });

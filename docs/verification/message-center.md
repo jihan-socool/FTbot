@@ -72,7 +72,7 @@ curl -X POST $URL/api/inbound/accounts/<account>/pause
 curl -X DELETE $URL/api/inbound/accounts/<account>      # also forgets the token
 ```
 
-The same can be done in the window, under Channel settings.
+The same can be done in the window, under Message Center → Channels.
 
 Stop ReLttk and the fixture with Ctrl-C. Sign the test account out of ReLttk in TikTok under Security, then delete the
 pilot folder.

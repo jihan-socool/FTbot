@@ -45,7 +45,7 @@ const ALWAYS: Partial<Record<Action["type"], PersonFeature>> = {
   send: "sendMessage", sendGroup: "sendRoomMessage", newTask: "newThread", newGroupTask: "newThread", setModel: "chooseModel", interrupt: "stopTurn", interruptGroup: "stopTurn",
   steerQueued: "steerTurn", steerGroupQueued: "steerTurn", editMessage: "editMessage", forkMessage: "forkThread", answerCard: "answerCard", decideRequest: "decideApproval",
   newBot: "newBot", duplicateBot: "duplicateBot", createGroup: "newRoom", createProject: "newProject",
-  showRoutines: "automations", createRoutine: "createAutomation", runRoutine: "runAutomation", showFiles: "files", showBusiness: "business", showCrm: "customers", showTeamMap: "teamMap",
+  showRoutines: "automations", createRoutine: "createAutomation", runRoutine: "runAutomation", showFiles: "files", showBusiness: "business", showMessages: "messages", showCrm: "customers", showTeamMap: "teamMap",
   showPublishedApps: "publishedApps", showSkillBurgers: "skillBurgers", showWebPanel: "webPanel",
 };
 

@@ -134,6 +134,7 @@ export interface InboundConversationDetail extends InboundConversation {
   originals: InboundMessage[];
   /** What the main bot last wrote for a person to review; `late` when they had taken over before it came. */
   draft: { text: string; at: number; late: boolean } | null;
+  /** What stopped its last run; empty when the main bot ended without a decision. */
   error: string;
   steps: InboundStep[];
   notes: InboundNote[];
@@ -158,8 +159,6 @@ export interface InboundOverview {
   hold: InboundHold | null;
   /** Everyone who has a conversation now, for the owner filter. */
   owners: InboundOwner[];
-  /** This server takes simulated accounts (tests only). */
-  simulation: boolean;
 }
 
 /** GET /api/inbound/conversations. */

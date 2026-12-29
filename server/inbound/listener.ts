@@ -271,7 +271,7 @@ export function createInboundListener(deps: InboundListenerDeps) {
       if (mainHas(of)) store.again(batch.runId);
     } else if (run?.status === "completed" && decided) store.end(batch.runId, "done");
     else {
-      const why = run?.status === "completed" ? "The main bot finished without recording a decision." : run?.error || "The run stopped before it finished.";
+      const why = run?.error ?? "";
       store.end(batch.runId, "failed", why.slice(0, 500));
       step(of.id, "failed", "", { run: batch.runId }, `failed:${batch.runId}`);
     }
@@ -489,7 +489,7 @@ export function createInboundListener(deps: InboundListenerDeps) {
       const accounts = store.accounts();
       const overview = views.overview(since);
       return {
-        ...overview, hold: overview.waiting ? holdNow() ?? hold : null, simulation: deps.simulation,
+        ...overview, hold: overview.waiting ? holdNow() ?? hold : null,
         accounts: accounts.map((one) => ({ ...one, ...views.account(one, since), app: deps.sources[one.source].label, connection: live.get(one.id)?.connection ?? { state: "off", gaps: [] } })),
       };
     },

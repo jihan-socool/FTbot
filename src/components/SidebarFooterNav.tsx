@@ -1,4 +1,4 @@
-import { AppWindow, ChartNoAxesColumn, Contact, FolderOpen, FolderTree, Globe, Puzzle, Rocket, UsersRound, Zap } from "lucide-react";
+import { AppWindow, Bell, ChartNoAxesColumn, Contact, FolderOpen, FolderTree, Globe, Puzzle, Rocket, UsersRound, Zap } from "lucide-react";
 import { useMemo, type ReactNode } from "react";
 
 import { useAppTriggers } from "@/lib/app-triggers";
@@ -6,6 +6,7 @@ import { automationsFrom, hasUnseenProblemRun } from "@/lib/automations";
 import { cn } from "@/lib/cn";
 import { useCloudFilesReady } from "@/lib/cloud-files";
 import { t } from "@/lib/i18n";
+import { useMessageBell } from "@/lib/inbound";
 import { useAdvancedMode } from "@/lib/interface-mode";
 import { useWebPanels } from "@/lib/web-panel-preferences";
 import { useSidebarToolsLayout, type SidebarDensity } from "@/lib/sidebar-preferences";
@@ -127,6 +128,7 @@ export function SidebarFooterNav({
   const iconSize = iconsOnly && !rail ? 20 : 16;
   const tone = (active: boolean) => (active ? "text-accent" : "text-ink-secondary");
   const automationsNeedYou = useAutomationsNeedYou();
+  const messages = useMessageBell();
   const automationsRow = <NavRow
     id="automations"
     label={t("sidebar.nav.automations")}
@@ -185,6 +187,17 @@ export function SidebarFooterNav({
           onClick={() => dispatch({ type: "showBusiness" })}
         />
       )}
+      {messages && (
+        <NavRow
+          id="messages"
+          label={iconsOnly || toolbar ? messages.label : t("messages.title")}
+          iconsOnly={iconsOnly || toolbar}
+          active={state.activeView === "messages"}
+          attention={messages.lit}
+          icon={(active) => <Bell size={iconSize} className={tone(active)} />}
+          onClick={messages.open}
+        />
+      )}
       <NavRow
         id="crm"
         label={t("sidebar.nav.crm")}
@@ -233,7 +246,7 @@ export function SidebarFooterNav({
       <SidebarSectionHeader
         name={t("sidebar.tools")}
         collapsed={collapsed}
-        alert={collapsed && automationsNeedYou}
+        alert={collapsed && (automationsNeedYou || messages?.lit === true)}
         onToggle={onToggleCollapsed}
         reorderable={false}
         dragging={false}

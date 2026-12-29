@@ -31,7 +31,7 @@ function Need({ report }: { report: CrmReport }) {
   );
 }
 
-export function CustomerAbout({ detail: { customer, payments, notes, reports } }: { detail: CrmCustomerDetail }) {
+export function CustomerAbout({ detail: { customer, payments, notes, reports }, children }: { detail: CrmCustomerDetail; children?: ReactNode }) {
   const facts = [
     [t("crm.field.status"), t(STATUS_LABEL[customer.status])],
     [t("crm.field.stage"), customer.stage && t(STAGE_LABEL[customer.stage])],
@@ -45,6 +45,7 @@ export function CustomerAbout({ detail: { customer, payments, notes, reports } }
   ].filter((fact): fact is [string, string] => Boolean(fact[1]));
   return (
     <aside aria-label={t("crm.about")} className="flex shrink-0 flex-col gap-6 border-hairline p-4 @max-2xl:border-t @2xl:w-80 @2xl:overflow-y-auto @2xl:border-s">
+      {children}
       <Section title={t("crm.needs")}>
         {reports.length === 0 ? <p className="text-[13px] leading-[18px] text-ink-secondary">{t("crm.needs.empty")}</p> : (
           <ul className="divide-y divide-hairline rounded-xl border border-hairline">{reports.map((report) => <Need key={report.id} report={report} />)}</ul>
