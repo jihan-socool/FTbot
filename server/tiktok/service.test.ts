@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 
 import { FAKE_ADVERTISER, STRONG_POST, YOUNG_POST } from "../testing/fake-tiktok.ts";
 import { approve, askedOnce, card, fake, HOUR, later, MAIN, only, OWNER, questions, restart, reviewed, useTikTokWorld, world } from "../testing/tiktok-world.ts";
+import { readPostPromoted } from "./provider.ts";
 import { QUESTION_MS, type Destination } from "./service.ts";
 
 const SECOND_POST = "7300000000000000009";
@@ -211,5 +212,126 @@ describe("the amount and the review", () => {
     fake.state.hidden.add("adgroup_create");
     const one = await askedOnce();
     expect(one.card).toMatchObject({ phase: "finding", blocker: "tools-missing" });
+  });
+});
+
+type AdPage = Record<string, unknown>;
+/** What the whole-account ad list answers, page by page; the look-up of FTbot's own campaign is left alone. */
+const adPages = (...pages: AdPage[]) => fake.state.answers.set("ad_get", (args) => (args.filtering ? { list: [] } : pages[Number(args.page) - 1] ?? {}));
+const ad = (over: object = {}) => ({ ad_id: "1", tiktok_item_id: "7200000000000000099", operation_status: "ENABLE", ...over });
+const page = (at: number, of: number, list: unknown[], over: object = {}): AdPage => ({ list, page_info: { page: at, total_page: of, ...over } });
+
+const INCOMPLETE: Array<[string, () => AdPage[]]> = [
+  ["an empty answer", () => [{}]],
+  ["no status on the post's own ad and no page count", () => [{ list: [{ tiktok_item_id: STRONG_POST }] }]],
+  ["no page count", () => [{ list: [ad()] }]],
+  ["a page count that is null", () => [page(1, 1, [], { total_page: null })]],
+  ["no list", () => [{ page_info: { page: 1, total_page: 1 } }]],
+  ["a list that is not one", () => [{ list: {}, page_info: { page: 1, total_page: 1 } }]],
+  ["an ad that does not say which post it runs", () => [page(1, 1, [{ ad_id: "1", operation_status: "ENABLE" }])]],
+  ["a post ID that lost its last digits as a number", () => [page(1, 1, [ad({ tiktok_item_id: Number(STRONG_POST) })])]],
+  ["no status on the post's own ad", () => [page(1, 1, [ad({ tiktok_item_id: STRONG_POST, operation_status: undefined })])]],
+  ["an unknown status on the post's own ad", () => [page(1, 1, [ad({ tiktok_item_id: STRONG_POST, operation_status: "FROZEN" })])]],
+  ["a malformed second page", () => [page(1, 2, [ad()]), { list: "none" }]],
+  ["the first page again as the second", () => [page(1, 2, [ad()]), page(1, 2, [ad()])]],
+  ["a page count that shrinks", () => [page(1, 3, [ad()]), page(2, 2, [ad()])]],
+  ["an empty page before the last", () => [page(1, 2, []), page(2, 2, [ad()])]],
+  ["fewer ads than TikTok counts", () => [page(1, 1, [ad()], { total_number: 2 })]],
+  ["more pages than FTbot reads", () => Array.from({ length: 21 }, (_, index) => page(index + 1, 21, [ad()]))],
+];
+
+describe("another ad on the post", () => {
+  const promoted = () => readPostPromoted(world.gateway, FAKE_ADVERTISER, STRONG_POST);
+
+  it.each(INCOMPLETE)("is not ruled out by %s", async (_, pages) => {
+    adPages(...pages());
+    expect(await promoted()).toBeNull();
+  });
+
+  it.each([
+    ["a valid empty page", [page(1, 1, [])]],
+    ["a valid empty account", [page(1, 0, [], { total_number: 0 })]],
+    ["page numbers sent as text", [{ list: [ad()], page_info: { page: "1", total_page: "1", total_number: "1" } }]],
+    ["ads that run no post", [page(1, 1, [ad({ tiktok_item_id: null }), ad({ tiktok_item_id: "" })])]],
+    ["the post's own ad switched off", [page(1, 1, [ad({ tiktok_item_id: STRONG_POST, operation_status: "DISABLE" })])]],
+    ["two complete pages", [page(1, 2, [ad()], { total_number: 2 }), page(2, 2, [ad()], { total_number: 2 })]],
+  ])("is ruled out by %s", async (_, pages) => {
+    adPages(...pages);
+    expect(await promoted()).toBe(false);
+  });
+
+  it.each([
+    ["on page two", [page(1, 2, [ad()]), page(2, 2, [ad({ tiktok_item_id: STRONG_POST })])]],
+    ["beside a row that cannot be read", [page(1, 1, [{}, ad({ tiktok_item_id: STRONG_POST })])]],
+  ])("is found %s", async (_, pages) => {
+    adPages(...pages);
+    expect(await promoted()).toBe(true);
+    expect((await askedOnce()).card).toMatchObject({ phase: "finding", blocker: "active-promotion" });
+  });
+
+  it("asks for no money at the scan while the ad list is incomplete", async () => {
+    adPages({});
+    const one = await askedOnce();
+    expect(one.card).toMatchObject({ phase: "finding", blocker: "ads-unverifiable" });
+    expect(one.card.ask).toBeUndefined();
+  });
+
+  it("opens no review when the ad list becomes incomplete before the amount", async () => {
+    const one = await askedOnce();
+    adPages({});
+    await world.service.amount(one.id, "50", OWNER);
+    expect(card(one.id)).toMatchObject({ phase: "withdrawn", blocker: "ads-unverifiable" });
+    expect(card(one.id).plan).toBeUndefined();
+  });
+
+  it.each(INCOMPLETE)("stops a reviewed launch at %s, says why, and never launches it later", async (_, pages) => {
+    const one = await reviewed();
+    adPages(...pages());
+    await approve(one);
+    await world.launcher.idle();
+    expect(card(one.id)).toMatchObject({ phase: "withdrawn", blocker: "ads-unverifiable" });
+    expect(world.store.reservation(one.id)).toBeUndefined();
+
+    fake.state.answers.clear();
+    expect(await approve(one)).toEqual({ ok: false, code: "plan-gone" });
+    later(HOUR);
+    await world.service.scan();
+    await world.launcher.idle();
+    expect(only().id).not.toBe(one.id);
+    expect(only().card.phase).toBe("asking");
+    expect(fake.mutations()).toEqual([]);
+  });
+
+  it("sends nothing when the ad list cannot be read at all", async () => {
+    const one = await reviewed();
+    fake.state.faults.set("ad_get", "down");
+    expect(await approve(one)).toEqual({ ok: false, code: "unreachable" });
+    await world.launcher.idle();
+    expect(world.store.reservation(one.id)).toBeUndefined();
+    expect(fake.mutations()).toEqual([]);
+  });
+
+  it("does not let a second press with an incomplete ad list close the launch the first one started", async () => {
+    const one = await reviewed();
+    let release = () => {};
+    const held = new Promise<void>((done) => { release = done; });
+    let reads = 0;
+    fake.state.answers.set("ad_get", async (args) => {
+      if (args.filtering) return { list: fake.state.ads };
+      reads += 1;
+      if (reads === 1) return page(1, 1, []);
+      await held;
+      return {};
+    });
+    const first = approve(one);
+    await expect.poll(() => reads).toBe(1);
+    const second = approve(one);
+    expect(await first).toMatchObject({ ok: true });
+    await expect.poll(() => reads).toBe(2);
+    release();
+    expect(await second).toEqual({ ok: false, code: "plan-gone" });
+    await world.launcher.idle();
+    expect(card(one.id).phase).toBe("in-review");
+    expect(fake.mutations().filter((name) => name === "campaign_create")).toHaveLength(1);
   });
 });

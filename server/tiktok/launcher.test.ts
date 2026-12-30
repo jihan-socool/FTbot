@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 
 import { FAKE_ADVERTISER, STRONG_POST, WEAK_POST } from "../testing/fake-tiktok.ts";
 import { followsInstructions } from "../testing/fake-tiktok-analyst.ts";
-import { approve, card, fake, HOUR, later, launched, OWNER, restart, reviewed, time, useTikTokWorld, world } from "../testing/tiktok-world.ts";
+import { approve, card, fake, HOUR, later, launched, OWNER, questions, restart, reviewed, time, useTikTokWorld, world } from "../testing/tiktok-world.ts";
 import { TikTokError, type SocialRead } from "./gateway.ts";
 import { SETTLE_MS } from "./launcher.ts";
 import type { Recommendation } from "./store.ts";
@@ -244,5 +244,152 @@ describe("a running promotion", () => {
     await world.service.scan();
     expect(world.store.open()).toHaveLength(1);
     expect(world.store.histories("creator-1").find((one) => one.post.id === STRONG_POST)!.promoted).toBe(true);
+  });
+});
+
+describe("a higher total", () => {
+  /** Two running videos on one ad account: `other` is held for the second while the first asks for more. */
+  const raising = async ({ balance = 100, own = "50", other = "40" } = {}) => {
+    fake.state.advertiser.balance = balance;
+    fake.state.posts.push({ ...fake.state.posts.find((post) => post.item_id === STRONG_POST)!, item_id: "7300000000000000009", caption: "Second hit" });
+    await world.service.scan();
+    const [first, second] = questions();
+    for (const [one, amount] of [[first!, own], [second!, other]] as const) {
+      await world.service.amount(one.id, amount, OWNER);
+      expect(await approve(world.store.get(one.id)!)).toMatchObject({ ok: true });
+      await world.launcher.idle();
+    }
+    for (const ad of fake.state.ads) ad.secondary_status = "AD_STATUS_DELIVERY_OK";
+    for (const one of [first!, second!]) await world.service.refresh(one.id, OWNER);
+    fake.calls.length = 0;
+    return [first!.id, second!.id] as const;
+  };
+  const raise = (id: string, amount: string) => world.service.proposeChange(id, "budget", OWNER, amount);
+  const confirm = async (id: string) => {
+    const result = await approve(world.store.get(id)!);
+    await world.launcher.idle();
+    return result;
+  };
+  const held = (id: string) => world.store.reservation(id)?.amount;
+  const sent = () => fake.calls.filter((call) => call.name === "adgroup_budget_update").map((call) => (call.args.budget as Array<{ budget: number }>)[0]!.budget);
+
+  it("takes exactly what is left, once, from two confirmations at the same moment", async () => {
+    const [id] = await raising();
+    await raise(id, "60");
+    expect(card(id)).toMatchObject({ phase: "review", plan: { action: "budget", total: { amount: "60" } } });
+    expect(fake.mutations()).toEqual([]);
+    expect(held(id)).toBe("50");
+    const one = world.store.get(id)!;
+    const results = await Promise.all([approve(one), approve(one)]);
+    await world.launcher.idle();
+    expect(results.filter((result) => result.ok)).toHaveLength(1);
+    expect(results.find((result) => !result.ok)).toEqual({ ok: false, code: "plan-gone" });
+    expect(fake.mutations()).toEqual(["adgroup_budget_update"]);
+    expect(sent()).toEqual([60]);
+    expect(card(id)).toMatchObject({ phase: "running", launch: { total: { amount: "60" }, reserved: { amount: "60" } } });
+  });
+
+  it("is refused before the review when it is one cent too much", async () => {
+    const [id, other] = await raising();
+    await raise(id, "60.01");
+    expect(card(id)).toMatchObject({ phase: "running", problem: { code: "over-balance" } });
+    expect(card(id).plan).toBeUndefined();
+    expect([held(id), held(other)]).toEqual(["50", "40"]);
+    expect(fake.mutations()).toEqual([]);
+  });
+
+  it("is refused at the confirmation when the balance fell by one cent", async () => {
+    const [id, other] = await raising();
+    await raise(id, "60");
+    fake.state.advertiser.balance = 99.99;
+    await confirm(id);
+    expect(card(id)).toMatchObject({ phase: "running", problem: { code: "over-balance" } });
+    expect(card(id).plan).toBeUndefined();
+    expect([held(id), held(other)]).toEqual(["50", "40"]);
+    expect(fake.mutations()).toEqual([]);
+  });
+
+  it("compares amounts too large for a floating-point number exactly", async () => {
+    const [id] = await raising();
+    fake.state.answers.set("advertiser_info_get", () => ({ list: [{ ...fake.state.advertiser, balance: "59.999999999999999999" }] }));
+    world.store.release(world.store.open().find((one) => one.id !== id)!);
+    await raise(id, "60");
+    expect(card(id)).toMatchObject({ phase: "running", problem: { code: "over-balance" } });
+  });
+
+  it.each([
+    ["cannot be read", () => fake.state.faults.set("advertiser_info_get", "down")],
+    ["is missing from the answer", () => fake.state.answers.set("advertiser_info_get", () => ({}))],
+    ["comes without a status", () => fake.state.answers.set("advertiser_info_get", () => ({ list: [{ ...fake.state.advertiser, status: undefined }] }))],
+    ["was stopped", () => { fake.state.advertiser.status = "STATUS_LIMIT"; }],
+    ["spends another currency", () => { fake.state.advertiser.currency = "EUR"; }],
+  ])("is refused at both checks when the ad account %s, and Pause still works", async (_, happen) => {
+    const [id] = await raising();
+    await raise(id, "60");
+    expect(card(id).phase).toBe("review");
+    happen();
+    await confirm(id);
+    expect(held(id)).toBe("50");
+    expect(fake.mutations()).toEqual([]);
+
+    happen();
+    await raise(id, "60");
+    expect(card(id).phase).toBe("running");
+    expect(card(id).plan).toBeUndefined();
+    expect(held(id)).toBe("50");
+    expect(fake.mutations()).toEqual([]);
+
+    happen();
+    await world.service.proposeChange(id, "pause", OWNER);
+    await confirm(id);
+    expect(card(id).phase).toBe("paused");
+    expect(fake.mutations()).toEqual(["campaign_status_update"]);
+  });
+
+  it("goes to only one of two videos when both together exceed the balance", async () => {
+    const [first, second] = await raising({ balance: 150, other: "50" });
+    await raise(first, "80");
+    await raise(second, "80");
+    expect([card(first).phase, card(second).phase]).toEqual(["review", "review"]);
+    const results = await Promise.all([approve(world.store.get(first)!), approve(world.store.get(second)!)]);
+    await world.launcher.idle();
+    expect(results.every((result) => result.ok)).toBe(true);
+    expect(sent()).toEqual([80]);
+    expect([held(first), held(second)].sort()).toEqual(["50", "80"]);
+    expect([card(first), card(second)].filter((one) => one.problem?.code === "over-balance")).toHaveLength(1);
+  });
+
+  it("keeps the larger hold after a lost answer until TikTok's own state is read", async () => {
+    const [first, second] = await raising({ balance: 120 });
+    await raise(first, "80");
+    fake.state.faults.set("adgroup_budget_update", "lost");
+    await confirm(first);
+    expect(card(first).phase).toBe("unresolved");
+    expect(held(first)).toBe("80");
+    expect(await raise(first, "70")).toEqual({ ok: false, code: "closed" });
+
+    // An ad group that comes back without its budget settles nothing, however long ago the change was sent.
+    fake.state.answers.set("adgroup_get", () => ({ list: fake.state.adGroups.map((group) => ({ ...group, budget: undefined })) }));
+    later(SETTLE_MS);
+    await world.service.settleLost();
+    expect(card(first).phase).toBe("unresolved");
+    expect(held(first)).toBe("80");
+    await raise(second, "41");
+    expect(card(second)).toMatchObject({ problem: { code: "over-balance" } });
+    expect(sent()).toEqual([80]);
+
+    fake.state.answers.clear();
+    await world.service.settleLost();
+    expect(card(first)).toMatchObject({ phase: "running", launch: { total: { amount: "80" }, reserved: { amount: "80" } } });
+    expect(sent()).toEqual([80]);
+  });
+
+  it("leaves a lower total to the spend check, whatever the balance", async () => {
+    const [id] = await raising();
+    fake.state.advertiser.balance = 1;
+    await raise(id, "45");
+    await confirm(id);
+    expect(sent()).toEqual([45]);
+    expect(held(id)).toBe("45");
   });
 });

@@ -75,6 +75,8 @@ export async function startFakeTikTok() {
     /** Tools this connection leaves out of its list. */
     hidden: new Set<string>(),
     faults: new Map<string, FakeFault>(),
+    /** What a read answers instead of the account's own data, for an answer that is incomplete or late. */
+    answers: new Map<string, (args: Json) => Json | Promise<Json>>(),
   };
   const calls: Array<{ path: Path; name: string; args: Json }> = [];
   const issued: string[] = [];
@@ -171,7 +173,7 @@ export async function startFakeTikTok() {
     if (fault === "down") return json(res, 503, {});
     if (fault === "refuse") return envelope(40_002, "Fixture refusal: not allowed for this ad account.");
     try {
-      const data = run(name, args);
+      const data = await state.answers.get(name)?.(args) ?? run(name, args);
       if (fault === "lost") { req.socket.destroy(); return; }
       return envelope(0, "OK", data);
     } catch (error) {
