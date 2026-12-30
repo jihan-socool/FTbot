@@ -30,7 +30,7 @@ const conversation = (id: string, name: string, text: string, more: Partial<Inbo
   steps: [{ id: "1", at: 1_100, kind: "woken", by: "Boss" }, { id: "2", at: 1_200, kind: "assigned", by: "Sales" }, { id: "3", at: 1_300, kind: "returned", by: "Sales" }, { id: "4", at: 1_400, kind: "decided", by: "Boss", detail: "review" }], ...more,
 });
 
-let kept: InboundConversationDetail[], firstPage: string[], overview: Partial<InboundOverview>, asked: [string, string, unknown][];
+let kept: InboundConversationDetail[], firstPage: string[], morePages: boolean, overview: Partial<InboundOverview>, asked: [string, string, unknown][];
 let root: Root;
 const customer = { id: "c1", number: 1, name: "Emily", status: "lead", stage: null, email: "", phone: "", country: "", channel: "TikTok", notes: "", tags: [], openPayments: 0, lastContactAt: null, latestNote: null, createdBy: { kind: "person", name: "" }, createdAt: 1, updatedAt: 1 };
 const $ = <T extends HTMLElement>(selector: string) => document.querySelector<T>(selector);
@@ -47,6 +47,7 @@ async function show(element: Parameters<Root["render"]>[0]) {
 beforeEach(() => {
   kept = [conversation("new", "Ann", "Can I order 500 units?"), conversation("older", "Ben", "It leaks", { unseen: true })];
   firstPage = ["new"];
+  morePages = false;
   overview = {};
   asked = [];
   fixture.state = { config: {}, openRecord: null };
@@ -62,7 +63,8 @@ beforeEach(() => {
     if (part === "analysis") {
       return { total: 3, topics: [{ value: "quote", count: 1 }, { value: "pending", count: 1 }, { value: "failed", count: 1 }], states: [{ value: "open", count: 3 }], sentiments: [], videos: [], messages: kept[0]!.originals, matching: 1 };
     }
-    if (part === "conversations" && !id) return { conversations: kept.filter((one) => url.searchParams.has("customer") ? one.customer?.id === url.searchParams.get("customer") : firstPage.includes(one.id)), total: kept.length, nextCursor: null };
+    if (part === "conversations" && !id && url.searchParams.has("before")) return { conversations: kept.filter((one) => !firstPage.includes(one.id)), total: kept.length, nextCursor: null };
+    if (part === "conversations" && !id) return { conversations: kept.filter((one) => url.searchParams.has("customer") ? one.customer?.id === url.searchParams.get("customer") : firstPage.includes(one.id)), total: kept.length, nextCursor: morePages ? "1" : null };
     if (part === "conversations") {
       const at = kept.findIndex((one) => one.id === id);
       if (what === "seen") kept[at] = { ...kept[at]!, unseen: false };
@@ -107,6 +109,19 @@ it("reveals an item beyond the first page, and marks only that one seen", async 
   expect([...detail.querySelectorAll("[data-message-history] li span")].map((line) => line.textContent)).toEqual(["Boss was woken", "Assigned to Sales", "Sales returned the work", "Boss recorded a decision"]);
   expect(posts()).toEqual([["POST", "/conversations/older/seen", {}]]);
   expect(kept.map((one) => one.unseen)).toEqual([true, false]);
+});
+
+it("keeps the pages already read, and the message open on one of them, when something changes", async () => {
+  morePages = true;
+  await show(createElement(MessagesPage));
+  await click(button("Show more"));
+  await settle();
+  await click($('[data-message-record="older"] > button')!);
+  await settle();
+  await act(async () => { publishLiveFrame({ kind: "inbound" }); });
+  await settle();
+  expect($('[data-message-detail="older"]')!.textContent).toContain("Wants 500 units");
+  expect([...document.querySelectorAll("[data-message-record]")].map((row) => row.getAttribute("data-message-record"))).toEqual(["new", "older"]);
 });
 
 it("filters the records on the server, and a person can take one over", async () => {

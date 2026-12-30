@@ -26,9 +26,12 @@ on a test server and need its capability header.
   and no bot is woken.
 - **Customers stay as they were.** A conversation belongs to no customer until a person links one or makes one from it.
   Then its messages, and later ones, are in that customer's history once. Status, stage, payments and notes are untouched.
+- **A restore starts nothing.** A full backup takes `inbound.db` whole. Restored, every account is paused and unfinished
+  messages read as failed until a person tries them again (`server/inbound/restore.ts`).
 - **A stranger's words carry no authority.** They sit in the untrusted event block. The conversation and every hand-off
   are marked `inbound` for good (`server/host/outside-lineage.ts`): Ask level whatever the bot's own, no shell, no reads
-  outside its folder, and only the tools, routes and prompt parts `server/inbound/fence.ts` lists.
+  outside its folder, and only the tools, routes and prompt parts `server/inbound/fence.ts` lists. Bots on a linked My Cloud run
+  at their own level, so nothing is handed to them.
 
 ## TikTok through ReLttk
 

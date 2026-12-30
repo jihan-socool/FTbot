@@ -18,6 +18,7 @@ import { cjkSearchText } from "./cjk-search.ts";
 import { dataEngineSpillPath, ephemeralWorkspaceTokenPath, excludedWorkspaceAuthPath, managedTaskSkillLink, portableWorkspaceConfig, redownloadedOrgLibraryPath, restoredWorkspaceConfig } from "./workspace-backup-policy.ts";
 import { omittedAsTeamPrivate, routinesWithoutTeamPrivate, stripTeamPrivate, TEAM_PRIVATE_NOTE, teamPrivateAttachments, teamPrivateThreads, withoutTeamPrivate } from "./workspace-backup-team-private.ts";
 import { flushLaterSaves } from "./save-batch.ts";
+import { settleRestoredInbound } from "./inbound/restore.ts";
 import { DATA_TABLES, foldLegacySidecars, LEGACY_SIDECARS, LIVE_DATABASE_SIDECARS, SNAPSHOT_DATABASES, snapshotDatabases, tooLargeError } from "./workspace-backup-databases.ts";
 import type { WorkspaceBackupClientState, WorkspaceBackupPrivateMetadata, WorkspaceBackupSummary, WorkspaceLeftBehind } from "../shared/workspace-backup.ts";
 
@@ -38,7 +39,7 @@ const EXCLUDED = new Set([
   // Slack messages a Cloud took from the Admin (team-slack.ts): this machine's own, of no use anywhere else.
   "team-slack-messages.json",
   "ftbot-server.lease", "box-create-requests.lock", "messages.db-wal", "messages.db-shm",
-  "runtime.db-wal", "runtime.db-shm",
+  "runtime.db-wal", "runtime.db-shm", "inbound.db-wal", "inbound.db-shm",
   "decider-log",
   "cloud-owner.json",
   "sync",
@@ -872,6 +873,8 @@ function prepareRestore(dataDir: string, id: string, manifest: Manifest): string
       db.exec("PRAGMA journal_mode = DELETE");
     } finally { db.close(); }
   }
+  const inboundPath = join(prepared, "inbound.db");
+  if (existsSync(inboundPath)) settleRestoredInbound(inboundPath);
   const leftBehind = paths.leftBehind();
   if (leftBehind) writeJson(join(job, "left-behind.json"), leftBehind);
   else rmSync(join(job, "left-behind.json"), { force: true });

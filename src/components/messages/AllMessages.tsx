@@ -90,6 +90,9 @@ function Accounts({ accounts, chosen, onChoose }: { accounts: InboundAccountView
   );
 }
 
+const joined = (first: InboundConversationList, more: InboundConversationList): InboundConversationList =>
+  ({ ...more, conversations: [...first.conversations, ...more.conversations.filter((one) => !first.conversations.some((old) => old.id === one.id))] });
+
 function Records({ overview, filters, onFilter, onClear, reveal }: { overview: InboundOverview; filters: Filters; onFilter: (change: Partial<Filters>) => void; onClear: () => void; reveal: { id: string } | null }) {
   const { revision } = useInbound();
   const [list, setList] = useState<InboundConversationList | null>(null);
@@ -108,21 +111,29 @@ function Records({ overview, filters, onFilter, onClear, reveal }: { overview: I
   })}`), [account, owner, kind, state, text]);
   const wanted = useRef(read);
   wanted.current = read;
+  const loaded = useRef<{ read: typeof read; list: InboundConversationList | null }>({ read, list: null });
+  if (loaded.current.read !== read) loaded.current = { read, list: null };
+  const show = useCallback((next: InboundConversationList) => {
+    loaded.current.list = next;
+    setList(next);
+  }, []);
   const load = useCallback(async () => {
     try {
-      const next = await read();
+      let next = await read();
+      // A refresh keeps as many as were already on the page.
+      while (wanted.current === read && next.nextCursor && next.conversations.length < (loaded.current.list?.conversations.length ?? 0)) next = joined(next, await read(next.nextCursor));
       if (wanted.current !== read) return;
-      setList(next);
+      show(next);
       setFailed(false);
     } catch {
       if (wanted.current === read) setFailed(true);
     }
-  }, [read]);
+  }, [read, show]);
   useEffect(() => { const timer = setTimeout(() => void load(), text ? 200 : 0); return () => clearTimeout(timer); }, [load, text, revision]);
   const more = async () => {
     try {
       const next = await read(list!.nextCursor!);
-      if (wanted.current === read) setList((now) => (now ? { ...next, conversations: [...now.conversations, ...next.conversations.filter((one) => !now.conversations.some((old) => old.id === one.id))] } : next));
+      if (wanted.current === read) show(loaded.current.list ? joined(loaded.current.list, next) : next);
     } catch {
       setFailed(true);
     }

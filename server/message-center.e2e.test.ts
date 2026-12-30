@@ -170,6 +170,14 @@ describe("the Message Center", () => {
     expect((await t.list(`?customer=${customer.id}`)).conversations.map((one) => one.id)).toEqual([order.id]);
   }, 90_000);
 
+  it("goes on collecting after a backup, which stops it meanwhile", async () => {
+    const answer = await fetch(`${t.url}/api/workspace-backup/export`, { method: "POST", headers: { "content-type": "application/json", origin: t.url }, body: JSON.stringify({ password: "correct horse battery staple" }) });
+    expect(answer.status, await answer.text()).not.toBe(409);
+    await expect.poll(async () => (await t.overview()).accounts.map((one) => one.connection.state), WAIT).toEqual(["connected", "connected"]);
+    expect((await dm("dm-after-backup", "hello again", "conv-backup")).outcome).toBe("accepted");
+    expect((await t.settled("dm-after-backup")).work).toBe("idle");
+  }, 90_000);
+
   it("keeps messages waiting, with the reason, while there is no main bot, and gives them to nobody else", async () => {
     const before = (await t.runs()).length;
     await t.api("/api/paused", "POST", { kind: "bot", id: t.main.id, paused: true });
