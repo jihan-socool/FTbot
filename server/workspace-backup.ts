@@ -39,7 +39,7 @@ const EXCLUDED = new Set([
   // Slack messages a Cloud took from the Admin (team-slack.ts): this machine's own, of no use anywhere else.
   "team-slack-messages.json",
   "ftbot-server.lease", "box-create-requests.lock", "messages.db-wal", "messages.db-shm",
-  "runtime.db-wal", "runtime.db-shm", "inbound.db-wal", "inbound.db-shm",
+  "runtime.db-wal", "runtime.db-shm", "tiktok.db-wal", "tiktok.db-shm", "inbound.db-wal", "inbound.db-shm",
   "decider-log",
   "cloud-owner.json",
   "sync",
