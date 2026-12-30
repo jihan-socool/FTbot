@@ -48,7 +48,7 @@ describe("agents tools deferred on a Claude turn", () => {
 
   it("names only real catalog tools as always loaded", () => {
     const names = new Set([
-      ...listed(PROFILES.fullest!).map((tool) => tool.name),
+      ...listed({ ...PROFILES.fullest!, OMB_INBOUND: "1" }).map((tool) => tool.name),
       ...listed({ ...BASE, OMB_BOT_ID: WATCHER_OPTIONS_CARD_BOT_ID }).map((tool) => tool.name),
     ]);
     expect([...CLAUDE_CHIEF_ALWAYS_LOADED_TOOL_NAMES].filter((name) => !names.has(name))).toEqual([]);

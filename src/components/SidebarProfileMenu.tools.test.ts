@@ -22,11 +22,12 @@ function places(config: Record<string, unknown>, phone?: boolean): string[] {
 }
 
 describe("the places Simple mode offers", () => {
-  it("leads with Business and Customers on a computer, and has neither at phone width or on a Team Cloud", () => {
-    expect(places({}).slice(0, 3)).toEqual(["business", "crm", "automations"]);
+  it("leads with Business, the Message Center and Customers on a computer, and has none of them at phone width or on a Team Cloud", () => {
+    expect(places({}).slice(0, 3)).toEqual(["business", "messages", "crm"]);
     for (const keys of [places({}, true), places({ team: { id: "t" } })]) {
       expect(keys).toContain("automations");
       expect(keys).not.toContain("business");
+      expect(keys).not.toContain("messages");
       expect(keys).not.toContain("crm");
     }
   });

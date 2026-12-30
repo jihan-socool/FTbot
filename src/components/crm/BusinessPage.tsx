@@ -11,6 +11,7 @@ import { useStoreRef } from "@/state/store-ref";
 import { useStoreDispatch, useStoreSelector } from "@/state/store-select";
 import { useShowThreads } from "@/lib/thread-preferences";
 import { BotAvatar } from "../Avatar";
+import { Choice } from "../Choice";
 import { TOOL_PAGE_TITLE, ToolPage, ToolPageActions, ToolPageHeader } from "../ToolPageShell";
 import { businessMoney, KIND_LABEL, REPORT_STAGE_LABEL } from "./crm-labels";
 import { useCrmChanges } from "./crm-changes";
@@ -101,19 +102,6 @@ export function BusinessPage() {
         </div>
       </div>
     </ToolPage>
-  );
-}
-
-function Choice<V extends string>({ label, value, options, onChange }: { label: string; value: V; options: readonly { value: V; label: string }[]; onChange: (value: V) => void }) {
-  return (
-    <div role="group" aria-label={label} className="flex items-center rounded-lg border border-hairline/50 bg-panel p-0.5">
-      {options.map((option) => (
-        <button key={option.value} type="button" aria-pressed={value === option.value} onClick={() => onChange(option.value)}
-          className={cn("rounded-md px-3 py-1 text-[13px] font-medium", value === option.value ? "bg-raised text-ink" : "text-ink-secondary hover:text-ink")}>
-          {option.label}
-        </button>
-      ))}
-    </div>
   );
 }
 

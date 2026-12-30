@@ -295,9 +295,10 @@ describe("toolbar tools layout", () => {
     expect(render("comfortable", { toolsLayout: "toolbar" }).html).not.toContain('data-testid="routines-attention"');
   });
 
-  it("toolbar applies to Advanced mode's three places; Simple mode keeps them in the bottom bar instead", () => {
+  it("toolbar applies to Advanced mode's places, the bell between Business and Customers; Simple mode keeps them in the bottom bar instead", () => {
     fixture.advanced = true;
-    expect(render("comfortable", { toolsLayout: "toolbar" }).html.match(/data-sidebar-nav="/g)).toHaveLength(5);
+    const { html } = render("comfortable", { toolsLayout: "toolbar" });
+    expect([...html.matchAll(/data-sidebar-nav="([^"]+)"/g)].map((match) => match[1])).toEqual(["automations", "team-map", "business", "messages", "crm", "published-apps"]);
     fixture.advanced = false;
     expect(render("comfortable", { toolsLayout: "toolbar" }).html).toBe("");
   });

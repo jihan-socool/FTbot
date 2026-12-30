@@ -36,6 +36,8 @@ const EXACT: ReadonlySet<string> = new Set([
   "POST /api/internal/helpers/extract",
   // Each decides for itself, in plain words: what a confined turn may do there waits on a card, stays confined or is refused.
   "POST /api/internal/coordinate-bots",
+  // Takes a decision only from the turn a message woke, about that message (server/inbound/listener.ts).
+  "POST /api/internal/inbound/decision",
   "POST /api/internal/post-to-room",
   "POST /api/internal/retry-thread",
   "POST /api/internal/trigger-requests",

@@ -4,7 +4,7 @@ import { Contact } from "lucide-react";
 import { CRM_LIMITS, CRM_STATUSES, type CrmList, type CrmStatus } from "../../../shared/crm";
 import { t } from "@/lib/i18n";
 import { api } from "@/state/api";
-import { useStoreDispatch } from "@/state/store-select";
+import { useStoreDispatch, useStoreSelector } from "@/state/store-select";
 import { Select } from "../Select";
 import { TOOL_PAGE_TITLE, ToolPage, ToolPageHeader } from "../ToolPageShell";
 import { crmDay, crmProblem, FIELD, STAGE_LABEL, STATUS_LABEL } from "./crm-labels";
@@ -19,7 +19,9 @@ export function CrmPage() {
   const [status, setStatus] = useState<CrmStatus | "">("");
   const [list, setList] = useState<CrmList | null>(null);
   const [failed, setFailed] = useState(false);
-  const [openId, setOpenId] = useState<string | null>(null);
+  const asked = useStoreSelector((state) => state.openRecord ?? null);
+  const [openId, setOpenId] = useState<string | null>(asked?.id ?? null);
+  useEffect(() => { if (asked) setOpenId(asked.id); }, [asked]);
 
   const load = useCallback(async () => {
     const params = new URLSearchParams();

@@ -4,6 +4,7 @@ import {
   Contact,
   ArrowUpRight,
   Archive,
+  Bell,
   ArrowDownToLine,
   ArrowLeftRight,
   Check,
@@ -56,6 +57,7 @@ import { updaterMessage, useUpdaterState, type UpdaterState } from "@/lib/update
 import { productName } from "../lib/brand";
 import { cloudColor } from "@/lib/cloud-look";
 import { cn } from "@/lib/cn";
+import { useMessageBell } from "@/lib/inbound";
 import { meterPercent, resetLine } from "@/lib/usage-meter";
 import type { CloudPlanSnapshot } from "../../electron/cloud-account.mjs";
 import { activeLocale, t } from "@/lib/i18n";
@@ -313,7 +315,7 @@ export function phoneDevicesItem(state: PhonePlaceState, place: string, onSelect
   };
 }
 
-export function toolMenuItems({ activeView, automationsNeedYou, onAutomations, onTeamMap, onFiles, onBusiness, onCustomers, onPublishedApps, onSkillBurgers, onTeamFiles }: {
+export function toolMenuItems({ activeView, automationsNeedYou, onAutomations, onTeamMap, onFiles, onBusiness, messages, onCustomers, onPublishedApps, onSkillBurgers, onTeamFiles }: {
   activeView: string;
   automationsNeedYou: boolean;
   onAutomations: () => void;
@@ -322,6 +324,8 @@ export function toolMenuItems({ activeView, automationsNeedYou, onAutomations, o
   onFiles?: () => void;
   /** set on a computer's own window, and off a Team Cloud, whose bots keep no business records yet */
   onBusiness?: () => void;
+  /** the Message Center's bell, on a computer's own window */
+  messages?: ReturnType<typeof useMessageBell>;
   onCustomers?: () => void;
   onPublishedApps?: () => void;
   onSkillBurgers?: () => void;
@@ -330,6 +334,7 @@ export function toolMenuItems({ activeView, automationsNeedYou, onAutomations, o
 }): SidebarMenuItem[] {
   return [
     ...(onBusiness ? [{ key: "business", label: t("business.title"), icon: <ChartNoAxesColumn size={16} />, active: activeView === "business", onSelect: onBusiness }] : []),
+    ...(messages ? [{ key: "messages", label: messages.label, icon: <Bell size={16} />, active: activeView === "messages", attention: messages.lit, onSelect: messages.open }] : []),
     ...(onCustomers ? [{ key: "crm", label: t("sidebar.nav.crm"), icon: <Contact size={16} />, active: activeView === "crm", onSelect: onCustomers }] : []),
     { key: "automations", label: t("sidebar.nav.automations"), icon: <Zap size={16} />, active: activeView === "routines", attention: automationsNeedYou, onSelect: onAutomations },
     { key: "team-map", label: t("sidebar.nav.teamMap"), icon: <UsersRound size={16} />, active: activeView === "team-map", onSelect: onTeamMap },
@@ -351,6 +356,7 @@ export function useToolItems(): (extra: { automationsNeedYou: boolean; phone?: b
   const dispatch = useStoreDispatch();
   const filesReady = useCloudFilesReady();
   const skillBurger = useFeature("skillBurger");
+  const messages = useMessageBell();
   return ({ phone = false, ...extra }) => toolMenuItems({
     ...extra,
     activeView,
@@ -358,6 +364,7 @@ export function useToolItems(): (extra: { automationsNeedYou: boolean; phone?: b
     onTeamMap: () => dispatch({ type: "showTeamMap" }),
     onFiles: filesReady ? () => dispatch({ type: "showFiles" }) : undefined,
     onBusiness: team || phone ? undefined : () => dispatch({ type: "showBusiness" }),
+    messages: phone ? null : messages,
     onCustomers: team || phone ? undefined : () => dispatch({ type: "showCrm" }),
     onPublishedApps: () => dispatch({ type: "showPublishedApps" }),
     onSkillBurgers: skillBurger ? () => dispatch({ type: "showSkillBurgers" }) : undefined,

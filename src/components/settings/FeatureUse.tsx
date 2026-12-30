@@ -41,6 +41,7 @@ const FEATURES: Record<AppFeature, readonly [Area, LocaleKey]> = {
   runAutomation: ["tools", "featureUse.runAutomation"],
   files: ["tools", "sidebar.nav.files"],
   business: ["tools", "business.title"],
+  messages: ["tools", "messages.title"],
   customers: ["tools", "crm.title"],
   teamMap: ["tools", "sidebar.nav.teamMap"],
   publishedApps: ["tools", "sidebar.nav.publishedApps"],
