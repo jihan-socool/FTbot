@@ -313,22 +313,23 @@ describe("another ad on the post", () => {
 
   it("does not let a second press with an incomplete ad list close the launch the first one started", async () => {
     const one = await reviewed();
-    const bothReading = Promise.withResolvers<void>(), firstDone = Promise.withResolvers<void>();
+    const gate = () => { let open = () => {}; const opened = new Promise<void>((done) => { open = done; }); return { open, opened }; };
+    const bothReading = gate(), firstDone = gate();
     let reads = 0;
     fake.state.answers.set("ad_get", async (args) => {
       if (args.filtering) return { list: fake.state.ads };
       reads += 1;
       if (reads === 1) {
-        await bothReading.promise;
+        await bothReading.opened;
         return page(1, 1, []);
       }
-      bothReading.resolve();
-      await firstDone.promise;
+      bothReading.open();
+      await firstDone.opened;
       return {};
     });
     const presses = [approve(one), approve(one)];
     const won = await Promise.race(presses);
-    firstDone.resolve();
+    firstDone.open();
     expect(won).toMatchObject({ ok: true });
     expect((await Promise.all(presses)).filter((result) => !result.ok)).toEqual([{ ok: false, code: "plan-gone" }]);
     await world.launcher.idle();
