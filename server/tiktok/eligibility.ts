@@ -1,8 +1,8 @@
 // Whether money can be asked for, checked against the ad account as it is now: before the question, before the review
 // and again before the first write.
-import type { TikTokBlocker, TikTokGoal, TikTokMoney } from "../../shared/tiktok.ts";
+import type { TikTokBlocker, TikTokGoal } from "../../shared/tiktok.ts";
 import { TikTokError, type TikTokReads } from "./gateway.ts";
-import { currencySupported, minorUnits } from "./money.ts";
+import { currencySupported } from "./money.ts";
 import { objectiveFor, type Objective } from "./plan.ts";
 import { blockerOf, launchGaps, readAdvertiser, readLocations, readPostPromoted, readSparkIdentity, type Advertiser, type SparkIdentity } from "./provider.ts";
 
@@ -36,11 +36,4 @@ export async function checkEligibility(api: TikTokReads, input: { advertiserId: 
     if (error instanceof TikTokError && error.kind === "rejected") return no("advertiser-inactive");
     return no(blockerOf(error));
   }
-}
-
-/** Over what the account has left, with FTbot's other held money. An account on credit reports no balance, or zero, and
- * TikTok then enforces its own limit. */
-export function overBalance(advertiser: Advertiser, total: TikTokMoney, heldElsewhere: bigint): boolean {
-  if (advertiser.balance === null || Number(advertiser.balance) === 0) return false;
-  return Number(minorUnits(total) + heldElsewhere) > Number(advertiser.balance) * Number(minorUnits({ currency: total.currency, amount: "1" }));
 }

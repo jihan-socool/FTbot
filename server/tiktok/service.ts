@@ -5,15 +5,15 @@ import { randomUUID } from "node:crypto";
 
 import type { TikTokBlocker, TikTokCard, TikTokMoney, TikTokReportView } from "../../shared/tiktok.ts";
 import { decisionPrompt, judge, readDecisions, type ModelDecision } from "./decision.ts";
-import { checkEligibility, isTemporary, overBalance, type Eligibility } from "./eligibility.ts";
+import { checkEligibility, isTemporary, type Eligibility } from "./eligibility.ts";
 import { TikTokError, type TikTokReads } from "./gateway.ts";
 import { coversSpend, type TikTokLauncher } from "./launcher.ts";
 import { assess, inWindow, type Assessment, type PostHistory, type TikTokPost } from "./metrics.ts";
-import { costPer, currencyPlaces, minimumTotal, readAmount } from "./money.ts";
+import { costPer, currencyPlaces, minimumTotal, minorUnits, overBalance, readAmount } from "./money.ts";
 import { campaignName, objectiveFor, planTimes, planView, type TikTokPlan } from "./plan.ts";
-import { readPaid, readPosts } from "./provider.ts";
+import { readAdvertiser, readPaid, readPosts, type Advertiser } from "./provider.ts";
 import type { TikTokSettingsStore } from "./settings.ts";
-import { isPromotion, type Recommendation, type Scope, type TikTokStore } from "./store.ts";
+import { isPromotion, type Promotion, type Recommendation, type Scope, type TikTokStore } from "./store.ts";
 
 const HOUR = 3_600_000;
 /** An unanswered question closes after two days, and the video is not asked about again unless the person reopens it. */
@@ -223,12 +223,15 @@ export function createTikTokService(deps: TikTokServiceDeps) {
     ok: true,
     one: change(id, ({ card }) => {
       card.problem = value;
+      delete card.blocker;
       if (phase) { card.phase = phase; delete card.plan; }
     }),
   });
 
-  /** Fresh numbers and a fresh look at the ad account. Null once the question has been withdrawn. */
-  async function recheck(one: Recommendation): Promise<{ can: Extract<Eligibility, { ok: true }> } | { gone: Recommendation } | { temporary: true }> {
+  /** Fresh numbers and a fresh look at the ad account. `gone` has withdrawn the question; `answered` leaves it alone,
+   * because another press settled it while TikTok was being read. */
+  async function recheck(one: Recommendation): Promise<{ can: Extract<Eligibility, { ok: true }> } | { gone: Recommendation } | { temporary: true } | { answered: true }> {
+    const waiting = () => ["asking", "review"].includes(store.get(one.id)!.card.phase);
     let found: Look;
     try {
       found = await look();
@@ -236,9 +239,11 @@ export function createTikTokService(deps: TikTokServiceDeps) {
       if (error instanceof TikTokError) return { temporary: true };
       throw error;
     }
+    if (!waiting()) return { answered: true };
     const assessment = found.assessments.get(one.scope.postId);
     if (one.scope.creatorId !== settings().creator?.id || !stands(assessment)) return { gone: close(one, "withdrawn") };
     const can = await eligibility(one.scope.postId);
+    if (!waiting()) return { answered: true };
     if (can.ok) return { can };
     return isTemporary(can.blocker) ? { temporary: true } : { gone: close(one, "withdrawn", (card) => { card.blocker = can.blocker; }) };
   }
@@ -275,13 +280,12 @@ export function createTikTokService(deps: TikTokServiceDeps) {
     const checked = await recheck(one);
     if ("gone" in checked) return { ok: true, one: checked.gone };
     if ("temporary" in checked) return refuse("unreachable");
+    if ("answered" in checked) return refuse("closed");
     const { can } = checked;
     if (can.advertiser.id !== advertiser?.id) return refuse("closed");
     const total = readAmount(text, can.advertiser.currency, runDays);
     if (!total.ok) return problem(id, { code: total.code, params: refusalParams(total.code, can.advertiser.currency) }, "asking");
-    if (overBalance(can.advertiser, total.money, store.heldElsewhere(can.advertiser.id, id))) return problem(id, { code: "over-balance", params: { currency } }, "asking");
-    const phase = store.get(id)?.card.phase;
-    if (phase !== "asking" && phase !== "review") return refuse("closed");
+    if (overBalance(can.advertiser.balance, total.money, store.heldElsewhere(can.advertiser.id, id))) return problem(id, { code: "over-balance", params: { currency } }, "asking");
     store.audit(now(), id, operator, "amount", { total: total.money });
     return propose(id, {
       ...basePlan(one, planTimes(now(), runDays)), action: "launch", advertiser: { id: can.advertiser.id, name: can.advertiser.name },
@@ -290,6 +294,32 @@ export function createTikTokService(deps: TikTokServiceDeps) {
       bid: "BID_TYPE_NO_BID", markets, locationIds: can.locationIds, ages, timeZone, total: total.money, budgetMode: "BUDGET_MODE_TOTAL",
     });
   }
+
+  const raises = (promotion: Promotion, total: TikTokMoney): boolean => minorUnits(total) > minorUnits(promotion.total);
+
+  /** The promotion's own ad account as it is now, before more money is asked of it. */
+  async function readPayer(plan: TikTokPlan): Promise<Advertiser | TikTokBlocker> {
+    try {
+      const advertiser = await readAdvertiser(deps.reads, plan.advertiser.id);
+      if (!advertiser) return "business-unreachable";
+      if (!advertiser.active) return "advertiser-inactive";
+      return advertiser.currency === plan.total.currency ? advertiser : "currency-unsupported";
+    } catch (error) {
+      if (error instanceof TikTokError) return "business-unreachable";
+      throw error;
+    }
+  }
+  /** The total stays as it is and the card says why. The promotion goes on, and can still be paused. */
+  const keepTotal = (id: string, blocker: TikTokBlocker): Outcome => {
+    if (isTemporary(blocker)) return refuse("unreachable");
+    store.cancelPlan(id);
+    return { ok: true, one: change(id, ({ card }) => {
+      if (card.phase === "review") card.phase = card.plan?.current?.state ?? "running";
+      card.blocker = blocker;
+      delete card.plan;
+      delete card.problem;
+    }) };
+  };
 
   /** A pause, resume or new total for a promotion that exists: another plan to confirm, never a write. */
   async function proposeChange(id: string, action: "pause" | "resume" | "budget", operator: string, text = ""): Promise<Outcome> {
@@ -315,7 +345,11 @@ export function createTikTokService(deps: TikTokServiceDeps) {
       const read = readAmount(text, plan.total.currency, days);
       if (!read.ok) return problem(id, { code: read.code, params: read.code === "below-minimum" ? { amount: `${plan.total.currency} ${minimumTotal(plan.total.currency, days)}`, days } : { currency: plan.total.currency } });
       const paid = promotion.adId ? await readPaid(deps.reads, plan.advertiser.id, promotion.adId).catch(() => null) : null;
+      const payer = raises(promotion, read.money) ? await readPayer(plan) : null;
+      if (store.get(id)!.card.phase !== phase) return refuse("closed");
       if (!coversSpend(read.money, paid?.spend ?? null)) return problem(id, { code: "below-spend", params: { amount: `${plan.total.currency} ${paid!.spend}` } });
+      if (typeof payer === "string") return keepTotal(id, payer);
+      if (payer && overBalance(payer.balance, read.money, store.heldElsewhere(plan.advertiser.id, id))) return problem(id, { code: "over-balance", params: { currency: plan.total.currency } });
       total = read.money;
     }
     const times = planTimes(now(), 0);
@@ -343,22 +377,34 @@ export function createTikTokService(deps: TikTokServiceDeps) {
     const sameSetup = () => plan.connections.social === `${deps.connectionName("social")}:${settings().creator?.id ?? ""}` && plan.advertiser.id === settings().advertiser?.id;
     const sameTerms = () => plan.connections.business === businessTerms(plan.advertiser.id) && sameChat(mineNow.one) && (plan.action !== "launch" || sameSetup());
     if (!sameTerms()) return refuse("plan-gone");
+    const replaced = () => typeof store.openPlan(asked.proposalId, asked.revision, asked.digest, now()) === "string";
+    let balance: string | null = null;
     if (plan.action === "launch") {
       const checked = await recheck(mineNow.one);
       if ("gone" in checked) return { ok: true, one: checked.gone };
       if ("temporary" in checked) return refuse("unreachable");
+      if ("answered" in checked || replaced()) return refuse("plan-gone");
       const { can } = checked;
       if (can.identity.id !== plan.identity.id || can.identity.type !== plan.identity.type || can.advertiser.currency !== plan.total.currency || can.locationIds.join() !== plan.locationIds.join()) {
         store.cancelPlan(id);
         return problem(id, { code: "plan-changed" }, "asking");
       }
-      if (overBalance(can.advertiser, plan.total, store.heldElsewhere(plan.advertiser.id, id))) {
-        store.cancelPlan(id);
-        return problem(id, { code: "over-balance", params: { currency: plan.total.currency } }, "asking");
+      balance = can.advertiser.balance;
+    } else {
+      if (deps.signedIn("business") !== "connected") return refuse("unreachable");
+      if (plan.action === "budget" && raises(mineNow.one.promotion!, plan.total)) {
+        const payer = await readPayer(plan);
+        if (replaced()) return refuse("plan-gone");
+        if (typeof payer === "string") return keepTotal(id, payer);
+        balance = payer.balance;
       }
-    } else if (deps.signedIn("business") !== "connected") return refuse("unreachable");
+    }
     if (!sameTerms()) return refuse("plan-gone");
-    const claimed = store.claim(plan, operator, now());
+    const claimed = store.claim(plan, operator, now(), balance);
+    if (claimed === "over-balance") {
+      store.cancelPlan(id);
+      return problem(id, { code: "over-balance", params: { currency: plan.total.currency } }, plan.current?.state ?? "asking");
+    }
     if (typeof claimed === "string") return refuse("plan-gone");
     draw(claimed);
     void launcher.run(id, plan);

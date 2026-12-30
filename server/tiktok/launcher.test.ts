@@ -131,7 +131,7 @@ describe("recovery", () => {
     const one = await reviewed();
     const plan = world.store.openPlan(one.card.plan!.proposalId, one.card.plan!.revision, one.card.plan!.digest, time());
     if (typeof plan === "string") throw new Error(plan);
-    world.store.claim(plan, OWNER, time());
+    world.store.claim(plan, OWNER, time(), null);
     world.store.update(one.id, (found) => { found.promotion!.steps.push({ name: "campaign", status: "sending", at: time() }); });
     await world.gateway.write("campaign_create", { advertiser_id: FAKE_ADVERTISER, campaign_name: plan.campaignName, objective_type: "VIDEO_VIEWS", operation_status: "DISABLE" });
     restart();
@@ -366,22 +366,48 @@ describe("a higher total", () => {
     await confirm(first);
     expect(card(first).phase).toBe("unresolved");
     expect(held(first)).toBe("80");
-    expect(await raise(first, "70")).toEqual({ ok: false, code: "closed" });
 
     // An ad group that comes back without its budget settles nothing, however long ago the change was sent.
     fake.state.answers.set("adgroup_get", () => ({ list: fake.state.adGroups.map((group) => ({ ...group, budget: undefined })) }));
     later(SETTLE_MS);
     await world.service.settleLost();
+    expect(await raise(first, "70")).toEqual({ ok: false, code: "closed" });
     expect(card(first).phase).toBe("unresolved");
     expect(held(first)).toBe("80");
+    fake.state.answers.clear();
     await raise(second, "41");
     expect(card(second)).toMatchObject({ problem: { code: "over-balance" } });
     expect(sent()).toEqual([80]);
+
+    fake.state.answers.set("campaign_get", () => ({}));
+    await world.service.settleLost();
+    expect(card(first).phase).toBe("unresolved");
+    expect(held(first)).toBe("80");
 
     fake.state.answers.clear();
     await world.service.settleLost();
     expect(card(first)).toMatchObject({ phase: "running", launch: { total: { amount: "80" }, reserved: { amount: "80" } } });
     expect(sent()).toEqual([80]);
+  });
+
+  it("keeps the larger hold while TikTok still shows the old total it has just replaced", async () => {
+    const [id] = await raising();
+    await raise(id, "60");
+    fake.state.answers.set("adgroup_get", () => ({ list: fake.state.adGroups.map((group) => ({ ...group, budget: group.budget === 60 ? 50 : group.budget })) }));
+    await confirm(id);
+    expect(card(id).phase).toBe("unresolved");
+    expect(held(id)).toBe("60");
+    fake.state.answers.clear();
+    await world.service.settleLost();
+    expect(card(id)).toMatchObject({ phase: "running", launch: { total: { amount: "60" }, reserved: { amount: "60" } } });
+    expect(sent()).toEqual([60]);
+  });
+
+  it("says why on the card when the ad account was stopped", async () => {
+    const [id] = await raising();
+    fake.state.advertiser.status = "STATUS_LIMIT";
+    await raise(id, "60");
+    expect(card(id)).toMatchObject({ phase: "running", blocker: "advertiser-inactive" });
   });
 
   it("leaves a lower total to the spend check, whatever the balance", async () => {

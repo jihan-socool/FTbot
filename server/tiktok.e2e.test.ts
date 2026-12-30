@@ -202,3 +202,48 @@ it("asks which video an amount is for when two are waiting, and never guesses", 
   await expect.poll(async () => (await cards()).filter((row) => row.tiktok!.phase === "review").map((row) => [row.tiktok!.post.title, row.tiktok!.plan!.total.amount]), { timeout: 20_000 }).toEqual([[second, "60"]]);
   expect(await waiting()).toHaveLength(1);
 }, 60_000);
+
+it("stops at an incomplete ad list and at money the account does not have, and raises a total once", async () => {
+  const byPhase = async (phase: string) => (await cards()).map((row) => row.tiktok!).filter((one) => one.phase === phase);
+  const cardOf = async (id: string) => (await cards()).map((row) => row.tiktok!).findLast((one) => one.recommendationId === id)!;
+  const terms = ({ plan }: TikTokCard) => ({ proposalId: plan!.proposalId, revision: plan!.revision, digest: plan!.digest });
+  const ledger = async (id: string) => ({ writes: tiktok.mutations().length, held: (await cardOf(id)).launch?.reserved?.amount });
+
+  const [reviewed] = await byPhase("review");
+  const [waiting] = await byPhase("asking");
+  const before = await ledger(reviewed!.recommendationId);
+  tiktok.state.answers.set("ad_get", () => ({ list: [{ tiktok_item_id: reviewed!.post.id }] }));
+  await card(reviewed!.recommendationId, "confirm", terms(reviewed!));
+  expect(await cardOf(reviewed!.recommendationId)).toMatchObject({ phase: "withdrawn", blocker: "ads-unverifiable" });
+  tiktok.state.answers.clear();
+  expect((await card(reviewed!.recommendationId, "confirm", terms(reviewed!))).status).toBe(409);
+  expect(await ledger(reviewed!.recommendationId)).toEqual(before);
+
+  tiktok.state.advertiser.balance = 100;
+  await card(waiting!.recommendationId, "amount", { amount: "40" });
+  await card(waiting!.recommendationId, "confirm", terms(await cardOf(waiting!.recommendationId)));
+  await expect.poll(async () => (await cardOf(waiting!.recommendationId)).phase, { timeout: 20_000 }).toBe("in-review");
+
+  const running = (await byPhase("in-review")).find((one) => one.post.id === STRONG_POST)!.recommendationId;
+  const start = await ledger(running);
+  expect(start.held).toBe("50");
+  await card(running, "budget", { amount: "60.01" });
+  expect(await cardOf(running)).toMatchObject({ phase: "in-review", problem: { code: "over-balance" } });
+  expect(await ledger(running)).toEqual(start);
+
+  await card(running, "budget", { amount: "60" });
+  tiktok.state.advertiser.balance = 99.99;
+  await card(running, "confirm", terms(await cardOf(running)));
+  expect(await cardOf(running)).toMatchObject({ problem: { code: "over-balance" } });
+  await card(running, "refresh");
+  expect(await ledger(running)).toEqual(start);
+
+  tiktok.state.advertiser.balance = 100;
+  await card(running, "budget", { amount: "60" });
+  const plan = terms(await cardOf(running));
+  const both = await Promise.all([card(running, "confirm", plan), card(running, "confirm", plan)]);
+  expect(both.map((one) => one.status).sort()).toEqual([200, 409]);
+  await expect.poll(async () => (await cardOf(running)).phase, { timeout: 20_000 }).toBe("in-review");
+  expect(await ledger(running)).toEqual({ writes: start.writes + 1, held: "60" });
+  expect(tiktok.mutations().at(-1)).toBe("adgroup_budget_update");
+}, 60_000);

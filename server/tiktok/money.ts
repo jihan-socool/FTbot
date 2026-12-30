@@ -29,6 +29,15 @@ export function minorUnits(money: TikTokMoney): bigint {
   return BigInt(whole) * 10n ** BigInt(places) + BigInt(fraction.padEnd(places, "0") || "0");
 }
 
+/** Whether a total and the money held for other videos exceed what the ad account has left. A balance of null or zero is
+ * what an account on credit reports: nothing is compared then, and TikTok enforces its own limit. */
+export function overBalance(balance: string | null, total: TikTokMoney, heldElsewhere: bigint): boolean {
+  if (balance === null || Number(balance) === 0) return false;
+  const [whole = "0", fraction = ""] = balance.split(".");
+  const left = minorUnits({ currency: total.currency, amount: `${whole}.${fraction.slice(0, currencyPlaces(total.currency))}` });
+  return minorUnits(total) + heldElsewhere > left;
+}
+
 export const minimumTotal = (currency: string, runDays: number): string => String(BASE_DAILY_MINIMUM * (CURRENCIES[currency]?.[0] ?? 0) * runDays);
 
 export type AmountCheck = { ok: true; money: TikTokMoney } | { ok: false; code: TikTokAmountProblem };

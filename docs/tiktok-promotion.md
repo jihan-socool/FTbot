@@ -70,6 +70,37 @@ FTbot refuses a confirmation while a bot's turn is using the screen.
 
 The feature is off on team and hosted servers.
 
+## What stops a launch or a higher total
+
+**Another ad on the same post.** Before the question, before the review and again
+when you confirm, FTbot reads the ad account's list of ads. Three answers are
+possible:
+
+- A switched-on ad runs this post: there is no launch.
+- Every page of a complete list rules one out: the launch can go on. An empty list
+  counts when TikTok says that it is complete.
+- Anything else, such as a missing field, a status FTbot does not know, page
+  numbers that do not add up or more than 20 pages: there is no launch, and the
+  card says that the post could not be checked.
+
+A launch stopped at the confirmation is over. If a later check can read the list,
+FTbot asks a new question; it never launches on its own.
+
+**A higher total.** Before the review and again when you confirm, FTbot reads the
+ad account that pays for this promotion. The total stays as it is when the account
+cannot be read, is not active or uses another currency. The new total and the money
+held for your other videos must fit the balance together. The new total replaces
+what is held for this video, so that amount is not counted twice. The larger of the
+two totals stays held until TikTok shows which one applies. A lower total needs no
+balance. Pause never depends on these checks.
+
+### Ad accounts on credit
+
+TikTok reports a zero balance, or none, for an ad account that pays on credit. FTbot
+then has nothing to compare: it allows the total and TikTok enforces its own limit.
+The same goes for a balance that is not a plain positive amount. In these cases FTbot
+has not checked that the account can pay.
+
 ## How a launch works
 
 1. The confirmed total is held against the ad account before the first write.
@@ -104,6 +135,10 @@ stand-in. These points depend on TikTok and need a real account:
   `bc_asset_get`;
 - the `engaged_view` report metric, `secondary_status` values and whether
   `ad_create` honours a creative's `operation_status`;
+- the fields of the ad list: whether every row names its post, with a null or empty
+  ID for an ad that runs none, whether page numbers are always there, and which
+  `operation_status` values exist. An answer in another form blocks launches;
+- what the reported balance includes, and what an account on credit reports;
 - which countries and currencies each ad account supports, and the consent pages.
 
 To check your own account, follow

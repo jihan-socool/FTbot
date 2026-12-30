@@ -7,7 +7,7 @@ import { DatabaseSync } from "node:sqlite";
 
 import type { TikTokCard, TikTokMoney, TikTokPhase } from "../../shared/tiktok.ts";
 import type { Observation, PostHistory, TikTokPost } from "./metrics.ts";
-import { minorUnits } from "./money.ts";
+import { minorUnits, overBalance } from "./money.ts";
 import { planDigest, type TikTokPlan } from "./plan.ts";
 
 export interface Scope { workspace: string; creatorId: string; postId: string }
@@ -48,7 +48,7 @@ export const isOpen = (phase: TikTokPhase): boolean => OPEN.has(phase);
 /** Money or an ad may already be out there, so only TikTok's own state moves it on. */
 export const isPromotion = (phase: TikTokPhase): boolean => phase === "launching" || phase === "in-review" || phase === "running" || phase === "paused" || phase === "rejected" || phase === "unresolved";
 
-export type ClaimRefusal = "missing" | "expired" | "superseded" | "changed" | "reserved";
+export type ClaimRefusal = "missing" | "expired" | "superseded" | "changed" | "reserved" | "over-balance";
 
 const SCHEMA = `
 CREATE TABLE IF NOT EXISTS posts (creator TEXT NOT NULL, id TEXT NOT NULL, json TEXT NOT NULL, promoted INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (creator, id));
@@ -99,6 +99,10 @@ export function openTikTokStore(dataDir: string) {
   };
   const audit = (at: number, recommendationId: string, actor: string, event: string, detail: Record<string, unknown> = {}): void => {
     db.prepare("INSERT INTO audit (at, recommendation_id, actor, event, json) VALUES (?, ?, ?, ?, ?)").run(at, recommendationId, actor, event, JSON.stringify(detail));
+  };
+  const heldElsewhere = (advertiserId: string, recommendationId: string): bigint => {
+    const rows = db.prepare("SELECT currency, amount FROM reservations WHERE advertiser = ? AND recommendation_id <> ?").all(advertiserId, recommendationId) as unknown as TikTokMoney[];
+    return rows.reduce((sum, money) => sum + minorUnits(money), 0n);
   };
   const closePlans = (recommendationId: string, status: "superseded" | "cancelled"): void => {
     db.prepare("UPDATE plans SET status = ? WHERE recommendation_id = ? AND status = 'open'").run(status, recommendationId);
@@ -197,14 +201,16 @@ export function openTikTokStore(dataDir: string) {
       return row.expiresAt <= now ? "expired" : json<TikTokPlan>(row);
     },
 
-    /** Takes the plan and holds its money in one transaction: of two confirmations, one gets it. Every write follows this. */
-    claim(plan: TikTokPlan, actor: string, now: number): Recommendation | ClaimRefusal {
+    /** Takes the plan and holds its money in one transaction: of two confirmations, one gets it. Every write follows this.
+     * `balance` is what the ad account had left just now, for a plan that asks for more money; null compares nothing. */
+    claim(plan: TikTokPlan, actor: string, now: number, balance: string | null): Recommendation | ClaimRefusal {
       return transaction(() => {
         const one = get(plan.recommendationId);
         if (!one || one.card.phase !== "review") return "superseded";
         const scope = scopeKey(one.scope);
         const held = db.prepare("SELECT recommendation_id AS id FROM reservations WHERE scope = ?").get(scope) as { id: string } | undefined;
         if (held && held.id !== one.id) return "reserved";
+        if (overBalance(balance, plan.total, heldElsewhere(plan.advertiser.id, one.id))) return "over-balance";
         const taken = db.prepare("UPDATE plans SET status = 'claimed' WHERE proposal_id = ? AND revision = ? AND status = 'open' AND expires_at > ?").run(plan.proposalId, plan.revision, now);
         if (!taken.changes) return "superseded";
         const hold = plan.action === "budget" && one.promotion ? more(plan.total, one.promotion.total) : plan.total;
@@ -236,10 +242,7 @@ export function openTikTokStore(dataDir: string) {
       if (neverRan) db.prepare("UPDATE posts SET promoted = 0 WHERE creator = ? AND id = ?").run(one.scope.creatorId, one.scope.postId);
     },
     /** Held for this ad account's other videos, in smallest units. */
-    heldElsewhere(advertiserId: string, recommendationId: string): bigint {
-      const rows = db.prepare("SELECT currency, amount FROM reservations WHERE advertiser = ? AND recommendation_id <> ?").all(advertiserId, recommendationId) as unknown as TikTokMoney[];
-      return rows.reduce((sum, money) => sum + minorUnits(money), 0n);
-    },
+    heldElsewhere,
 
     auditFor: (recommendationId: string): Array<{ at: number; actor: string; event: string; detail: Record<string, unknown> }> =>
       db.prepare("SELECT at, actor, event, json FROM audit WHERE recommendation_id = ? ORDER BY seq").all(recommendationId)

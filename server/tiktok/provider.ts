@@ -123,13 +123,36 @@ export async function readSparkIdentity(api: TikTokReads, advertiserId: string, 
   return null;
 }
 
-/** Whether any switched-on ad already runs this post; null when the account has more ads than can be read. */
+const whole = z.union([z.number(), z.string().regex(/^\d+$/).transform(Number)]).pipe(z.number().int().nonnegative());
+const pageInfoSchema = z.object({ page: whole, total_page: whole, total_number: whole.nullish() });
+/** An ad that runs no post has a null or empty ID. An ID past 2^53 that came as a JSON number has lost its last digits. */
+const adPostSchema = z.object({ tiktok_item_id: z.union([z.string(), z.number().int().safe().transform(String)]).nullable() });
+
+/** What one row of the ad list says about the post: null when it leaves the question open. */
+function runsPost(row: unknown, postId: string): boolean | null {
+  const ad = adPostSchema.safeParse(row).data;
+  if (!ad) return null;
+  if (ad.tiktok_item_id !== postId) return false;
+  const status = (row as { operation_status?: unknown }).operation_status;
+  return status === "ENABLE" ? true : status === "DISABLE" ? false : null;
+}
+
+/** Whether a switched-on ad already runs this post. False only after every page of a complete list ruled it out; null
+ * when the answers leave it open. */
 export async function readPostPromoted(api: TikTokReads, advertiserId: string, postId: string): Promise<boolean | null> {
+  let pages: number | undefined;
+  let seen = 0;
   for (let page = 1; page <= AD_PAGES; page += 1) {
     const data = await api.business("ad_get", { advertiser_id: advertiserId, page, page_size: AD_PAGE_SIZE, fields: ["ad_id", "tiktok_item_id", "operation_status"] });
-    if (rows(z.object({ tiktok_item_id: text, operation_status: z.string() })).parse(data.list).some((ad) => ad.tiktok_item_id === postId && ad.operation_status === "ENABLE")) return true;
-    const total = z.object({ total_page: z.coerce.number() }).safeParse(data.page_info).data?.total_page ?? 1;
-    if (page >= total) return false;
+    if (!Array.isArray(data.list)) return null;
+    const found = data.list.map((row) => runsPost(row, postId));
+    if (found.includes(true)) return true;
+    const info = pageInfoSchema.safeParse(data.page_info).data;
+    if (found.includes(null) || !info || info.page !== page || info.total_page !== (pages ?? info.total_page)) return null;
+    pages = info.total_page;
+    seen += found.length;
+    if (found.length ? page > pages : page < pages) return null;
+    if (page >= pages) return typeof info.total_number === "number" && info.total_number !== seen ? null : false;
   }
   return null;
 }

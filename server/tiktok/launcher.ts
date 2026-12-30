@@ -46,7 +46,9 @@ export function standing(promotion: Promotion, state: PromotionState, now: numbe
   const { campaign, adGroup, ad } = state;
   const last = steps.at(-1);
   const lost = last?.status === "sending" || last?.status === "uncertain" ? last : undefined;
-  const waiting = lost !== undefined && now - lost.at < SETTLE_MS;
+  const budget = change?.action === "budget" ? Number(change.total.amount) : undefined;
+  // The first read after an accepted total may still show the one before it.
+  const waiting = last !== undefined && (lost !== undefined || budget !== undefined) && now - last.at < SETTLE_MS;
   const on = campaign?.operation_status === "ENABLE";
   const switchedOn = steps.find((one) => one.name === "enable-campaign");
   const unresolved = { phase: "unresolved", live: "unknown", happened: false } as const;
@@ -56,7 +58,9 @@ export function standing(promotion: Promotion, state: PromotionState, now: numbe
     return { phase: "stopped", live: "no", happened: false };
   }
   const status = ad?.secondary_status ?? "";
-  const happened = !change || (change.action === "budget" ? adGroup?.budget === Number(change.total.amount) : on === (change.action === "resume"));
+  const happened = !change || (budget !== undefined ? adGroup?.budget === budget : on === (change.action === "resume"));
+  // Only an ad group that names its budget can show that a new total was not taken, and free the money held for it.
+  if (budget !== undefined && now < plan.endsAt && !(campaign && adGroup && adGroup.budget > 0)) return unresolved;
   if (!campaign || now >= plan.endsAt || /_(?:DONE|DELETE)$/.test(status)) return { phase: "finished", live: "no", happened };
   if (!happened && waiting) return unresolved;
   if (!on) return { phase: "paused", live: "no", happened };

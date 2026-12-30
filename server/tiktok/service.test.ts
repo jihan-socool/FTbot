@@ -313,23 +313,24 @@ describe("another ad on the post", () => {
 
   it("does not let a second press with an incomplete ad list close the launch the first one started", async () => {
     const one = await reviewed();
-    let release = () => {};
-    const held = new Promise<void>((done) => { release = done; });
+    const bothReading = Promise.withResolvers<void>(), firstDone = Promise.withResolvers<void>();
     let reads = 0;
     fake.state.answers.set("ad_get", async (args) => {
       if (args.filtering) return { list: fake.state.ads };
       reads += 1;
-      if (reads === 1) return page(1, 1, []);
-      await held;
+      if (reads === 1) {
+        await bothReading.promise;
+        return page(1, 1, []);
+      }
+      bothReading.resolve();
+      await firstDone.promise;
       return {};
     });
-    const first = approve(one);
-    await expect.poll(() => reads).toBe(1);
-    const second = approve(one);
-    expect(await first).toMatchObject({ ok: true });
-    await expect.poll(() => reads).toBe(2);
-    release();
-    expect(await second).toEqual({ ok: false, code: "plan-gone" });
+    const presses = [approve(one), approve(one)];
+    const won = await Promise.race(presses);
+    firstDone.resolve();
+    expect(won).toMatchObject({ ok: true });
+    expect((await Promise.all(presses)).filter((result) => !result.ok)).toEqual([{ ok: false, code: "plan-gone" }]);
     await world.launcher.idle();
     expect(card(one.id).phase).toBe("in-review");
     expect(fake.mutations().filter((name) => name === "campaign_create")).toHaveLength(1);
