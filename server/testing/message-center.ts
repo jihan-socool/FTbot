@@ -35,6 +35,7 @@ export async function startMessageCenter(plan: (bots: { main: Bot; sales: Bot; s
     const lines = existsSync(file) ? readFileSync(file, "utf8").trim().split("\n").filter(Boolean).map((line) => JSON.parse(line)) : [];
     return lines.filter((turn) => turn.botId === botId);
   };
+  const runs = async () => ((await api("/api/routines")).runs as any[]).filter((run) => run.webhookId?.startsWith("inbound:"));
   const eventId = (key: string) => (JSON.parse(key) as string[]).at(-1);
   /** The conversation holding this message, however old. */
   const holding = async (event: string, account?: string): Promise<InboundConversationDetail | undefined> => {
@@ -47,7 +48,7 @@ export async function startMessageCenter(plan: (bots: { main: Bot; sales: Bot; s
   return {
     url, dataDir, main, sales, support, api, bots, overview, list, detail, turns, holding, restartLog,
     log: () => readFileSync(session.info.logPath, "utf8") + (existsSync(restartLog) ? readFileSync(restartLog, "utf8") : ""),
-    runs: async () => ((await api("/api/routines")).runs as any[]).filter((run) => run.webhookId?.startsWith("inbound:")),
+    runs,
     messages: async (threadId: string) => (await api(`/api/threads/${threadId}/messages?limit=200`)).messages as any[],
     act: (id: string, what: string, body: unknown = {}) => api<InboundConversationDetail>(`/api/inbound/conversations/${id}/${what}`, "POST", body),
     async addAccount(input: Record<string, unknown>): Promise<InboundAccount> {
@@ -56,10 +57,11 @@ export async function startMessageCenter(plan: (bots: { main: Bot; sales: Bot; s
     },
     send: (account: string, event: Record<string, unknown>) =>
       api<InboundReceipt>(`/api/inbound/accounts/${account}/events`, "POST", { senderName: "Emma", at: Date.now(), ...event }, { "x-ftbot-test-capability": KEY }),
-    /** Waits until the main bot is done with the conversation holding this message. */
+    /** Waits until the main bot is done with the conversation holding this message, and its turn is over: it records a decision before that. */
     async settled(event: string, account?: string): Promise<InboundConversationDetail> {
       let found: InboundConversationDetail | undefined;
       await expect.poll(async () => { found = await holding(event, account); return found?.work; }, WAIT).toMatch(/^(draft|idle|failed)$/);
+      await expect.poll(async () => (await runs()).filter((run) => run.webhookId === `inbound:${found!.id}` && ["queued", "running", "waiting"].includes(run.status)), WAIT).toEqual([]);
       return found!;
     },
     /** What a bot's own turn is answered when it calls an internal route. */
