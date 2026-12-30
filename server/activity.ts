@@ -78,6 +78,7 @@ const TEAM_ACTION_KEYS: Record<string, string> = {
   cancel_wait: "activity.tool.team.cancelWait",
   delete_trigger: "activity.tool.team.deleteTrigger",
   list_waits: "activity.tool.team.listWaits",
+  message_decision: "activity.tool.team.messageDecision",
   wait_until: "activity.tool.team.waitUntil",
   check_back: "activity.tool.team.checkBack",
   add_mcp_server: "activity.tool.team.addMcpServer",

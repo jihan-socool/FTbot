@@ -3,7 +3,7 @@
 export const PERSON_FEATURES = [
   "sendMessage", "sendRoomMessage", "newThread", "chooseModel", "stopTurn", "steerTurn", "editMessage", "forkThread", "answerCard", "decideApproval", "call", "searchPalette",
   "newBot", "duplicateBot", "newRoom", "newProject", "botPanel", "computerPanel", "activityPanel", "inspectorPanel",
-  "automations", "createAutomation", "runAutomation", "files", "business", "customers", "teamMap", "publishedApps", "skillBurgers", "webPanel", "apps", "mcpServers", "notifications", "shortcuts",
+  "automations", "createAutomation", "runAutomation", "files", "business", "messages", "customers", "teamMap", "publishedApps", "skillBurgers", "webPanel", "apps", "mcpServers", "notifications", "shortcuts",
   "settings.overview", "settings.devices", "settings.phone", "settings.ai", "settings.bots", "settings.desktops", "settings.vault", "settings.usage", "settings.transfer", "settings.storage",
   "settings.data", "settings.people", "settings.installations", "settings.features", "settings.account", "settings.plan", "settings.app", "settings.general", "settings.appearance",
 ] as const;

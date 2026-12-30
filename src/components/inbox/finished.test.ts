@@ -17,6 +17,7 @@ describe("finishedThreads", () => {
       task("working", { updatedAt: 60, activity: "working" }),
       task("archived", { updatedAt: 70, archivedAt: 5 }),
       task("routine", { updatedAt: 80, routineRunId: "run-1" }),
+      task("a teammate's part of a message run", { updatedAt: 90, inbound: true }),
     ])];
     expect(finishedThreads(bots).map((row) => row.task.threadId)).toEqual(["read"]);
   });

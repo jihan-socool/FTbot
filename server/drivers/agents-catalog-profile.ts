@@ -26,6 +26,8 @@ export interface CatalogProfile {
   team?: boolean;
   /** The person's FTbot with a Chief's powers: its notification tools are mounted. */
   mausbot?: boolean;
+  /** A conversation the Message Center woke the main bot in: message_decision is mounted. */
+  inbound?: boolean;
   /** A direct chat whose bot may pick where it works (Works on is not Off and no team computer is its own): select_computer
    * is mounted, and the harness refuses a pick on any turn but a person's own message. */
   computerSelection?: boolean;
@@ -60,6 +62,7 @@ export function catalogProfileFromEnv(env: NodeJS.ProcessEnv): CatalogProfile {
     botId: env.OMB_BOT_ID ?? "",
     team: env.OMB_TEAM_PEOPLE === "1",
     mausbot: env.OMB_MAUSBOT === "1",
+    inbound: env.OMB_INBOUND === "1",
     computerSelection: env.OMB_COMPUTER_SELECTION === "1",
     localVm: env.OMB_LOCAL_VM !== "0",
     thisComputerShell: env.OMB_THIS_COMPUTER_SHELL === "1",

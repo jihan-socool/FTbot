@@ -79,6 +79,7 @@ describe("SQLite databases in a full backup", () => {
         "INSERT INTO messages VALUES ('thread', ?, ?, '{}')", 400),
       liveDatabase(join(source, "runtime.db"), "CREATE TABLE probe(i INTEGER PRIMARY KEY, pad TEXT)", "INSERT INTO probe VALUES (?, ?)", 400),
       liveDatabase(join(source, "bursts.db"), "CREATE TABLE probe(i INTEGER PRIMARY KEY, pad TEXT)", "INSERT INTO probe VALUES (?, ?)", 400),
+      liveDatabase(join(source, "inbound.db"), "CREATE TABLE probe(i INTEGER PRIMARY KEY, pad TEXT)", "INSERT INTO probe VALUES (?, ?)", 400),
     ];
     const before = live.map((database) => database.written());
     const writer = setInterval(() => { for (const database of live) database.write(); }, 1);
@@ -95,6 +96,7 @@ describe("SQLite databases in a full backup", () => {
       rowsOf(join(target, "messages.db"), "SELECT id FROM messages ORDER BY id"),
       rowsOf(join(target, "runtime.db"), "SELECT i FROM probe ORDER BY i"),
       rowsOf(join(target, "bursts.db"), "SELECT i FROM probe ORDER BY i"),
+      rowsOf(join(target, "inbound.db"), "SELECT i FROM probe ORDER BY i"),
     ];
     counts.forEach((count, i) => expect(count).toBeGreaterThanOrEqual(before[i]!));
     // Each arrives as one file: no log of the source's beside it for SQLite to apply or drop.

@@ -19,7 +19,8 @@ const CONVERSATION_FROM_OUTSIDE = "server.outside.conversationFromOutside";
 const MAX_HOPS = 32;
 
 export interface OutsideLineageDeps {
-  /** A Cloud home of any kind; off a Cloud nothing is confined, the record only stops a level travelling. */
+  /** A Cloud home of any kind. Off a Cloud only what strangers wrote to a watched account is confined; for the rest the
+   * record only stops a level travelling. */
   home: boolean;
   team: boolean;
   /** A Cloud only its owner has ever used. */
@@ -52,6 +53,17 @@ export function createOutsideLineage(deps: OutsideLineageDeps) {
     if (bot && !store.taskByThread(bot.id, threadId)?.outside) store.patchTask(bot.id, threadId, { outside: true });
   };
 
+  /** A stranger's message to a watched account reached this conversation. Anyone at all can write one, so unlike a webhook
+   * the person set up it is confined on every kind of home. */
+  const inboundThread = (threadId: string): boolean => {
+    const bot = store.botByThread(threadId);
+    return Boolean(bot && store.taskByThread(bot.id, threadId)?.inbound);
+  };
+  const markInbound = (threadId: string): void => {
+    const bot = store.botByThread(threadId);
+    if (bot && !inboundThread(threadId)) store.patchTask(bot.id, threadId, { outside: true, inbound: true });
+  };
+
   /** The conversations that handed this work on, however deep. */
   function handedFrom(nodeId: string | undefined): string[] {
     const sources: string[] = [];
@@ -74,6 +86,7 @@ export function createOutsideLineage(deps: OutsideLineageDeps) {
 
   /** A guest-driven turn runs in Ask whatever the bot's own level, with no shell. On a Cloud only its owner ever used, only what came in from outside is. */
   function cloudGuestDriven(threadId: string): boolean {
+    if (inboundThread(threadId)) return true;
     if (!deps.home) return false;
     if (deps.confinedNow(threadId)) return true;
     const run = deps.activeRun(threadId);
@@ -89,10 +102,10 @@ export function createOutsideLineage(deps: OutsideLineageDeps) {
   }
 
   /** Work a guest's turn hands a teammate is the guest's too, however deep. */
-  const cloudGuestDrivenHandoff = (nodeId: string | undefined): boolean => deps.home && handedFrom(nodeId).some(cloudGuestDriven);
+  const cloudGuestDrivenHandoff = (nodeId: string | undefined): boolean => handedFrom(nodeId).some(cloudGuestDriven);
 
   /** Where the confinement rests on the conversation's own records, a thread opened from it would start with none, at the bot's own level. */
-  const outsideWorkStaysHere = (threadId: string): boolean => cloudGuestDriven(threadId) && (deps.team || deps.solo());
+  const outsideWorkStaysHere = (threadId: string): boolean => inboundThread(threadId) || (cloudGuestDriven(threadId) && (deps.team || deps.solo()));
 
   /** The one rule for every reach: confined work goes nowhere that is not confined already. */
   const mayReach = (fromThreadId: string, toThreadId: string): boolean => !cloudGuestDriven(fromThreadId) || cloudGuestDriven(toThreadId);
@@ -106,7 +119,8 @@ export function createOutsideLineage(deps: OutsideLineageDeps) {
 
   /** Everything this conversation starts stays what it is. */
   const carry = (fromThreadId: string, toThreadId: string): void => {
-    if (outsideDrivenThread(fromThreadId) || outsideWorkStaysHere(fromThreadId)) mark(toThreadId);
+    if (inboundThread(fromThreadId)) markInbound(toThreadId);
+    else if (outsideDrivenThread(fromThreadId) || outsideWorkStaysHere(fromThreadId)) mark(toThreadId);
   };
 
   /** A level comes down a hand-off only from work a person or their routine started. */
@@ -116,7 +130,7 @@ export function createOutsideLineage(deps: OutsideLineageDeps) {
     const run = deps.activeRun(threadId);
     const writer = run ? deps.writer(run.routineId) : undefined;
     if (run && writer === CLOUD_OUTSIDE_KEY) return ROUTINE_FROM_OUTSIDE;
-    if (deps.team && outsideDrivenThread(threadId)) return CONVERSATION_FROM_OUTSIDE;
+    if (inboundThread(threadId) || (deps.team && outsideDrivenThread(threadId))) return CONVERSATION_FROM_OUTSIDE;
     return run && !deps.ownerPerson(writer) ? ROUTINE_FROM_BEFORE : CONVERSATION_FROM_BEFORE;
   }
 
@@ -133,7 +147,7 @@ export function createOutsideLineage(deps: OutsideLineageDeps) {
 
   /** A person's own line in a conversation outside work reached: once, in their words, why the bot works without its shell here. */
   function personLineConfined(threadId: string): void {
-    if (!deps.team || !outsideDrivenThread(threadId)) return;
+    if (!inboundThread(threadId) && (!deps.team || !outsideDrivenThread(threadId))) return;
     const line = serverLine(deps.language(threadId), "server.outside.confinedHere");
     if (store.messagesFor(threadId).some((message) => message.kind === "activity" && message.tool?.name === line)) return;
     store.appendMessage(threadId, { role: "bot", kind: "activity", tool: { name: line, ok: true } });
@@ -154,7 +168,7 @@ export function createOutsideLineage(deps: OutsideLineageDeps) {
   }
 
   return {
-    mark, carry, settle, mayReach, handsNoLevel, routineRunsConfined,
+    mark, markInbound, inboundThread, carry, settle, mayReach, handsNoLevel, routineRunsConfined,
     outsideDrivenThread, cloudGuestDriven, cloudGuestDrivenHandoff, outsideWorkStaysHere,
     confinedWhy, guestEngineRefusal, personLineConfined,
   };

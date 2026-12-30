@@ -27,7 +27,7 @@ export function finishedThreads(bots: readonly Bot[], groups: readonly Group[] =
     if (bot.hidden) continue;
     for (const task of bot.tasks ?? []) {
       if (exclude?.has(task.threadId)) continue;
-      if ((task.unread && !readThreads?.has(task.threadId)) || task.busy || task.routineRunId || task.archivedAt) continue;
+      if ((task.unread && !readThreads?.has(task.threadId)) || task.busy || task.routineRunId || task.inbound || task.archivedAt) continue;
       if (!everStarted(task)) continue;
       if (task.activity === "working" || task.activity === "waiting-on-you" || task.waitingForTeammates === true) continue;
       if (queued[task.threadId]?.length) continue;
