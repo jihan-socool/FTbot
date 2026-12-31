@@ -4,8 +4,9 @@ import { connect, type Socket } from "node:net";
 import { performance } from "node:perf_hooks";
 import { after, before, describe, test } from "node:test";
 import { WebSocket } from "ws";
+import { DEFAULT_LIMITS } from "../src/config.ts";
 import { Close, SUBPROTOCOL } from "../src/wire.ts";
-import { Client, fakeHost, freshIp, mintToken, phoneHello, sleep, splicedPair, startTestRelay, type TestRelay } from "./helpers.ts";
+import { Client, fakeHost, freshIp, mintToken, phoneHello, splicedPair, startTestRelay, until, type TestRelay } from "./helpers.ts";
 
 /** How long the random campaign runs: CI gives 20 s to a pull request and 10 min to the nightly run. */
 const FUZZ_MS = Number(process.env.RELAY_FUZZ_MS) || 3_000;
@@ -94,7 +95,7 @@ async function fuzzOne(): Promise<number> {
         client.ws.send(randomBytes(70_001 + randomInt(100_000)), { binary: randomInt(2) === 0 });
     }
   }
-  const { code } = await client.closedWithin(t.relay.ctx.limits.authDeadlineMs + 3_000);
+  const { code } = await client.closedWithin(DEFAULT_LIMITS.authDeadlineMs + 3_000);
   return code;
 }
 
@@ -151,7 +152,7 @@ const ACCEPT_GUID = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11";
 
 function connected(): Promise<Socket> {
   return new Promise((resolve, reject) => {
-    const socket = connect(t.relay.port, "127.0.0.1");
+    const socket = connect(Number(new URL(t.httpUrl).port), "127.0.0.1");
     socket.on("error", () => {});
     // A paused socket never reads the server's FIN, so it would never emit close.
     socket.resume();
@@ -266,7 +267,7 @@ describe("malformed frames before auth", () => {
   });
 
   test("bytes that are not HTTP get a 400 and nothing else", async () => {
-    const socket = connect(t.relay.port, "127.0.0.1");
+    const socket = connect(Number(new URL(t.httpUrl).port), "127.0.0.1");
     socket.write(randomBytes(512));
     const reply = await new Promise<string>((resolve) => {
       let text = "";
@@ -306,16 +307,14 @@ describe(`${SLOW_SOCKETS} slow sockets`, () => {
     assert.ok(frameCodes.every((code) => code === Close.Malformed), JSON.stringify([...new Set(frameCodes)]));
     assert.ok(headerEnds.every(Boolean), "a half-sent request outlived the header deadline");
     assert.ok(performance.now() - opening < 15_000, "every slow socket was opened before the first deadline and gone soon after it");
-    for (let i = 0; i < 50 && t.relay.sockets().size > 0; i++) await sleep(100);
-    assert.equal(t.relay.sockets().size, 0);
+    await until(async () => (await t.metric("relay_sockets_open")) === 0, 5_000, "every socket to go");
   });
 });
 
 describe("after the fuzzing", () => {
   test("nothing is left behind and a real session still works", async () => {
-    for (let i = 0; i < 50 && t.relay.sockets().size > 0; i++) await sleep(100);
-    assert.equal(t.relay.sockets().size, 0);
-    assert.equal(t.relay.ctx.hosts.size, 0);
+    await until(async () => (await t.metric("relay_sockets_open")) === 0, 5_000, "every socket to go");
+    for (const gauge of ["relay_hosts_connected", "relay_sessions_pending", "relay_sessions_spliced"]) assert.equal(await t.metric(gauge), 0, gauge);
     const { phone, data, host } = await splicedPair(t.url, t.key);
     phone.sendBinary(Buffer.from("alive"));
     assert.equal((await data.next()).data.toString(), "alive");
@@ -323,6 +322,6 @@ describe("after the fuzzing", () => {
     const stranger = await phoneHello(t.url, other.hidText, randomBytes(32));
     assert.equal(await stranger.closeCode(), Close.NotFound);
     for (const client of [phone, data, host.control, other.control]) client.ws.close();
-    assert.ok(process.memoryUsage().heapUsed < 512 * 1024 * 1024);
+    assert.ok((await t.metric("process_heap_used_bytes")) < 512 * 1024 * 1024);
   });
 });

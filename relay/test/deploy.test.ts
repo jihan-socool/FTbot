@@ -26,7 +26,7 @@ describe("relay/deploy", () => {
     for (const line of ['user: "65532:65532"', "read_only: true", "cap_drop: [ALL]", "restart: unless-stopped", "stop_grace_period: 10s", "driver: journald"]) {
       assert.ok(compose.includes(line), line);
     }
-    assert.match(compose, /healthcheck:\n\s+test: .*\/healthz/);
+    assert.match(compose, /healthcheck:\n\s+test: \["CMD", "\/ftbot-relay", "healthcheck"\]/);
   });
 
   test("Caddy answers /metrics with 404 and keeps access logs off; everything else goes to the relay with long streams", () => {

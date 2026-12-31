@@ -3,6 +3,7 @@
 //
 //   node load/load.ts --hosts 10000 --sessions 1000 --mbps 200 --seconds 60 [--workers 4] [--size 16384]
 //
+// RELAY_BIN=<program> measures that relay instead of the Node one. Steady memory is the median of the second half.
 // Generators run in worker threads of this process; on one machine they compete with the relay for CPU, so the
 // relay's numbers here are an upper bound on its cost.
 import { spawn } from "node:child_process";
@@ -197,7 +198,8 @@ async function main(): Promise<void> {
   const { publicKey, privateKey } = generateKeyPairSync("ed25519");
   const keyDer = privateKey.export({ format: "der", type: "pkcs8" });
   const bearer = randomBytes(24).toString("base64url");
-  const relay = spawn(process.execPath, ["--disable-warning=ExperimentalWarning", "src/main.ts"], {
+  const [command, args] = process.env.RELAY_BIN ? [process.env.RELAY_BIN, []] : [process.execPath, ["--disable-warning=ExperimentalWarning", "src/main.ts"]];
+  const relay = spawn(command, args, {
     cwd: RELAY_DIR,
     env: {
       PATH: process.env.PATH ?? "",
@@ -248,11 +250,13 @@ async function main(): Promise<void> {
   const started = performance.now();
   for (const worker of workers) worker.postMessage("go");
   let peakRss = before.process_resident_memory_bytes ?? 0;
+  const settledRss: number[] = [];
   let peakLag = 0;
   const sampler = setInterval(async () => {
     const m = await scrape(http, bearer).catch(() => undefined);
     if (!m) return;
     peakRss = Math.max(peakRss, m.process_resident_memory_bytes ?? 0);
+    if (performance.now() - started > opts.seconds * 500) settledRss.push(m.process_resident_memory_bytes ?? NaN);
     peakLag = Math.max(peakLag, m.relay_event_loop_lag_p99_seconds ?? 0);
   }, 2_000);
   const done = await Promise.all(reports);
@@ -275,6 +279,7 @@ async function main(): Promise<void> {
     relayedMbps: Number(((forwarded * 8) / wall / 1e6).toFixed(1)),
     relayCpuCores: Number(cpu.toFixed(3)),
     relayRssMbIdle: Math.round(idle.process_resident_memory_bytes! / 1e6),
+    relayRssMbSteady: Math.round(percentile(settledRss.sort((a, b) => a - b), 50) / 1e6),
     relayRssMbPeak: Math.round(peakRss / 1e6),
     eventLoopLagP99MsPeak: Number((peakLag * 1000).toFixed(1)),
     latencyMs: { p50: percentile(latencies, 50), p99: percentile(latencies, 99), max: latencies.at(-1) ?? NaN, samples: latencies.length },

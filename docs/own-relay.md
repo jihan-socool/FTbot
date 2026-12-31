@@ -82,6 +82,9 @@ Everything lives under `/opt/ftbot-relay`, and `relay.sh` (in `relay/deploy/`) d
 | `live/.env`, `live/relay.env` | this host's settings, mode 0600, outside Git, every image and every release |
 | `state/` | what runs now and what ran before (image, image ID, settings revision), the settings each ran with, a history |
 
+The image holds one program, `ftbot-relay`, and nothing else: no Node.js, no shell. Building it
+on the server takes Docker and Git, not Go.
+
 The relay runs only an image `relay.sh build` made from one commit, `ftbot-relay:sha-<commit>`: never `latest`, the
 repository's root `Dockerfile`, `ghcr.io/jihan-socool/ftbot` or the original project's images. A build is made from a
 clean export of `relay/` at that commit, so nothing untracked or secret is in it.
@@ -297,6 +300,39 @@ awake** stops the Mac sleeping while FTbot runs.
 FTbot moves to another Mac or gets a new relay key, and for a phone paired before the relay was set up. An upgrade, a
 restart, a rollback or a new metrics token needs none.
 
+### Coming from the Node relay
+
+Until January 2027 the relay was a Node.js program. The one built now is a single Go program that takes the same
+settings, speaks the same protocol and answers on the same port, so moving to it is the ordinary upgrade above: phones
+stay paired and reconnect by themselves within a few seconds. `relay.sh rollback` goes back to the Node image, which
+Docker keeps, with its own health check. A server that runs more than one relay is upgraded one whole relay at a time:
+a Mac and its phone must meet on the same one.
+
+`relay_event_loop_lag_p99_seconds` and `relay_event_loop_lag_max_seconds` keep their names and now say how late a timer
+ran in the Go program. `process_heap_used_bytes` is the Go heap.
+
+### Without Docker
+
+The same program runs under systemd, behind a reverse proxy the host already has (step 3, B). There is no installer yet,
+and `relay.sh` does not manage it: you check, switch and roll back by hand.
+
+1. On GitHub, open the newest **CI** run on `main` that ran the relay's checks and download `ftbot-relay-linux-x64` or
+   `ftbot-relay-linux-arm64`. GitHub keeps it for 14 days. Copy its files to the server and, in that folder, check them:
+   `sha256sum -c SHA256SUMS`.
+2. Install the program, the unit and the settings (the same `relay.env` as in step 3):
+
+   ```sh
+   install -m 755 ftbot-relay /usr/local/bin/ftbot-relay
+   install -m 644 ftbot-relay.service /etc/systemd/system/ftbot-relay.service
+   install -D -m 600 relay.env /etc/ftbot-relay/relay.env
+   systemctl daemon-reload && systemctl enable --now ftbot-relay
+   curl http://127.0.0.1:8080/healthz
+   ```
+
+To upgrade, keep the old program (`cp /usr/local/bin/ftbot-relay /usr/local/bin/ftbot-relay.previous`), install the new
+one and run `systemctl restart ftbot-relay`. To go back, install the previous one the same way. Logs:
+`journalctl -u ftbot-relay -f`.
+
 ### Coming from the earlier layout
 
 A relay started with `docker compose up -d` in `relay/deploy/` of a clone keeps running as it is. To move it under
@@ -317,5 +353,5 @@ deployment fails, `relay.sh` starts the earlier relay again from its own folder,
 | The QR code has no relay row, or Settings asks you to sign in for Anywhere | The desktop app is older than the relay of your own: install a new build (step 4). |
 | The phone connects at home but not away | The phone was paired before the relay was set up: pair it again (step 5). |
 | You moved FTbot to a new Mac | Run step 2 there, deploy its new `RELAY_TOKEN_KEYS` line (Keep it running, Change settings), and pair the phone again. |
-| You want to know the relay's limits | See Keep it running, Limits (`relay/src/config.ts`). |
+| You want to know the relay's limits | See Keep it running, Limits (`relay/go/config.go`). |
 | `relay.sh deploy` says the candidate did not answer | Nothing was changed. `relay.sh` printed the candidate's last log lines: usually a malformed `RELAY_TOKEN_KEYS` or a `RELAY_METRICS_TOKEN` shorter than 32 characters. |

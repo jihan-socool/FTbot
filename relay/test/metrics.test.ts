@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { bearerMatches, Metrics } from "../src/metrics.ts";
-import { sleep, splicedPair, startTestRelay } from "./helpers.ts";
+import { sleep, splicedPair, startTestRelay, until } from "./helpers.ts";
 
 const value = (text: string, name: string) => Number(new RegExp(`^${name.replace(/[{}"]/g, "\\$&")} (\\S+)$`, "m").exec(text)?.[1]);
 
@@ -86,11 +86,7 @@ describe("metrics", () => {
     try {
       const { host, phone, data } = await splicedPair(t.url, t.key);
       const day = new Date().toISOString().slice(0, 10);
-      const scrape = async () => {
-        const response = await fetch(`http://127.0.0.1:${t.relay.port}/metrics`, { headers: { authorization: `Bearer ${"m".repeat(40)}` } });
-        return response.text();
-      };
-      let text = await scrape();
+      let text = await t.scrape();
       assert.equal(value(text, "relay_sessions_spliced"), 1);
       assert.equal(value(text, `relay_hosts_connected_peak{day="${day}"}`), 1);
       assert.equal(value(text, `relay_sessions_spliced_peak{day="${day}"}`), 1);
@@ -98,9 +94,8 @@ describe("metrics", () => {
       phone.ws.close(1000);
       await data.closeCode();
       host.control.ws.close();
-      const until = performance.now() + 2_000;
-      while (t.relay.ctx.hosts.connected > 0 && performance.now() < until) await sleep(20);
-      text = await scrape();
+      await until(async () => (await t.metric("relay_hosts_connected")) === 0, 2_000, "the host to be gone");
+      text = await t.scrape();
       assert.equal(value(text, "relay_sessions_spliced"), 0);
       assert.equal(value(text, "relay_hosts_connected"), 0);
       assert.equal(value(text, `relay_sessions_spliced_peak{day="${day}"}`), 1);

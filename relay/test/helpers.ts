@@ -1,12 +1,11 @@
 import { spawn, type ChildProcess } from "node:child_process";
 import { generateKeyPairSync, randomBytes, sign, type KeyObject } from "node:crypto";
 import { once } from "node:events";
+import { performance } from "node:perf_hooks";
 import { fileURLToPath } from "node:url";
 import { WebSocket } from "ws";
-import { DEFAULT_LIMITS, type Limits, type RelayConfig } from "../src/config.ts";
+import type { Limits } from "../src/config.ts";
 import type { LogEvent } from "../src/log.ts";
-import { startRelay, type Relay } from "../src/server.ts";
-import { parseTokenKeys } from "../src/token.ts";
 import { sha256, SUBPROTOCOL } from "../src/wire.ts";
 
 export const RELAY_DIR = fileURLToPath(new URL("..", import.meta.url));
@@ -150,28 +149,57 @@ export class Client {
 }
 
 export interface TestRelay {
-  relay: Relay;
+  proc: ChildProcess;
   url: string;
+  httpUrl: string;
   key: TestKey;
-  logs: LogEvent[];
+  logs: () => LogEvent[];
+  /** The metric's value at this moment, 0 while the relay has not counted it. `labels` as rendered: `code="4404"`. */
+  metric: (name: string, labels?: string) => Promise<number>;
+  scrape: () => Promise<string>;
   stop: () => Promise<void>;
 }
 
-/** A relay in this process on a free port, with `limits` overriding the spec values. */
-export async function startTestRelay(limits: Partial<Limits> = {}, options: { wallSeconds?: () => number; key?: TestKey; phoneOrigins?: string[] } = {}): Promise<TestRelay> {
+const METRICS_TOKEN = "m".repeat(40);
+
+/** A relay of its own on a free port, with `limits` overriding the spec values. */
+export async function startTestRelay(limits: Partial<Limits> = {}, options: { key?: TestKey; phoneOrigins?: string[] } = {}): Promise<TestRelay> {
   const key = options.key ?? testKey();
-  const logs: LogEvent[] = [];
-  const config: RelayConfig = {
-    node: "relay1",
-    host: "127.0.0.1",
-    port: 0,
-    tokenKeys: parseTokenKeys(keysJson(key)),
-    metricsToken: "m".repeat(40),
-    phoneOrigins: new Set(options.phoneOrigins),
-    limits: { ...DEFAULT_LIMITS, ...limits },
+  const relay = await spawnRelay({
+    RELAY_NODE: "relay1",
+    RELAY_TOKEN_KEYS: keysJson(key),
+    RELAY_METRICS_TOKEN: METRICS_TOKEN,
+    RELAY_PHONE_ORIGINS: (options.phoneOrigins ?? []).join(","),
+    RELAY_TEST_LIMITS: JSON.stringify(limits),
+  }, "test/node-relay.ts");
+  const scrape = async () => (await fetch(`${relay.httpUrl}/metrics`, { headers: { authorization: `Bearer ${METRICS_TOKEN}` } })).text();
+  return {
+    proc: relay.proc,
+    url: relay.url,
+    httpUrl: relay.httpUrl,
+    key,
+    logs: () => relay.stdout().split("\n").filter(Boolean).map((line) => JSON.parse(line)),
+    metric: async (name, labels) => metricValue(await scrape(), labels ? `${name}{${labels}}` : name) ?? 0,
+    scrape,
+    stop: async () => {
+      await relay.stop();
+      // The race detector of a Go build reports here, and a relay has nothing else to say on stderr.
+      if (relay.stderr()) throw new Error(relay.stderr());
+    },
   };
-  const relay = await startRelay(config, { log: (event) => logs.push(event), wallSeconds: options.wallSeconds });
-  return { relay, url: `ws://127.0.0.1:${relay.port}`, key, logs, stop: () => relay.close() };
+}
+
+export function metricValue(text: string, series: string): number | undefined {
+  const line = text.split("\n").find((candidate) => candidate.startsWith(`${series} `));
+  return line === undefined ? undefined : Number(line.slice(series.length + 1));
+}
+
+export async function until(check: () => boolean | Promise<boolean>, timeoutMs: number, what: string): Promise<void> {
+  const stop = performance.now() + timeoutMs;
+  while (!(await check())) {
+    if (performance.now() > stop) throw new Error(`timed out waiting for ${what}`);
+    await sleep(20);
+  }
 }
 
 export interface SpawnedRelay {
@@ -184,9 +212,11 @@ export interface SpawnedRelay {
   stop: () => Promise<void>;
 }
 
-/** `node src/main.ts` as a child process, configured only through its environment. */
-export async function spawnRelay(env: Record<string, string>): Promise<SpawnedRelay> {
-  const proc = spawn(process.execPath, ["--disable-warning=ExperimentalWarning", "src/main.ts"], {
+/** The relay under test as a child process, configured only through its environment: the program `RELAY_BIN` names, or
+ * `nodeEntry` run by Node. */
+export async function spawnRelay(env: Record<string, string>, nodeEntry = "src/main.ts"): Promise<SpawnedRelay> {
+  const [command, args] = process.env.RELAY_BIN ? [process.env.RELAY_BIN, []] : [process.execPath, ["--disable-warning=ExperimentalWarning", nodeEntry]];
+  const proc = spawn(command, args, {
     cwd: RELAY_DIR,
     env: { PATH: process.env.PATH ?? "", RELAY_HOST: "127.0.0.1", RELAY_PORT: "0", ...env },
     stdio: ["ignore", "pipe", "pipe"],
@@ -241,6 +271,9 @@ export async function fakeHost(url: string, key: TestKey, adms: Buffer[] = [], h
   const hello = await control.json();
   const admit = (list: Buffer[]) => control.send({ t: "admit", set: list.map((adm) => sha256(adm).toString("base64url")) });
   admit(adms);
+  // A phone dials on another connection, which the relay may read first. The answer to a refresh comes after the set.
+  control.send({ t: "auth", v: 1, token });
+  await control.json();
   const acceptPhone = async () => {
     const open = await control.json();
     if (open.t !== "open") throw new Error(`expected open, got ${JSON.stringify(open)}`);
