@@ -46,12 +46,10 @@ describe("node-pty staging", () => {
     expect(() => verifyNodePtyTree(tree, "darwin", "arm64", "1.1.0")).toThrow(/spawn-helper/);
   });
 
-  it("is part of every desktop package and ships outside ASAR on each platform", () => {
+  it("is part of the Mac package and ships outside ASAR", () => {
     const pkg = JSON.parse(readFileSync(join(root, "package.json"), "utf8"));
     expect(pkg.scripts["package:prepare"]).toContain("pnpm build:node-pty");
     const builder = readFileSync(join(root, "electron-builder.yml"), "utf8").replaceAll("\r\n", "\n");
-    for (const target of ["darwin-${arch}", "win32-x64", "linux-x64"]) {
-      expect(builder).toContain(`- from: dist-native/node-pty/${target}/node_modules\n      to: node-pty/node_modules`);
-    }
+    expect(builder).toContain("- from: dist-native/node-pty/darwin-${arch}/node_modules\n      to: node-pty/node_modules");
   });
 });

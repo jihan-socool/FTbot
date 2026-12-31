@@ -242,10 +242,6 @@ to it, the page's cursor and copied text).
   full lane. Pushes to main and merge groups leave it
   out. Linux runs
   under Xvfb so the headed-identity case has a display.
-- On Linux it then builds the server image's `runtime` stage and runs the
-  suites inside it as a non-root user against the image's Chrome for
-  Testing, with `OMB_BROWSER_SANDBOX=0` because the image has no setuid
-  sandbox helper yet.
 - It is advisory, outside the `CI` gate, until it has run green for a while.
 - The latency targets hold wherever Chrome itself can meet them. The suite
   also times Chrome alone in the same run (the same binary started bare and
