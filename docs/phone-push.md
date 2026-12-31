@@ -86,7 +86,7 @@ On iPhone the payload is `{aps: {alert: {title}, sound, thread-id, category,
 interruption-level}, omb: {...}, body: {...}}`. On Android it is a data-only
 FCM message with `title`, `tag`, `channelId`, `categoryId`, `threadIdentifier`
 and `body` (the same fields as JSON), and no message text. The exact shapes are
-in `cloudflare/control-plane/README.md` ("Phone push relay").
+in [the original control plane's README](https://github.com/milind-soni/OpenMausBot/blob/main/cloudflare/control-plane/README.md) ("Phone push relay").
 
 A Live Activity push leaves `alert` unset. An activity `update` that carries
 `alert` lights the screen and pops the activity open in the Dynamic Island,
@@ -232,7 +232,7 @@ until switched on.
   `503 push_unavailable`. Nothing changes for installation callers.
 
 The bodies both sides accept and refuse, and the home's signature, are one
-fixture, `cloudflare/control-plane/test/fixtures/cloud-home-push.json`, which
+fixture, `server/testing/fixtures/cloud-home-push.json`, which
 the Admin holds byte for byte and checks with the same SHA-256.
 
 No credential lives on the home beyond the bootstrap secret it already had,
@@ -323,7 +323,7 @@ FTbot, and which design we keep.
 | The reference app | FTbot |
 | --- | --- |
 | The user's server watches its events and decides | The computer or Cloud (`server/phone-push.ts`) does the same |
-| Hosted relay: holds the APNs and Firebase keys, stores tokens, sends | The control plane's push routes (`cloudflare/control-plane/src/push.ts`) |
+| Hosted relay: holds the APNs and Firebase keys, stores tokens, sends | The control plane's push routes (in the original project) |
 | Server authenticates with an environment credential | The installation credential the computer already has |
 | Device registration goes to the hosted relay, per account | Registration goes to each computer over the phone's existing link, and the computer registers it with the control plane |
 | Live Activity tokens registered, updates and ends by push | The same (`/api/push/activity`, control plane `push/activity`) |
@@ -397,7 +397,7 @@ What the owner provides and does, in order. Nothing here has been done.
    service-account JSON). It needs the Firebase Cloud Messaging API (V1)
    enabled.
 
-**Control plane** (`cloudflare/control-plane/README.md`, "Phone push relay")
+**Control plane** ([the original control plane's README](https://github.com/milind-soni/OpenMausBot/blob/main/cloudflare/control-plane/README.md), "Phone push relay")
 
 5. Apply the D1 migrations `0017_push_platforms.sql` (after `0008`) and
    `0018_push_purpose.sql` (Live Activity and push-to-start tokens). Live

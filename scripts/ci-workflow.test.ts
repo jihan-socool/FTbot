@@ -266,8 +266,7 @@ describe("CI concurrency", () => {
   it("is FTbot's alone: nothing in .github/workflows publishes for the original project or dispatches a publish", () => {
     const files = readdirSync(new URL("../.github/workflows/", import.meta.url)).filter((name) => name.endsWith(".yml")).sort();
     expect(files).toEqual([
-      "build-mac.yml", "ci-stop-closed.yml", "ci.yml", "connector-e2e.yml", "contributors.yml", "docker.yml", "docs.yml", "npm-package.yml",
-      "package-linux.yml", "podman-service.yml", "server-installer.yml", "server-update-e2e.yml",
+      "build-mac.yml", "ci-stop-closed.yml", "ci.yml", "docs.yml", "npm-package.yml",
     ]);
     for (const name of files) {
       const text = readFileSync(new URL(`../.github/workflows/${name}`, import.meta.url), "utf8");
@@ -276,7 +275,7 @@ describe("CI concurrency", () => {
     }
   });
 
-  it.each(["docker.yml", "npm-package.yml", "connector-e2e.yml"])("keeps %s a manual check that publishes nothing, on a version tag too", (name) => {
+  it.each(["npm-package.yml"])("keeps %s a manual check that publishes nothing, on a version tag too", (name) => {
     const text = readFileSync(new URL(`../.github/workflows/${name}`, import.meta.url), "utf8");
     const checks = parse(text);
     expect(checks.on).toEqual({ workflow_dispatch: null });

@@ -53,12 +53,6 @@ OpenClaw's application-specific gateway or unrestricted authorization policy.
 
 ## Windows local control
 
-`pnpm build:cua:win && pnpm smoke:cua-win` on Windows x64 stages the pinned
-0.28.2 executable and matching SDK, loads the packaged native-library bundle,
-starts an embedded host, then proves its child exits after Stop. CI runs this
-on a disposable Windows runner with telemetry disabled and a bounded timeout.
-The smoke does not capture a screen or send input.
-
 Packaging retains the original `cua-driver.exe` for the stdio MCP proxy and
 derives `cua-driver-background.exe` for the embedded daemon. The pinned native
 SDK owns process creation and has no `windowsHide` option. The derived copy
@@ -165,10 +159,7 @@ startup, failed host, cancellation, replacement isolation, shutdown,
 and development binary discovery. It refuses macOS permission imports and any
 unowned daemon launch or foreign-pipe probe. macOS keeps its existing fallback.
 
-Release packaging calls `build:cua:win` automatically. This proves startup and
-transport ownership, not arbitrary Windows input, elevated/UAC screens, or
-background focus behavior; those still require a disposable interactive
-Windows desktop acceptance test.
+FTbot does not package or test a Windows app.
 
 ## Separate native focus issue
 

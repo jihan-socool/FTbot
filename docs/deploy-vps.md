@@ -1,5 +1,9 @@
 # Deploy FTbot on a VPS
 
+> **What FTbot no longer includes.** FTbot is a Mac app with a relay of your own. The Docker image, Compose files, server
+> installers, update scripts and server connector that this guide mentions are not in this repository; they remain in
+> [the original project](https://github.com/milind-soni/OpenMausBot). The steps that run the server with Node still apply.
+
 To keep FTbot and its agents on your current computer and use a VPS only as a
 bot’s remote desktop, see [Bring Your Own VPS](byo-vps.md) and the
 [published setup guide](https://docs.openmausbot.com/docs/computers/byo-vps).

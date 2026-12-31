@@ -9,17 +9,17 @@ import { fileURLToPath } from "node:url";
 // runs it), and the subsets in VITEST_SUBSETS.
 export const SELECTABLE_JOBS = [
   "build", "vitest", "behavior-evals", "packaged-server", "electron-smokes",
-  "foss", "control-plane", "ui-smoke", "browser-identity", "browser-driver", "relay", "phone",
+  "ui-smoke", "browser-identity", "browser-driver", "relay", "phone",
 ];
 
 // The server imports Electron and renderer modules, and the macOS smokes run
 // the packaged server inside Electron, so a server change and a desktop change
 // can affect the same checks.
 const SERVER_CHECKS = [
-  "build", "linux-tests", "host-tests", "behavior-evals", "packaged-server", "foss", "electron-smokes",
+  "build", "linux-tests", "host-tests", "behavior-evals", "packaged-server", "electron-smokes",
   "ui-smoke", "browser-identity", "browser-driver",
 ];
-const EVERY_CHECK = [...SERVER_CHECKS, "control-plane", "relay", "phone"];
+const EVERY_CHECK = [...SERVER_CHECKS, "relay", "phone"];
 
 /** What a pull request's change in each area can affect. */
 export const AREA_CHECKS = {
@@ -29,7 +29,6 @@ export const AREA_CHECKS = {
   "script-tests": ["linux-tests", "host-tests", "ui-smoke", "browser-identity"],
   server: SERVER_CHECKS,
   desktop: SERVER_CHECKS,
-  "control-plane": ["control-plane"],
   // The announcements file and its pictures: static validates them (scripts/check-announcements.mjs), and nothing else
   // reads them but the server's bundled copy, which that check covers.
   announcements: [],
@@ -231,9 +230,8 @@ const AREAS = [
   [/^src\/locales\/(?:(?!en\.json$)[^/]+\.json|[^/]+\.test\.ts)$/, "locales"],
   [/^(?:src|public)\/|^[^/]+-preview\.html$/, "web"],
   [/^companion\/src\/e2e\/vectors\//, "e2e-vectors"],
-  [/^(?:server|shared|packages\/phone-protocol|enterprise|companion|evals|skills|deploy|cloudflare\/composio-broker)\/|^(?:Dockerfile|\.dockerignore|compose\.yaml)$/, "server"],
+  [/^(?:server|shared|packages\/phone-protocol|companion|evals|skills|cloudflare\/composio-broker)\//, "server"],
   [/^(?:electron|build)\/|^(?:electron-builder\.yml|index\.html|rail\.html)$/, "desktop"],
-  [/^cloudflare\/control-plane\//, "control-plane"],
   [/^announcements\//, "announcements"],
   [/^relay\//, "relay"],
   [/^phone\//, "phone"],
@@ -255,7 +253,7 @@ export const FULL_SCOPE = { areas: ["everything"], checks: [...EVERY_CHECK].sort
 export const MAIN_SCOPE = {
   areas: ["main"],
   checks: [
-    "behavior-evals", "browser-identity", "build", "control-plane", "electron-smokes", "foss", "host-tests", "linux-tests", "packaged-server",
+    "behavior-evals", "browser-identity", "build", "electron-smokes", "host-tests", "linux-tests", "packaged-server",
     "ui-smoke",
   ],
 };
@@ -270,8 +268,8 @@ export function mainScope(files) {
   return relay ? { areas: [...MAIN_SCOPE.areas, "relay"], checks: [...MAIN_SCOPE.checks, "relay"] } : MAIN_SCOPE;
 }
 
-/** A push whose commit already passed the CI gate in the merge queue: only the control-plane checks the broker deploy needs. */
-export const QUEUED_SCOPE = { areas: ["tested in the merge queue"], checks: ["control-plane"] };
+/** A push whose commit already passed the CI gate in the merge queue: nothing left to run beyond static. */
+export const QUEUED_SCOPE = { areas: ["tested in the merge queue"], checks: [] };
 
 /** A pull request's areas and the checks they select, from its changed files. */
 export function selectCiScope(files) {

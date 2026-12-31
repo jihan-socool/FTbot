@@ -7,7 +7,7 @@ icon: DatabaseBackup
 FTbot keeps its application state in its data folder, including configuration, transcripts, message attachments, device pairing state, and the SQLite message store. Where that folder is:
 
 - The desktop app and an npm install: `~/.ftbot` (`OMB_DATA_DIR` names another). In the desktop app, workspaces you add are in `~/.ftbot-profiles/` (`<that folder>-profiles` with `OMB_DATA_DIR`); once this computer's bots have moved to My Cloud, This Mac's (or This PC's) is there too, as `default`, and `~/.ftbot` keeps the copy from before the move.
-- The Docker image: `/data/.ftbot` inside the container, on its `data` volume (named `deploy_data` with path B's `deploy/docker-compose.yml`, `ftbot_data` with the repository's root `compose.yaml`).
+- [The original project's](https://github.com/milind-soni/OpenMausBot) Docker image: `/data/.ftbot` inside the container, on its `data` volume (named `deploy_data` with path B's `deploy/docker-compose.yml`, `ftbot_data` with the repository's root `compose.yaml`).
 - A server set up with the installer: `/opt/ftbot/data/.ftbot` on the server, a folder rather than a volume.
 
 ## Move from the desktop app

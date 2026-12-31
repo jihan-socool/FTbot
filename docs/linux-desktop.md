@@ -1,5 +1,8 @@
 # Ubuntu Desktop
 
+> **FTbot does not build or package a Linux app.** The packages below are [the original project's](https://github.com/milind-soni/OpenMausBot).
+> The Linux code this page describes still runs from source.
+
 FTbot has an Ubuntu 24.04 LTS x86_64 desktop beta. The Electron package embeds the harness server, so
 installed builds do not require Node, pnpm, Swift, or a terminal at runtime. For giving a bot the same kind
 of Linux desktop on your own server instead of this machine, see [byo-vps.md](byo-vps.md).
@@ -39,30 +42,6 @@ Choose one Ubuntu 24.04 x86_64 package from the latest release:
 
 Versioned packages and previous releases remain available on the
 [releases page](https://github.com/milind-soni/OpenMausBot/releases).
-
-## Build packages
-
-Requirements for building from source:
-
-- Ubuntu 24.04 LTS x86_64
-- Node.js 24 or newer
-- pnpm 10.33.0 (Corepack can install the version declared by the project)
-
-```sh
-git clone https://github.com/milind-soni/OpenMausBot.git
-cd FTbot
-corepack enable
-pnpm install --frozen-lockfile
-pnpm package:linux
-```
-
-The build creates:
-
-- `release/FTbot-<version>-amd64.deb`
-- `release/FTbot-<version>-x86_64.rpm`
-- `release/FTbot-<version>-x86_64.AppImage`
-
-The AppImage uses a static runtime and does not require the legacy `libfuse2` package.
 
 ## Install and run
 
@@ -110,19 +89,7 @@ Cloud desktop and Private desktop still work.
 
 ### Arch Linux and EndeavourOS
 
-Arch-based distributions are not an official target. The release AppImage runs there, or you can build a native
-`.pacman` package yourself.
-
-#### Native pacman package
-Releases and CI do not build this package and nothing tests it. Removing it cleans up the launcher and browser
-profile; whether a pacman upgrade re-applies the install steps has not been verified. Build it from source:
-
-```sh
-pnpm package:arch
-sudo pacman -U release/FTbot-<version>-x64.pacman
-```
-
-Replace `<version>` with the built version (for example, `0.1.149`). Then launch `ftbot` from the application launcher or command line.
+Arch-based distributions are not an official target. The release AppImage runs there, and FTbot builds no native package.
 
 #### Portable AppImage
 A minimal Arch install lacks the FUSE helper and some desktop libraries the AppImage needs, so install them first:
@@ -175,13 +142,6 @@ Development mode uses three processes. Keep each command running in its own term
 pnpm dev:server
 pnpm dev
 pnpm dev:desktop
-```
-
-For a package-shaped build without creating `.deb` or AppImage artifacts:
-
-```sh
-pnpm package:linux:dir
-./release/linux-unpacked/ftbot
 ```
 
 ## Agent CLI discovery
@@ -343,27 +303,6 @@ What works, and what doesn't:
   the plugin's input contract.
 - A foreground action you approve moves your keyboard focus and pointer, and does not put them back.
 - Every action still goes through FTbot's approval flow, the same as on Xorg.
-
-## Validate a package change
-
-```sh
-pnpm typecheck
-pnpm test
-pnpm check:electron
-pnpm build:cua:linux          # networked, checksum-pinned staging
-dbus-run-session -- xvfb-run -a pnpm smoke:cua-x11-input
-pnpm package:linux:offline    # CUA staging is offline; builder caches must already be available
-node scripts/verify-linux-package.mjs
-pnpm smoke:linux-package
-```
-
-The verifier checks `.deb` metadata, desktop identity, the exact dormant Cua resource tree and provenance,
-SquashFS/DEB directory modes, runtime path policy, and matching binary hashes across all artifacts. The local smoke
-launches the unpacked app and AppImage without `--no-sandbox`; CI first reproduces a `0.1.7` in-place DEB upgrade and
-then runs the same smoke against `/opt/FTbot/ftbot`. These lanes prove the embedded server and UI are
-usable while an optional Composio broker stalls, verify that an old local-control opt-in is cleared, and assert that
-no Cua executable starts on Xorg or simulated Wayland. Low-level runtime tests retain the future private-daemon
-contract without activating it in a packaged app. Only a real-seat acceptance matrix can authorize re-enablement.
 
 ## Troubleshooting
 

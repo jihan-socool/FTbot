@@ -39,9 +39,8 @@ service prints no pairing QR into its log (the credential would sit in the
 journal); `serve --relay` shows it only at a terminal, and `pair --phone` makes
 one whenever asked.
 
-With Docker, set `OMB_PHONE_RELAY=1` in `.env` (`deploy/docker-compose.yml`,
-the root `compose.yaml` and the compose file the installer writes all pass it to
-the server container), `docker compose up -d`, then:
+With [the original project's](https://github.com/milind-soni/OpenMausBot) Docker setup, which this repository does not
+include, set `OMB_PHONE_RELAY=1` in `.env`, run `docker compose up -d`, then:
 
 ```sh
 docker compose exec omb ftbot login --relay

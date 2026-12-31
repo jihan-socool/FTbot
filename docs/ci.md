@@ -20,9 +20,8 @@ too) into areas, and runs only the jobs some area can affect:
 | locales | `src/locales/*.json` except `en.json`, `src/locales/*.test.ts` | the build, the locale tests: every `src/` test and `scripts/generate-locale.test.mjs` in two Linux shards, with the Electron node tests |
 | web | the rest of `src/`, `public/`, the root `*-preview.html` pages | the build, the eight Linux shards, the renderer smoke |
 | script tests | `scripts/**/*.test.*` | the Linux shards, the renderer smoke, browser identity |
-| server | `server/`, `shared/`, `enterprise/`, `companion/`, `evals/`, `skills/`, `deploy/`, the composio broker, the Dockerfile, and the renderer files the server or a smoke loads | the build, Linux shards, behavior evals, packaged server, open-source edition, the macOS smokes, renderer smoke, browser identity, browser driver |
+| server | `server/`, `shared/`, `companion/`, `evals/`, `skills/`, the composio broker, and the renderer files the server or a smoke loads | the build, Linux shards, behavior evals, packaged server, the macOS smokes, renderer smoke, browser identity, browser driver |
 | desktop | the rest of `electron/`, `build/`, `electron-builder.yml`, `index.html` | the same as server |
-| control plane | `cloudflare/control-plane/` | the control-plane job |
 | announcements | `announcements/`: the cards file, its JSON Schema and pictures | nothing beyond `static`, which validates them |
 | everything | anything else: `.github/` workflows, `package.json`, the lockfile and workspace, tsconfig, vite and vitest config, `third_party/`, `scripts/` code, unknown paths | every job |
 
@@ -55,7 +54,7 @@ sets (`laneOf` in `scripts/ci-scope.mjs`):
 | Event | Lane | What runs |
 | --- | --- | --- |
 | `pull_request` | its areas | the table above, with Linux shards |
-| `push` to main, `merge_group` | main | static (lint and the CI checks), the build, the eight Linux shards with the Electron node tests, the macOS smokes job, behavior evals, the Linux packaged server smoke, the open-source edition, the control plane, the renderer smoke and Linux browser identity; the relay job too when the change can reach it |
+| `push` to main, `merge_group` | main | static (lint and the CI checks), the build, the eight Linux shards with the Electron node tests, the macOS smokes job, behavior evals, the Linux packaged server smoke, the renderer smoke and Linux browser identity; the relay job too when the change can reach it |
 | `schedule` (nightly, 21:17 UTC), `workflow_dispatch` (manual runs) | full | every job on Linux and macOS: also the macOS shards, macOS browser identity, the browser driver on both |
 
 The main lane runs Linux and one macOS job. The macOS shards and every smoke
@@ -79,7 +78,7 @@ runners.
   that check a replaced run's code would never be tested. Every other push runs
   the main lane.
 - A push whose commit already passed the `CI` gate in a merge group runs only
-  the control-plane job. The merge queue lands
+  `static`. The merge queue lands
   its group's own commit, so the merge group's run tested exactly what the push
   brings; `ci-scope.mjs` reads that run's gate job, which can pass before the
   run's last job has finished.
@@ -347,7 +346,7 @@ JSON
 
 `ci-stop-closed.yml` only cancels a closed PR's own group (`ci-pr-<n>`), so it
 never touches a merge group's run. The push that lands a group's commit runs
-only the control-plane job, because the merge group already tested that exact
+only `static`, because the merge group already tested that exact
 commit. To turn the queue off, remove the **Require
 merge queue** rule; nothing in the workflow needs to change.
 
