@@ -20,7 +20,7 @@ const CURRENCIES: Readonly<Record<string, readonly [ratio: number, places: numbe
 };
 
 export const currencySupported = (currency: string): boolean => Object.hasOwn(CURRENCIES, currency);
-export const currencyPlaces = (currency: string): number => CURRENCIES[currency]?.[1] ?? 0;
+const currencyPlaces = (currency: string): number => CURRENCIES[currency]?.[1] ?? 0;
 
 /** Whole smallest units, so sums and comparisons never round. */
 export function minorUnits(money: TikTokMoney): bigint {

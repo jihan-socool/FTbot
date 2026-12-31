@@ -20,7 +20,7 @@ const asking: Card = {
   recommendationId: "rec-1", phase: "asking", goal: "views", account: "Fixture Studio", runDays: 2, rationale: "It holds people longer than usual.",
   post: { id: "1", url: "https://www.tiktok.com/@fixture_studio/video/1", title: "Behind the scenes", publishedAt: at, durationSec: 20 }, observedAt: at,
   counts: { views: 9000, likes: 720, comments: null, shares: 90 }, evidence: [{ metric: "completionRate", value: 0.48, baseline: 0.31, ratio: 1.55, sample: 10 }],
-  ask: { currency: "USD", minimum: "40", precision: 2 },
+  ask: { currency: "USD", minimum: "40" },
 };
 const plan: TikTokPlanView = {
   proposalId: "7b0f8a52-6a43-4a5e-9a3e-0f7f3c1f2a11", revision: 2, digest: "abc", expiresAt: at, action: "launch", advertiser: { id: "700", name: "Fixture Ads" }, identity: { name: "Fixture Studio" },

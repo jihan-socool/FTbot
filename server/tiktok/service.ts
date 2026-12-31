@@ -9,7 +9,7 @@ import { checkEligibility, isTemporary, type Eligibility } from "./eligibility.t
 import { TikTokError, type TikTokReads } from "./gateway.ts";
 import { coversSpend, type TikTokLauncher } from "./launcher.ts";
 import { assess, inWindow, type Assessment, type PostHistory, type TikTokPost } from "./metrics.ts";
-import { costPer, currencyPlaces, minimumTotal, minorUnits, overBalance, readAmount } from "./money.ts";
+import { costPer, minimumTotal, minorUnits, overBalance, readAmount } from "./money.ts";
 import { campaignName, objectiveFor, planTimes, planView, type TikTokPlan } from "./plan.ts";
 import { readAdvertiser, readPaid, readPosts, type Advertiser } from "./provider.ts";
 import type { TikTokSettingsStore } from "./settings.ts";
@@ -103,7 +103,7 @@ export function createTikTokService(deps: TikTokServiceDeps) {
     }
     const { currency } = found.advertiser;
     card.phase = "asking";
-    card.ask = { currency, minimum: minimumTotal(currency, runDays), precision: currencyPlaces(currency) };
+    card.ask = { currency, minimum: minimumTotal(currency, runDays) };
     delete card.blocker;
   }
 
@@ -492,7 +492,6 @@ export function createTikTokService(deps: TikTokServiceDeps) {
     /** The questions waiting for an amount in this chat. */
     pending: (threadId: string, operator: string): Recommendation[] =>
       store.open().filter((one) => !one.promotion && one.messageId && one.threadId === threadId && one.operator === operator && (one.card.phase === "asking" || one.card.phase === "review")),
-    byMessage: store.byMessage,
 
     /** The goal, account or audience changed: open questions were about the old one. Running ads are left alone. */
     withdrawOpen(blocker?: TikTokBlocker): void {
@@ -506,5 +505,3 @@ export function createTikTokService(deps: TikTokServiceDeps) {
     redraw: draw,
   };
 }
-
-export type TikTokService = ReturnType<typeof createTikTokService>;

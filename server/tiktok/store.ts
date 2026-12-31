@@ -158,10 +158,6 @@ export function openTikTokStore(dataDir: string) {
       const row = db.prepare("SELECT json FROM recommendations WHERE scope = ? AND open = 1").get(scopeKey(scope));
       return row ? json<Recommendation>(row) : undefined;
     },
-    byMessage: (messageId: string): Recommendation | undefined => {
-      const row = db.prepare("SELECT json FROM recommendations WHERE json_extract(json, '$.messageId') = ?").get(messageId);
-      return row ? json<Recommendation>(row) : undefined;
-    },
 
     /** Not asked about again before `until`, or ever while it is null. */
     suppress(scope: Scope, title: string, until: number | null): void {

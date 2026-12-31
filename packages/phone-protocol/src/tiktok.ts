@@ -105,7 +105,7 @@ export interface TikTokCard {
   rationale: string;
   runDays: number;
   /** The advertiser's currency and the least TikTok takes for this run; absent while money cannot be asked for. */
-  ask?: { currency: string; minimum: string; precision: number };
+  ask?: { currency: string; minimum: string };
   /** Goal → objective, shown before the amount so a substitute is never a surprise. */
   objective?: { objective: TikTokObjective; optimization: TikTokOptimization; substitute?: true };
   blocker?: TikTokBlocker;
