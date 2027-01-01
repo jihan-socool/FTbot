@@ -20,9 +20,7 @@ release
 .wrangler/
 .dev.vars
 .dev.vars.*
-!cloudflare/control-plane/.dev.vars.example
 cloudflare/composio-broker/worker-configuration.d.ts
-cloudflare/control-plane/worker-configuration.d.ts
 .claude/worktrees/
 .vercel/
 .pi/
@@ -35,14 +33,7 @@ cloudflare/control-plane/worker-configuration.d.ts
 *.keystore
 *.p12
 
-# per-tenant deploy settings (see deploy/.env.example)
-deploy/.env
 # the relay's live settings: relay/deploy/.env.example and relay.env.example
 relay/deploy/.env
 relay/deploy/relay.env
-# update.sh's journal, log and the settings it keeps for a rollback
-deploy/.update/
-deploy/podman/.env
-deploy/podman/.env.*
-!deploy/podman/.env.example
 /.env

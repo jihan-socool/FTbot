@@ -3,7 +3,7 @@
 // walking up to ./node_modules.
 import { execFile, spawn } from "node:child_process";
 import assert from "node:assert/strict";
-import { cpSync, existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { cpSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { dirname, isAbsolute, join, resolve } from "node:path";
@@ -162,16 +162,6 @@ writeFileSync(
     "console.log(JSON.stringify({ resolved: SPAWNED_PROXIES, missing }));",
   ].join("\n"),
 );
-
-// The packaged tree carries the bundled enterprise layer inside the server
-// root, or a licensed install silently runs the open-source edition.
-const layerShipped = existsSync(join(staging, "server", "enterprise", "server", "index.js"));
-let editionReport = null;
-if (listening) {
-  try {
-    editionReport = await (await fetch(`http://127.0.0.1:${port}/api/edition`, { signal: AbortSignal.timeout(5_000) })).json();
-  } catch (error) { editionReport = { error: String(error) }; }
-}
 
 let proxyReport = null;
 try {
@@ -466,12 +456,6 @@ if (searchReport?.status !== 200 || !Array.isArray(searchReport.body?.hits)) {
   process.exit(1);
 }
 
-if (layerShipped && (!editionReport || editionReport.error || String(editionReport.notice ?? "").includes("no enterprise layer exists"))) {
-  console.error("the packaged server ships an enterprise layer but did not find it:");
-  console.error(JSON.stringify(editionReport, null, 2));
-  process.exit(1);
-}
-
 if (!proxyReport || proxyReport.error || proxyReport.missing.length > 0) {
   console.error("spawned proxy paths do not resolve inside the packaged server dir:");
   console.error(JSON.stringify(proxyReport, null, 2));
@@ -526,5 +510,4 @@ console.log("packaged backup worker exported an encrypted archive ✓");
 console.log("packaged loopback trust gate: health serves, a public mutation is refused at service trust ✓");
 if (launcherReport) console.log("packaged container launcher ran the server as its child and stopped it cleanly ✓");
 if (desktopEntryReport) console.log(`packaged desktop entry started the server twice on its compile cache (${desktopEntryReport.starts[0].cached.length} entries) ✓`);
-if (layerShipped) console.log("packaged server found its enterprise layer inside the server dir ✓");
 if (browserBundle) console.log(`packaged browser discovered without installation; access on by default ✓ ${JSON.stringify(browserReport)}`);

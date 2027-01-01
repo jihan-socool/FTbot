@@ -1,5 +1,5 @@
-import { spawn, spawnSync } from "node:child_process";
-import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { spawn } from "node:child_process";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { hostname, tmpdir } from "node:os";
 import { join, relative } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -448,37 +448,6 @@ it("refuses a fallback CA setting the edge's config would read as more", () => {
   expect(edgeCertIssuers({})).toBe("");
 });
 
-// `caddy validate` on the real template with what the launcher writes. Needs a Caddy: OMB_CADDY_BIN or one on the PATH (the
-// image's own 2.10.2 runs the same check at build, in the Dockerfile). Skipped when there is none.
-const caddyBin = process.env.OMB_CADDY_BIN || (spawnSync("caddy", ["version"], { stdio: "ignore" }).status === 0 ? "caddy" : "");
-it.skipIf(!caddyBin)("renders a Caddyfile.tls that Caddy accepts, with Let's Encrypt alone unless the setting is there", () => {
-  const dir = directory();
-  for (const file of ["Caddyfile.tls", "edge-routes.caddy"]) copyFileSync(join(import.meta.dirname, "../deploy/fly", file), join(dir, file));
-  const base = { PATH: "/usr/bin:/bin", HOME: dir, XDG_DATA_HOME: join(dir, "data"), XDG_CONFIG_HOME: join(dir, "config"), OMB_CLOUD_PUBLIC_HOST: "validate.example.com",
-    OMB_CLOUD_EDGE_STORAGE: join(dir, "edge"), OMB_CLOUD_EDGE_TRUSTED_PROXIES: "", OMB_CLOUD_EDGE_CLIENT_IP_HEADER: "X-Forwarded-For", OMB_CLOUD_EDGE_HOLD: "0s" };
-  const run = (command: string, issuers?: string) => {
-    const result = spawnSync(caddyBin, [command, "--config", join(dir, "Caddyfile.tls"), "--adapter", "caddyfile"], { encoding: "utf8", env: { ...base, ...(issuers === undefined ? {} : { OMB_CLOUD_EDGE_CERT_ISSUERS: issuers }) } });
-    expect(result.status, result.stderr).toBe(0);
-    return result;
-  };
-  const issuersOf = (issuers?: string) => (JSON.parse(run("adapt", issuers).stdout) as { apps: { tls?: { automation?: { policies?: { issuers?: unknown[] }[] } } } }).apps.tls?.automation?.policies?.[0]?.issuers;
-  // Unset and empty: the same config as today, and it validates.
-  expect(issuersOf()).toBeUndefined();
-  expect(issuersOf("")).toBeUndefined();
-  expect(issuersOf(edgeCertIssuers({}))).toBeUndefined();
-  run("validate"); run("validate", "");
-  // A formatting warning would come at every boot of every home.
-  for (const issuers of [undefined, ""]) expect(run("adapt", issuers).stderr).not.toMatch(/not formatted/);
-  // Set: Let's Encrypt first, with no address, then the fallback with its account's.
-  const rendered = edgeCertIssuers({ OMB_CLOUD_EDGE_ACME_EMAIL: "certs@example.test" });
-  run("validate", rendered);
-  expect(issuersOf(rendered)).toEqual([{ module: "acme" }, { ca: "https://acme.zerossl.com/v2/DV90", email: "certs@example.test", module: "acme" }]);
-  // The live check's setting: the fallback alone.
-  const only = edgeCertIssuers({ OMB_CLOUD_EDGE_ACME_EMAIL: "certs@example.test", OMB_CLOUD_EDGE_ACME_FALLBACK_ONLY: "1" });
-  run("validate", only);
-  expect(issuersOf(only)).toEqual([{ ca: "https://acme.zerossl.com/v2/DV90", email: "certs@example.test", module: "acme" }]);
-});
-
 it("holds requests at the edge while the server starts only when the Admin asked for it (a plan that sleeps)", () => {
   const config = cloudHomeConfiguration(withGateway())!;
   expect(cloudHomeChildEnvironments(config, { ...withGateway(), PATH: "/usr/bin" }, "/data").edge.OMB_CLOUD_EDGE_HOLD).toBe("0s");
@@ -542,64 +511,6 @@ it("the root supervisor runs and trusts only root's code, never the volume's or 
   expect(codeTrustProblem(["/tmp/caddy"], "/data", image({ "/tmp": { uid: 0, mode: 0o41777 } }))).toBeNull();
   expect(codeTrustProblem([...files, "/data/.local/bin/caddy"], "/data", image())).toBe("/data/.local/bin/caddy is on the volume");
   expect(codeTrustProblem(files, "/data", () => { throw new Error("ENOENT"); })).toBe("/usr/local/bin/node cannot be checked");
-});
-
-it("ships an edge and a Fly template that keep the server private", () => {
-  const edgeFile = (name: string) => readFileSync(join(import.meta.dirname, "../deploy/fly", name), "utf8");
-  const caddy = edgeFile("edge-routes.caddy");
-  expect(edgeFile("Caddyfile")).toMatch(/^:8080 \{\n\timport edge-routes\.caddy\n\}\n/m);
-  expect(edgeFile("Caddyfile")).toMatch(/^\tauto_https off$/m);
-  expect(edgeFile("Caddyfile.tls")).toMatch(/^http:\/\/:8080 \{\n\timport edge-routes\.caddy\n\}\n\n\{\$OMB_CLOUD_PUBLIC_HOST\} \{\n\timport edge-routes\.caddy\n\}\n/m);
-  expect(edgeFile("Caddyfile.tunnel")).toMatch(/^:8080 \{\n\timport edge-routes\.caddy\n\}\n\n:8812 \{\n\tbind 127\.0\.0\.1\n\timport edge-routes\.caddy\n\}\n/m);
-  // Only the edge that ends TLS issues certificates, and its issuers are the launcher's to say (edgeCertIssuers).
-  expect(edgeFile("Caddyfile.tls").match(/^\t\{\$OMB_CLOUD_EDGE_CERT_ISSUERS\}$/gm)).toHaveLength(1);
-  for (const config of [edgeFile("Caddyfile"), edgeFile("Caddyfile.tunnel")]) expect(config).not.toContain("OMB_CLOUD_EDGE_CERT_ISSUERS");
-  // The tunnel's listener, on loopback alone, believes Cloudflare's header; :8080 believes only what the launcher says.
-  expect(edgeFile("Caddyfile.tunnel")).toMatch(/^\tservers 127\.0\.0\.1:8812 \{\n\t\ttrusted_proxies static 127\.0\.0\.1\/32\n\t\ttrusted_proxies_strict\n\t\tclient_ip_headers Cf-Connecting-IP\n\t\}$/m);
-  expect(edgeFile("Caddyfile.tunnel").match(/^\s*(?:trusted_proxies|client_ip_headers)\b/gm)).toHaveLength(4);
-  for (const config of [edgeFile("Caddyfile"), edgeFile("Caddyfile.tls"), edgeFile("Caddyfile.tunnel")]) {
-    expect(config.match(/^(?!#)\S[^\n]* \{$/gm)?.length, "every site imports the same routes").toBe(config.match(/^\timport edge-routes\.caddy$/gm)?.length);
-    expect(config).not.toMatch(/reverse_proxy|respond/);
-    // Who may name the client on :8080 and 443, and in which header, is the launcher's to say (edgeClientAddress).
-    expect(config).toMatch(/^\t\ttrusted_proxies static \{\$OMB_CLOUD_EDGE_TRUSTED_PROXIES\}\r?\n\t\ttrusted_proxies_strict\r?\n\t\tclient_ip_headers \{\$OMB_CLOUD_EDGE_CLIENT_IP_HEADER\}\r?\n/m);
-  }
-  for (const config of [edgeFile("Caddyfile"), edgeFile("Caddyfile.tls")]) expect(config.match(/^\s*(?:trusted_proxies|client_ip_headers)\b/gm)).toHaveLength(2);
-  expect(caddy).not.toMatch(/trusted_proxies|client_ip_headers/);
-  const upstreams = [...caddy.matchAll(/reverse_proxy (\S+)/g)].map(match => match[1]);
-  expect(new Set(upstreams)).toEqual(new Set(["127.0.0.1:8799", "127.0.0.1:8800"]));
-  expect(caddy).toMatch(/handle \/hooks\/\* \{\s*reverse_proxy 127\.0\.0\.1:8800 \{/);
-  expect(caddy.match(/127\.0\.0\.1:8800/g)).toHaveLength(1);
-  const homeStart = caddy.indexOf("handle @home {");
-  let homeEnd = homeStart + "handle @home {".length;
-  for (let depth = 1; depth > 0; homeEnd++) depth += caddy[homeEnd] === "{" ? 1 : caddy[homeEnd] === "}" ? -1 : 0;
-  expect(caddy.slice(homeStart, homeEnd)).toContain("handle /hooks/* {");
-  expect(caddy.match(/header_up X-Forwarded-For \{client_ip\}/g)).toHaveLength(upstreams.length);
-  expect(caddy.match(/lb_try_interval 50ms/g)).toHaveLength(upstreams.length);
-  // The root supervisor's code is root's, maus owns only the volume; the image's last step refuses to build otherwise.
-  const dockerfile = readFileSync(join(import.meta.dirname, "../Dockerfile"), "utf8");
-  const image = dockerfile.slice(dockerfile.indexOf("FROM runtime AS cloud-home"), dockerfile.indexOf("FROM runtime AS server"));
-  const check = image.indexOf('untrusted="$(find /app /usr/local/bin/caddy /usr/local/bin/cloudflared \\( ! -user root -o ! -type l -perm /022 \\) -print)"');
-  expect(image.slice(check)).toMatch(/^untrusted=.*\n && if \[ -n "\$untrusted" \]; then .*exit 1; fi \\\n/);
-  expect(check).toBeGreaterThan(image.lastIndexOf("COPY "));
-  expect(check).toBeLessThan(image.indexOf("CMD ["));
-  expect(image).toContain("COPY deploy/fly/Caddyfile deploy/fly/Caddyfile.tls deploy/fly/Caddyfile.tunnel deploy/fly/edge-routes.caddy /app/cloud/");
-  // The build's own Caddy validates Caddyfile.tls as the launcher renders it with a fallback CA.
-  expect(image).toContain('OMB_CLOUD_EDGE_CERT_ISSUERS="$(OMB_CLOUD_EDGE_ACME_EMAIL=validate@example.com node --input-type=module -e \'import { edgeCertIssuers } from "/app/dist-server/cloud-home-start.js"; process.stdout.write(edgeCertIssuers(process.env));\')" caddy validate --config /app/cloud/Caddyfile.tls');
-  // The bot box (server/bot-box) needs bubblewrap and socat in the image; pnpm is what bots' projects ask for.
-  expect(image).toMatch(/apt-get install -y --no-install-recommends [^\n]*\bbubblewrap\b[^\n]*\bsocat\b/);
-  expect(image).toMatch(/npm install -g pnpm@10\.33\.0/);
-  expect(image).toContain("bwrap --version && socat -V");
-  // uvx, so a connector someone runs with it can come along when they move here (server/cloud-connections.ts).
-  expect(image).toMatch(/ARG UV_VERSION=\d+\.\d+\.\d+/);
-  expect(image).toContain("install -m 0755 /tmp/uv-install/uv /tmp/uv-install/uvx /usr/local/bin/");
-  expect(image).toContain('uv --version | grep -qF "uv ${UV_VERSION}"');
-  const fly = readFileSync(join(import.meta.dirname, "../deploy/fly/fly.toml"), "utf8");
-  expect(fly).toMatch(/internal_port = 8080/);
-  expect(fly).toMatch(/destination = "\/data"/);
-  expect(fly).toMatch(/path = "\/api\/health"/);
-  const env = /\[env\]([\s\S]*?)\n\[/.exec(fly)![1];
-  for (const secretKey of ["OMB_CLOUD_BOOTSTRAP_SECRET", "OMB_CLOUD_ADMIN_URL"]) expect(env).not.toMatch(new RegExp(`^\\s*${secretKey}\\s*=`, "m"));
-  expect(fly).not.toContain("OMB_HOSTED_");
 });
 
 it("the Cloud launcher starts the server again when it asks to after a restore or after a crash (with a pause), and only a few times in a row", () => {

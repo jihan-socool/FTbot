@@ -40,14 +40,8 @@ Electron main process
 
 Windows supports **This computer** through the app-owned embedded
 CUA host. It uses a private named pipe and does not adopt a separately running
-Cua driver. The Windows packager checks the SHA-256 of newly downloaded upstream
-ZIPs and checks executable versions against the SDK before staging. Cached,
-native-package and `CUA_DRIVER_PATH` executables receive the version check,
-without that ZIP checksum check. See
-[`scripts/prepare-cua-win.mjs`](../scripts/prepare-cua-win.mjs) and the Windows
-`extraResources` in [`electron-builder.yml`](../electron-builder.yml). The
-Windows CUA host smoke job in [CI](../.github/workflows/ci.yml) exercises the
-staged host and read-only lending. Preview-only screen capture is a separate
+Cua driver. FTbot does not package or test a Windows
+app, so this code only runs from source. Preview-only screen capture is a separate
 capability and is currently unavailable on Windows.
 
 ## Local desktop use: CUA only — Electron owns the driver lifecycle

@@ -413,59 +413,6 @@ jobs:
             if (bad.length) { console.error(`\n${bad.length} required job(s) did not pass: ${bad.map(([job]) => job).join(", ")}`); process.exit(1); }
           '
 
-  foss:
-    needs: static
-    if: contains(needs.static.outputs.jobs, '"foss"')
-    # LICENSING.md promises that deleting enterprise/ leaves a working
-    # open-source edition. Prove it on runtime changes: typecheck, the edition
-    # tests, and a boot that reports "oss" even with a key set.
-    name: open-source edition builds without enterprise/
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: pnpm/action-setup@ff378ebe6b225b0680b81c1ad4498ae0d1d3a5e3 # v6.0.10
-      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
-        with:
-          node-version: 24
-          cache: pnpm
-      - run: pnpm install --frozen-lockfile
-      - name: Delete the enterprise folder
-        run: rm -rf enterprise
-      - run: pnpm typecheck
-      - run: pnpm exec vitest run server/enterprise.test.ts server/brand.test.ts
-      - name: The server boots and reports the open-source edition
-        run: |
-          mkdir -p /tmp/omb-foss/home
-          HOME=/tmp/omb-foss/home OMB_DATA_DIR=/tmp/omb-foss/data OMB_PORT=18797 OMB_WEBHOOK_PORT=18796 \
-            OMB_BROWSER_CONNECTION=/tmp/omb-foss/browser-connection.json OMB_LICENSE_KEY=omb1.not.real \
-            node --experimental-strip-types server/index.ts > /tmp/omb-foss/server.log 2>&1 &
-          for i in $(seq 1 60); do curl -sf http://127.0.0.1:18797/api/health >/dev/null && break; sleep 1; done
-          curl -sf http://127.0.0.1:18797/api/edition | tee /tmp/omb-foss/edition.json; echo
-          grep -q '"edition":"oss"' /tmp/omb-foss/edition.json
-          grep -q 'no enterprise layer exists' /tmp/omb-foss/edition.json
-          kill %1; wait %1 || true
-
-  control-plane:
-    needs: static
-    if: contains(needs.static.outputs.jobs, '"control-plane"')
-    name: control-plane check + workerd tests + dry run
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: pnpm/action-setup@ff378ebe6b225b0680b81c1ad4498ae0d1d3a5e3 # v6.0.10
-      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
-        with:
-          node-version: 24
-          cache: pnpm
-      - run: pnpm install --frozen-lockfile
-      - run: pnpm control-plane:check
-      - run: pnpm control-plane:test
-      - run: pnpm control-plane:dry-run
-
   phone:
     needs: static
     if: contains(needs.static.outputs.jobs, '"phone"')
@@ -643,8 +590,7 @@ jobs:
     # Advisory, outside the CI gate until it has run green for a while: the
     # omb-cdp S4 conformance suites and the new browser's checklist and viewer
     # suites on the runner's own Google Chrome (PRs run Linux; the full lane Linux and macOS; pushes to main and
-    # merge groups leave it out), then on Linux inside the server image's
-    # runtime as a non-root user. Every S4 suite also fails when its trace holds Runtime.enable or
+    # merge groups leave it out). Every S4 suite also fails when its trace holds Runtime.enable or
     # another forbidden CDP method (docs/ci.md).
     name: browser driver S4 (${{ matrix.os }})
     strategy:
@@ -716,18 +662,3 @@ jobs:
       - name: Let the runner's Google Chrome update again
         if: always() && runner.os == 'macOS'
         run: chflags -R nouchg "/Applications/Google Chrome.app"
-      - name: S4 inside the server image's runtime, as its own user
-        # maus, with its real home, as the server runs there. The image's
-        # Chrome for Testing has no setuid sandbox helper yet, so this leg
-        # runs with the operator opt-out; the host legs keep the sandbox.
-        # Vitest writes its bundled config beside it and its cache under
-        # node_modules/.vite, so those two places are opened to maus. It runs
-        # even when the host leg failed: they test different Chromes.
-        if: ${{ !cancelled() && runner.os == 'Linux' }}
-        run: |
-          docker build --target runtime -t omb-runtime:s4 .
-          mkdir -p node_modules/.vite && chmod a+w . node_modules/.vite
-          docker run --rm --init --shm-size=512m --user maus -e CI=true \
-            -e OMB_CDP_CHROME=/opt/ftbot-browser/chrome -e OMB_CDP_HOST=container -e OMB_BROWSER_SANDBOX=0 \
-            -v "$PWD:/src" -w /src omb-runtime:s4 \
-            node node_modules/vitest/vitest.mjs run server/browser/cdp/s4- server/browser/checklist.e2e server/browser/passkey-wall.e2e server/browser/viewers/viewers.e2e server/browser/viewers/stream-v2.e2e --reporter=verbose --silent=false

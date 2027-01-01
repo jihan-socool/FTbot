@@ -1,5 +1,9 @@
 # Self-hosting the FTbot server
 
+> **What FTbot no longer includes.** FTbot is a Mac app with a relay of your own. The Docker image, Compose files, server
+> installers, update scripts and server connector that this guide mentions are not in this repository; they remain in
+> [the original project](https://github.com/milind-soni/OpenMausBot). The steps that run the server with Node still apply.
+
 To keep FTbot and its agents on your current computer and use a VPS only as a
 bot’s remote desktop, see [Bring Your Own VPS](byo-vps.md) and the
 [published setup guide](https://docs.openmausbot.com/docs/computers/byo-vps).
@@ -116,7 +120,7 @@ docker compose exec omb ftbot pair      # Link http://192.168.1.20:8080/pair#cod
 
 Do this only on a machine behind your router. A machine with a public address
 would answer the whole internet over plain http. More options are in
-[the local Compose setup](../deploy/local/README.md).
+[the local Compose setup](https://github.com/milind-soni/OpenMausBot/blob/main/deploy/local/README.md).
 
 ### Docker with your own domain
 
@@ -263,7 +267,7 @@ copy of the data the last update kept is a Podman volume:
 - No HTTPS of its own: put Caddy, a tunnel or Tailscale in front and pass
   `--public-url`.
 - Per-bot Linux desktops (**Local VM**) need the Podman socket, which this
-  install does not mount. [deploy/podman](../deploy/podman/README.md) runs
+  install does not mount. [deploy/podman](https://github.com/milind-soni/OpenMausBot/blob/main/deploy/podman/README.md) runs
   the full stack with them.
 
 Tested on Ubuntu 24.04 (x86-64, Podman 4.9.3), with
@@ -439,7 +443,7 @@ To configure the connection:
 1. Point your chosen name's DNS **A** record at the server's public IPv4 address.
    Add **AAAA** only when IPv6 routes to the same server.
 2. Configure HTTPS with a reverse proxy such as Caddy. The Settings example uses
-   your actual app and webhook ports; the [supplied Caddyfile](../deploy/Caddyfile)
+   your actual app and webhook ports; the [supplied Caddyfile](https://github.com/milind-soni/OpenMausBot/blob/main/deploy/Caddyfile)
    is the reference. Keep OMB listening on loopback, forward the original Host
    and proxy headers, and keep event streams unbuffered. Caddy needs incoming
    ports 80/443 for its usual certificate setup. For containers, follow the
@@ -461,11 +465,11 @@ app's managed phone endpoint.
 ## Docker (with HTTPS on your own domain)
 
 For a single rootless Podman engine running the server, Caddy, and per-bot
-desktops, see the optional [Podman full-stack recipe](../deploy/podman/README.md)
+desktops, see the optional [Podman full-stack recipe](https://github.com/milind-soni/OpenMausBot/blob/main/deploy/podman/README.md)
 for Windows/WSL2 and Linux x64. It is separate from the Docker deployment below.
 
 For local Docker Desktop or private Tailscale access without a public domain,
-use the [local Compose setup](../deploy/local/README.md). It defaults to
+use the [local Compose setup](https://github.com/milind-soni/OpenMausBot/blob/main/deploy/local/README.md). It defaults to
 `http://localhost:8080` and supports optional `.env` overrides.
 
 On Ubuntu, the [installer](deploy-vps.md#quick-start-one-command-on-your-own-domain)
@@ -507,11 +511,11 @@ base the app prints on new hooks because the stack sets
 
 What the stack does, so you can adapt it:
 
-- [`Dockerfile`](../Dockerfile) builds the UI and the self-contained
+- [`Dockerfile`](https://github.com/milind-soni/OpenMausBot/blob/main/Dockerfile) builds the UI and the self-contained
   server bundle, and runs them as an unprivileged user with `HOME=/data`.
   `--build-arg ENGINES="…"` (or `ENGINES=` in `.env`) bakes engine CLIs
   into the image.
-- [`deploy/docker-compose.yml`](../deploy/docker-compose.yml) runs Caddy
+- [`deploy/docker-compose.yml`](https://github.com/milind-soni/OpenMausBot/blob/main/deploy/docker-compose.yml) runs Caddy
   in its own container. It reaches the server over two Unix sockets in a
   shared in-memory volume (`OMB_TUNNEL_SOCKET`, `OMB_WEBHOOK_SOCKET`), so the
   server never binds anything but loopback, and a request that comes through
@@ -519,7 +523,7 @@ What the stack does, so you can adapt it:
   server's network instead; then a server container restarted on its own (a
   crash, `docker compose restart`, `stop omb`) came back in a new network and
   left Caddy refusing HTTPS in the old one while both showed healthy.
-- [`deploy/Caddyfile`](../deploy/Caddyfile) terminates TLS and forwards
+- [`deploy/Caddyfile`](https://github.com/milind-soni/OpenMausBot/blob/main/deploy/Caddyfile) terminates TLS and forwards
   the real `Host` plus `X-Forwarded-For`/`X-Forwarded-Proto`; the server's
   own pairing is the login. It adds no password: a Caddy password would
   refuse clients that send their own `Authorization` header. For a second
@@ -1341,7 +1345,7 @@ Then start with `serve --public-url https://your.domain` (or set
 `OMB_PUBLIC_URL=https://your.domain`) so pairing links, and
 `OMB_WEBHOOK_PUBLIC_URL=https://your.domain` so hook URLs, are printed with
 the public address. `serve` checks the address answers as this server and
-says so on its Reach line. [`deploy/Caddyfile`](../deploy/Caddyfile)
+says so on its Reach line. [`deploy/Caddyfile`](https://github.com/milind-soni/OpenMausBot/blob/main/deploy/Caddyfile)
 is the reference implementation.
 
 ## Opening a desktop from another device

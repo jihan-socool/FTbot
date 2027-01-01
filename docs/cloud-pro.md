@@ -1,5 +1,9 @@
 # OMB Cloud: the home machine
 
+> **FTbot does not run this service.** FTbot switches the original cloud off. The `Dockerfile` and the `deploy/fly/` files
+> named here are not in this repository; they remain in [the original project](https://github.com/milind-soni/OpenMausBot). The server code this page describes
+> is still here.
+
 OMB Cloud (the Starter, Pro and Max plans) gives one person an always-on
 FTbot server of their own (a plan may instead sleep when idle: see
 [Sleeping homes](#sleeping-homes-the-power-read-and-the-sleep-handshake)). The plans differ in machine size, disk and

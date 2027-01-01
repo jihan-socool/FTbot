@@ -49,11 +49,8 @@ any other way needs the same command, or `server/data-format.test.ts` fails on t
 
 ## What is not released here
 
-- **Windows and Linux desktop builds.** None are built. `package-linux.yml` stays as a manual check.
-- **The self-hosted Linux server, its installers and its `stable` channel.** The deploy tests (`server-installer.yml`,
-  `server-update-e2e.yml`, `podman-service.yml`) run only by hand and still start the original project's server images
-  (`ghcr.io/milind-soni/openmausbot`), so they fail against FTbot's health checks until FTbot has server images of
-  its own. `scripts/stable-channel.mjs` and `deploy/update.sh` keep reading the `stable.json` record those tests use.
+- **Windows and Linux desktop builds.** None are built, and this repository no longer packages them.
+- **The self-hosted Linux server.** This repository has no server image, installer or update script.
 - **The phone relay.** It is versioned and built on its own: see [Phones through a relay of your own](own-relay.md).
 - **The iPhone app.** See [phone/README.md](../phone/README.md).
 
