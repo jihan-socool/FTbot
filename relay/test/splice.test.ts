@@ -22,8 +22,8 @@ describe("limits that need a short clock", () => {
       let rate: number;
       try {
         const stopAt = performance.now() + 6_000;
-        while (t.relay.ctx.metrics.count("relay_throttled_sessions_total") === 0 && performance.now() < stopAt) await sleep(20);
-        assert.equal(t.relay.ctx.metrics.count("relay_throttled_sessions_total"), 1);
+        while ((await t.metric("relay_throttled_sessions_total")) === 0 && performance.now() < stopAt) await sleep(20);
+        assert.equal(await t.metric("relay_throttled_sessions_total"), 1);
         await sleep(300);
         const before = bytes;
         await sleep(2_000);
@@ -33,7 +33,7 @@ describe("limits that need a short clock", () => {
       }
       assert.ok(rate < throttleBps * 1.5, `${Math.round(rate / 1e6)} Mbit/s after the throttle`);
       assert.ok(rate > throttleBps * 0.3, `${Math.round(rate / 1e6)} Mbit/s: the session must keep moving`);
-      assert.ok(t.logs.some((event) => event.ev === "throttle"));
+      assert.ok(t.logs().some((event) => event.ev === "throttle"));
       for (const client of [phone, data, host.control]) client.ws.terminate();
     } finally {
       await t.stop();
@@ -49,8 +49,8 @@ describe("limits that need a short clock", () => {
       assert.equal(await data.closeCode(), Close.Limited);
       const next = await phoneHello(t.url, host.hidText, adm);
       assert.equal(await next.closeCode(), Close.Limited);
-      assert.equal(t.relay.ctx.metrics.count("relay_host_budget_exceeded_total"), 1);
-      assert.ok(t.logs.some((event) => event.ev === "budget"));
+      assert.equal(await t.metric("relay_host_budget_exceeded_total"), 1);
+      assert.ok(t.logs().some((event) => event.ev === "budget"));
       host.control.ws.close();
     } finally {
       await t.stop();
@@ -90,9 +90,9 @@ describe("limits that need a short clock", () => {
   });
 
   test("a control socket whose token expires is closed 4401, and its spliced session carries on", async () => {
-    let now = Math.floor(Date.now() / 1000);
-    const t = await startTestRelay({}, { wallSeconds: () => now });
+    const t = await startTestRelay();
     try {
+      const now = Math.floor(Date.now() / 1000);
       const adm = randomBytes(32);
       const hid = randomBytes(16);
       const hidText = hid.toString("base64url");
@@ -106,7 +106,6 @@ describe("limits that need a short clock", () => {
       const data = await Client.open(t.url, "/v1/host/data");
       data.send({ t: "data", v: 1, sid: open.sid, token });
       assert.equal((await phone.json()).t, "ready");
-      now += 2;
       assert.equal(await control.closeCode(4_000), Close.TokenInvalid);
       phone.sendBinary(Buffer.from("after expiry"));
       assert.equal((await data.next()).data.toString(), "after expiry");
@@ -126,7 +125,7 @@ describe("limits that need a short clock", () => {
       const closed = new Promise<number>((resolve) => mute.once("close", (code) => resolve(code)));
       mute.on("message", () => {});
       assert.equal(await closed, 1006);
-      assert.ok(t.relay.ctx.metrics.count("relay_pong_timeouts_total") >= 1);
+      assert.ok((await t.metric("relay_pong_timeouts_total")) >= 1);
       await sleep(1_200);
       assert.equal(host.control.ws.readyState, WebSocket.OPEN);
       host.control.ws.close();
@@ -193,8 +192,8 @@ describe("limits that need a short clock", () => {
       data.ws.close(4000);
       await phone.closed;
       await sleep(50);
-      const line = t.logs.find((event) => event.ev === "session");
-      assert.deepEqual({ ...line, dur_s: 0 }, { ev: "session", hid8: line && "hid8" in line ? line.hid8 : "", dur_s: 0, up: 1_000, down: 3_000, close: 4000 });
+      const line = t.logs().find((event) => event.ev === "session");
+      assert.deepEqual({ ...line, ts: "", node: "", dur_s: 0 }, { ts: "", node: "", ev: "session", hid8: line && "hid8" in line ? line.hid8 : "", dur_s: 0, up: 1_000, down: 3_000, close: 4000 });
       assert.match((line as { hid8: string }).hid8, /^[0-9a-f]{8}$/);
       host.control.ws.close();
     } finally {

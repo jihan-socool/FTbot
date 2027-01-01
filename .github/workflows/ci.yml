@@ -496,7 +496,9 @@ jobs:
     needs: static
     if: contains(needs.static.outputs.jobs, '"relay"')
     # relay/ is its own pnpm root with its own lockfile, so its own checks install only the relay's dependencies. The
-    # nightly run fuzzes the pre-auth path for ten minutes, a pull request for twenty seconds. Then the image as a host
+    # relay a host runs is relay/go; relay/src is the Node relay it replaces, kept to compare with. The same tests drive
+    # both programs, the Go one with its race detector. The nightly run fuzzes the pre-auth path for ten minutes, a pull
+    # request for twenty seconds. x64 also measures the two against each other. Then the image as a host
     # runs it (relay/test/container/rehearse.sh): built from a clean relay/ export by relay/deploy/relay.sh, deployed
     # behind the bundled Caddy with a throwaway CA, checked over the protocol, switched, failed and rolled back. On x64
     # the FTbot server and the reference phone also connect through it, which needs the app's own install.
@@ -512,7 +514,7 @@ jobs:
             runner: ubuntu-24.04-arm
             server: false
     runs-on: ${{ matrix.runner }}
-    timeout-minutes: 30
+    timeout-minutes: 60
     defaults:
       run:
         working-directory: relay
@@ -520,6 +522,10 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: relay/go/go.mod
+          cache-dependency-path: relay/go/go.sum
       - uses: pnpm/action-setup@ff378ebe6b225b0680b81c1ad4498ae0d1d3a5e3 # v6.0.10
         with:
           package_json_file: relay/package.json
@@ -537,6 +543,26 @@ jobs:
       - run: pnpm test
         env:
           RELAY_FUZZ_MS: ${{ github.event_name == 'schedule' && '600000' || '20000' }}
+      - name: The Go relay's format, vet, unit tests and known vulnerabilities
+        working-directory: relay/go
+        run: |
+          test -z "$(gofmt -l . | tee /dev/stderr)"
+          go mod tidy -diff
+          go vet ./...
+          go vet -tags relaytest ./...
+          go test -race ./...
+          go run golang.org/x/vuln/cmd/govulncheck@v1.11.0 ./...
+      - name: The same tests against the Go relay, with the race detector
+        run: |
+          go build -C go -race -tags relaytest -o "$RUNNER_TEMP/ftbot-relay-race" .
+          RELAY_BIN="$RUNNER_TEMP/ftbot-relay-race" pnpm test:program
+        env:
+          RELAY_FUZZ_MS: ${{ github.event_name == 'schedule' && '600000' || '20000' }}
+      - name: Node and Go with the same traffic
+        if: matrix.arch == 'x64'
+        run: |
+          CGO_ENABLED=0 go build -C go -trimpath -ldflags="-s -w" -o "$RUNNER_TEMP/ftbot-relay" .
+          RELAY_BIN="$RUNNER_TEMP/ftbot-relay" pnpm compare --seconds 30 --trials 3
       - name: The app's own install, for its server
         if: matrix.server
         working-directory: .
@@ -548,6 +574,18 @@ jobs:
         env:
           OMB_RELAY_SERVER_E2E: ${{ matrix.server && '1' || '' }}
         run: bash relay/test/container/rehearse.sh
+      - name: The program for a host without Docker
+        run: |
+          mkdir -p dist
+          CGO_ENABLED=0 go build -C go -trimpath -ldflags="-s -w" -o ../dist/ftbot-relay .
+          cp deploy/ftbot-relay.service dist/
+          (cd dist && sha256sum ftbot-relay ftbot-relay.service > SHA256SUMS)
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: ftbot-relay-linux-${{ matrix.arch }}
+          path: relay/dist
+          if-no-files-found: error
+          retention-days: 14
 
   ui-smoke:
     needs: static

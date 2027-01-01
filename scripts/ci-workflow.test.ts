@@ -267,7 +267,7 @@ describe("CI concurrency", () => {
     const files = readdirSync(new URL("../.github/workflows/", import.meta.url)).filter((name) => name.endsWith(".yml")).sort();
     expect(files).toEqual([
       "build-mac.yml", "ci-stop-closed.yml", "ci.yml", "connector-e2e.yml", "contributors.yml", "docker.yml", "docs.yml", "npm-package.yml",
-      "package-linux.yml", "podman-service.yml", "server-installer.yml", "server-update-e2e.yml",
+      "package-linux.yml", "podman-service.yml", "relay-soak.yml", "server-installer.yml", "server-update-e2e.yml",
     ]);
     for (const name of files) {
       const text = readFileSync(new URL(`../.github/workflows/${name}`, import.meta.url), "utf8");

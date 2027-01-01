@@ -1,0 +1,39 @@
+# The relay without Docker, behind a reverse proxy the host already runs (docs/own-relay.md).
+[Unit]
+Description=FTbot relay
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+# systemd reads the settings as root, so the file stays 0600 and the relay's own user cannot open it.
+EnvironmentFile=/etc/ftbot-relay/relay.env
+ExecStart=/usr/local/bin/ftbot-relay
+Restart=always
+RestartSec=1
+# The relay tells hosts it is restarting and exits within 5 s of SIGTERM.
+TimeoutStopSec=10
+LimitNOFILE=65536
+
+DynamicUser=yes
+CapabilityBoundingSet=
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectClock=yes
+ProtectControlGroups=yes
+ProtectHostname=yes
+ProtectKernelLogs=yes
+ProtectKernelModules=yes
+ProtectKernelTunables=yes
+RestrictAddressFamilies=AF_INET AF_INET6
+RestrictNamespaces=yes
+RestrictRealtime=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+
+[Install]
+WantedBy=multi-user.target

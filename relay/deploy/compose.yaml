@@ -28,7 +28,7 @@ services:
       driver: journald
       options: { tag: omb-relay }
     healthcheck:
-      test: ["CMD", "/nodejs/bin/node", "-e", "fetch('http://127.0.0.1:8080/healthz').then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1))"]
+      test: ["CMD", "/ftbot-relay", "healthcheck"]
       interval: 15s
       timeout: 3s
       retries: 3

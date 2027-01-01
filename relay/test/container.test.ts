@@ -85,8 +85,9 @@ describe("the relay image behind Caddy", { skip: URL_WSS ? false : "set by test/
     const started = performance.now();
     const restart = new Promise<void>((resolve, reject) =>
       execFile("bash", ["-c", env.RELAY_CONTAINER_RESTART!], (error) => (error ? reject(error) : resolve())));
-    assert.deepEqual(await host.control.json(), V9.relay[3]);
-    assert.equal(await phone.closeCode(), 4503);
+    // A deployment tries the new image on the side before it stops this one.
+    assert.deepEqual(await host.control.json(60_000), V9.relay[3]);
+    assert.equal(await phone.closeCode(60_000), 4503);
     await restart;
     await healthy();
     const back = await fakeHost(URL_WSS, key, [randomBytes(32)], Buffer.from(host.hid));

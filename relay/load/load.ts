@@ -3,6 +3,7 @@
 //
 //   node load/load.ts --hosts 10000 --sessions 1000 --mbps 200 --seconds 60 [--workers 4] [--size 16384]
 //
+// RELAY_BIN=<program> measures that relay instead of the Node one. Steady memory is the median of the second half.
 // Generators run in worker threads of this process; on one machine they compete with the relay for CPU, so the
 // relay's numbers here are an upper bound on its cost.
 import { spawn } from "node:child_process";
@@ -40,8 +41,39 @@ interface WorkerReport {
   sent: number;
   received: number;
   latenciesMs: number[];
+  /** Messages that did not arrive, and messages that arrived out of their turn, as the receiving end saw them. */
+  lost: number;
+  misplaced: number;
   errors: Record<string, number>;
 }
+
+/** One way through one session: the sender numbers its messages and the receiver checks the numbers. */
+class Stream {
+  sent = 0;
+  arrived = 0;
+  misplaced = 0;
+  private next = 0;
+
+  stamp(message: Buffer): Buffer {
+    message.writeDoubleLE(performance.now(), 0);
+    message.writeUInt32LE(this.sent++, STAMP_AT);
+    return message;
+  }
+
+  receive(message: Buffer): number {
+    const number = message.readUInt32LE(STAMP_AT);
+    this.arrived += 1;
+    if (number !== this.next) this.misplaced += 1;
+    this.next = number + 1;
+    return performance.now() - message.readDoubleLE(0);
+  }
+}
+
+const STAMP_AT = 8;
+const MIN_SIZE = STAMP_AT + 4;
+
+/** How long messages already sent may take to arrive once sending stops. */
+const DRAIN_MS = 10_000;
 
 function options(argv: string[]): Options {
   const value = (name: string, fallback: number) => {
@@ -54,7 +86,7 @@ function options(argv: string[]): Options {
     mbps: value("mbps", 50),
     seconds: value("seconds", 30),
     workers: value("workers", Math.max(1, Math.min(4, availableParallelism() - 2))),
-    size: value("size", 16_384),
+    size: Math.max(MIN_SIZE, value("size", 16_384)),
   };
 }
 
@@ -92,7 +124,7 @@ async function inBatches<T>(count: number, batch: number, make: (i: number) => P
 }
 
 async function runWorker(input: WorkerInput): Promise<WorkerReport> {
-  const report: WorkerReport = { hostsUp: 0, sessionsUp: 0, sent: 0, received: 0, latenciesMs: [], errors: {} };
+  const report: WorkerReport = { hostsUp: 0, sessionsUp: 0, sent: 0, received: 0, latenciesMs: [], lost: 0, misplaced: 0, errors: {} };
   const fail = (what: string) => (report.errors[what] = (report.errors[what] ?? 0) + 1);
   const ip = (n: number) => `10.${input.index}.${(n >> 8) & 255}.${n & 255}`;
   const hosts = await inBatches(input.hosts, 100, async (i) => {
@@ -136,13 +168,14 @@ async function runWorker(input: WorkerInput): Promise<WorkerReport> {
   await new Promise<void>((resolve) => parentPort!.once("message", () => resolve()));
 
   const payload = randomBytes(input.size);
-  const onMessage = (data: Buffer) => {
-    report.received += data.length;
-    report.latenciesMs.push(performance.now() - data.readDoubleLE(0));
-  };
-  for (const { phone, data } of sessions) {
-    phone.on("message", onMessage);
-    data.on("message", onMessage);
+  const streams = sessions.flatMap(({ phone, data }) => [{ from: phone, to: data }, { from: data, to: phone }].map((way) => ({ ...way, stream: new Stream() })));
+  let finished = false;
+  for (const { to, stream } of streams) {
+    to.on("message", (message: Buffer) => {
+      report.received += message.length;
+      report.latenciesMs.push(stream.receive(message));
+    });
+    to.on("close", (code) => finished || fail(`session closed ${code}`));
   }
   const tickMs = 20;
   const perTick = (input.bytesPerSecondEachWay * tickMs) / 1000 / Math.max(1, sessions.length);
@@ -159,16 +192,15 @@ async function runWorker(input: WorkerInput): Promise<WorkerReport> {
         resolve();
         return;
       }
-      sessions.forEach(({ phone, data }, i) => {
+      sessions.forEach((_, i) => {
         owed[i]! += perTick;
         const messages = Math.floor(owed[i]! / input.size);
         owed[i]! -= messages * input.size;
         for (let m = 0; m < messages; m++) {
-          for (const ws of [phone, data]) {
-            if (ws.readyState !== WebSocket.OPEN || ws.bufferedAmount > 4 * 1024 * 1024) continue;
-            const message = Buffer.from(payload);
-            message.writeDoubleLE(performance.now(), 0);
-            ws.send(message);
+          for (const { from, stream } of streams.slice(i * 2, i * 2 + 2)) {
+            if (from.readyState !== WebSocket.OPEN || from.bufferedAmount > 4 * 1024 * 1024) continue;
+            const message = stream.stamp(Buffer.from(payload));
+            from.send(message);
             report.sent += message.length;
           }
         }
@@ -176,7 +208,13 @@ async function runWorker(input: WorkerInput): Promise<WorkerReport> {
     }, tickMs);
   });
   clearInterval(progress);
-  await new Promise((resolve) => setTimeout(resolve, 1_000));
+  const inFlight = () => streams.some(({ stream }) => stream.arrived < stream.sent);
+  for (let waited = 0; waited < DRAIN_MS && inFlight(); waited += 100) await new Promise((resolve) => setTimeout(resolve, 100));
+  finished = true;
+  for (const { stream } of streams) {
+    report.lost += stream.sent - stream.arrived;
+    report.misplaced += stream.misplaced;
+  }
   return report;
 }
 
@@ -197,7 +235,8 @@ async function main(): Promise<void> {
   const { publicKey, privateKey } = generateKeyPairSync("ed25519");
   const keyDer = privateKey.export({ format: "der", type: "pkcs8" });
   const bearer = randomBytes(24).toString("base64url");
-  const relay = spawn(process.execPath, ["--disable-warning=ExperimentalWarning", "src/main.ts"], {
+  const [command, args] = process.env.RELAY_BIN ? [process.env.RELAY_BIN, []] : [process.execPath, ["--disable-warning=ExperimentalWarning", "src/main.ts"]];
+  const relay = spawn(command, args, {
     cwd: RELAY_DIR,
     env: {
       PATH: process.env.PATH ?? "",
@@ -248,11 +287,13 @@ async function main(): Promise<void> {
   const started = performance.now();
   for (const worker of workers) worker.postMessage("go");
   let peakRss = before.process_resident_memory_bytes ?? 0;
+  const settledRss: number[] = [];
   let peakLag = 0;
   const sampler = setInterval(async () => {
     const m = await scrape(http, bearer).catch(() => undefined);
     if (!m) return;
     peakRss = Math.max(peakRss, m.process_resident_memory_bytes ?? 0);
+    if (performance.now() - started > opts.seconds * 500) settledRss.push(m.process_resident_memory_bytes ?? NaN);
     peakLag = Math.max(peakLag, m.relay_event_loop_lag_p99_seconds ?? 0);
   }, 2_000);
   const done = await Promise.all(reports);
@@ -273,8 +314,12 @@ async function main(): Promise<void> {
     sessions: done.reduce((sum, r) => sum + r.sessionsUp, 0),
     seconds: Number(wall.toFixed(1)),
     relayedMbps: Number(((forwarded * 8) / wall / 1e6).toFixed(1)),
+    deliveredMbps: Number(((done.reduce((sum, r) => sum + r.received, 0) * 8) / opts.seconds / 1e6).toFixed(1)),
+    lost: done.reduce((sum, r) => sum + r.lost, 0),
+    misplaced: done.reduce((sum, r) => sum + r.misplaced, 0),
     relayCpuCores: Number(cpu.toFixed(3)),
     relayRssMbIdle: Math.round(idle.process_resident_memory_bytes! / 1e6),
+    relayRssMbSteady: Math.round(percentile(settledRss.sort((a, b) => a - b), 50) / 1e6),
     relayRssMbPeak: Math.round(peakRss / 1e6),
     eventLoopLagP99MsPeak: Number((peakLag * 1000).toFixed(1)),
     latencyMs: { p50: percentile(latencies, 50), p99: percentile(latencies, 99), max: latencies.at(-1) ?? NaN, samples: latencies.length },

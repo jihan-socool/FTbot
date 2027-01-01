@@ -1,0 +1,60 @@
+# The relay for longer than CI can wait: an hour of slow readers, replaced hosts and cut sessions, and the Node and Go
+# relays with the same traffic in five-minute trials. Run it from the Actions tab, or put the label relay-soak on a pull
+# request; taking the label off and on again runs it again.
+name: Relay soak
+
+on:
+  workflow_dispatch:
+  pull_request:
+    types: [labeled]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: relay-soak-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  relay:
+    name: ${{ matrix.name }}
+    if: github.event_name != 'pull_request' || github.event.label.name == 'relay-soak'
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: an hour of trouble
+            build: -trimpath -ldflags=-s
+            run: pnpm soak --minutes 60
+          - name: an hour of trouble, with the race detector
+            build: -race
+            run: pnpm soak --minutes 60
+          - name: Node and Go, five-minute trials
+            build: -trimpath -ldflags=-s
+            run: pnpm compare --seconds 300 --trials 3
+    runs-on: ubuntu-24.04
+    timeout-minutes: 100
+    defaults:
+      run:
+        working-directory: relay
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: relay/go/go.mod
+          cache-dependency-path: relay/go/go.sum
+      - uses: pnpm/action-setup@ff378ebe6b225b0680b81c1ad4498ae0d1d3a5e3 # v6.0.10
+        with:
+          package_json_file: relay/package.json
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: 24
+          cache: pnpm
+          cache-dependency-path: relay/pnpm-lock.yaml
+      - run: pnpm install --frozen-lockfile
+      - run: go build -C go ${{ matrix.build }} -o "$RUNNER_TEMP/ftbot-relay" .
+      - run: ${{ matrix.run }}
+        env:
+          RELAY_BIN: ${{ runner.temp }}/ftbot-relay
