@@ -19,6 +19,21 @@ GOOD=ftbot-relay:sha-$COMMIT
 # The last commit whose relay/Dockerfile builds the Node relay.
 NODE_COMMIT=4230a33fe516bcf237b43bbf50ce22d0fd954d0a
 
+# The script uses the names a real deployment has, and removes them at the end. A host that has any of them already runs a
+# relay, or kept something of one, so nothing is touched there.
+in_use() {
+  local path containers volumes
+  for path in /opt/ftbot-relay /etc/ftbot-relay /etc/systemd/system/ftbot-relay.service /usr/local/bin/ftbot-relay; do
+    [[ ! -e $path && ! -L $path ]] || echo "$path"
+  done
+  containers=$(docker ps -aq --filter label=com.docker.compose.project=omb-relay) || return 1
+  volumes=$(docker volume ls -q --filter label=com.docker.compose.project=omb-relay) || return 1
+  [[ -z $containers ]] || echo "container ${containers//$'\n'/, }"
+  [[ -z $volumes ]] || echo "volume ${volumes//$'\n'/, }"
+}
+FOUND=$(in_use) || { echo "rehearse.sh: Docker did not say what runs here, so nothing was started" >&2; exit 1; }
+[[ -z $FOUND ]] || { printf 'rehearse.sh: this host already has a relay, so nothing was started or removed:\n%s\n' "$FOUND" >&2; exit 1; }
+
 step() { printf '\n== %s\n' "$*"; }
 pass() { printf 'PASS %s\n' "$*"; printf '| %s | pass |\n' "$*" >> "$SUMMARY"; }
 fail() {
@@ -70,9 +85,14 @@ break_release() { sed -i.whole 's|^  caddy:$|  caddy:\n    devices: ["/dev/ftbot
 mend_release() { mv "$FTBOT_RELAY_ROOT/releases/${1#ftbot-relay:sha-}/compose.yaml.whole" "$FTBOT_RELAY_ROOT/releases/${1#ftbot-relay:sha-}/compose.yaml"; }
 b64u_public() { openssl pkey -in "$1" -pubout -outform DER | tail -c 32 | base64 -w0 | tr '+/' '-_' | tr -d '='; }
 
+UNIT_INSTALLED=
 cleanup() {
-  sudo systemctl stop ftbot-relay 2>/dev/null || true
-  sudo rm -rf /etc/systemd/system/ftbot-relay.service /etc/ftbot-relay /usr/local/bin/ftbot-relay
+  if [[ -n $UNIT_INSTALLED ]]; then
+    sudo systemctl stop ftbot-relay 2>/dev/null || true
+    sudo rm -f /etc/systemd/system/ftbot-relay.service /etc/ftbot-relay/relay.env /usr/local/bin/ftbot-relay
+    sudo rmdir /etc/ftbot-relay 2>/dev/null || true
+    sudo systemctl daemon-reload || true
+  fi
   [[ -e $FTBOT_RELAY_ROOT/current ]] && docker compose -p omb-relay --project-directory "$FTBOT_RELAY_ROOT/current" \
     -f "$FTBOT_RELAY_ROOT/current/compose.yaml" -f "$LIVE/compose.override.yaml" --env-file "$LIVE/.env" down -v >/dev/null 2>&1 || true
 }
@@ -281,6 +301,7 @@ check_that "settings stay 0600, and the history names revisions, never values" n
 
 step "The same program under systemd, without Docker"
 UNIT_PORT=18081
+UNIT_INSTALLED=1
 sudo install -D -m 755 "$WORK/ftbot-relay" /usr/local/bin/ftbot-relay
 sudo install -D -m 600 "$LIVE/relay.env" /etc/ftbot-relay/relay.env
 echo "RELAY_PORT=$UNIT_PORT" | sudo tee -a /etc/ftbot-relay/relay.env >/dev/null

@@ -2,8 +2,11 @@
 //
 //   RELAY_BIN=<program> node load/compare.ts [--seconds 30] [--trials 3]
 //
-// Fails when the program needs more than half the Node relay's steady memory for one session, delivers less than 95% of
-// its throughput, or loses anything. CPU and latency move too much on a shared machine to fail on, so they are reported.
+// Fails when a message is lost or arrives out of its turn at the receiving end, a session closes, or the program:
+// - needs more than half the Node relay's steady memory for one session;
+// - delivers less than 95% of its throughput;
+// - with 100 sessions, uses more than 110% of its CPU or takes more than 110% of its p99.
+// One session costs too little CPU and time to tell the two apart, so there those are only reported.
 import { execFile } from "node:child_process";
 import { appendFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
@@ -12,7 +15,9 @@ import { promisify } from "node:util";
 interface Summary {
   hosts: number;
   sessions: number;
-  relayedMbps: number;
+  deliveredMbps: number;
+  lost: number;
+  misplaced: number;
   relayCpuCores: number;
   relayRssMbSteady: number;
   relayRssMbPeak: number;
@@ -56,26 +61,33 @@ for (const workload of WORKLOADS) {
     go.push(await measure(program, workload));
   }
   for (const [name, runs] of [["Node", node], ["Go", go]] as const) {
-    for (const { hosts, sessions, errors } of runs) {
-      if (hosts !== workload.hosts || sessions !== workload.sessions || Object.keys(errors).length > 0) {
-        problems.push(`${name}, ${workload.name}: ${hosts} hosts, ${sessions} sessions, ${JSON.stringify(errors)}`);
+    for (const { hosts, sessions, lost, misplaced, errors } of runs) {
+      if (hosts !== workload.hosts || sessions !== workload.sessions || lost > 0 || misplaced > 0 || Object.keys(errors).length > 0) {
+        problems.push(`${name}, ${workload.name}: ${hosts} hosts, ${sessions} sessions, ${lost} lost, ${misplaced} misplaced, ${JSON.stringify(errors)}`);
       }
     }
   }
   const both = (pick: (summary: Summary) => number) => [median(node.map(pick)), median(go.map(pick))] as const;
   const steady = both((summary) => summary.relayRssMbSteady);
-  const delivered = both((summary) => summary.relayedMbps);
+  const delivered = both((summary) => summary.deliveredMbps);
+  const cpu = both((summary) => summary.relayCpuCores);
+  const p99 = both((summary) => summary.latencyMs.p99);
   const rows: Array<[string, readonly [number, number]]> = [
     ["steady memory, MB", steady],
     ["peak memory, MB", both((summary) => summary.relayRssMbPeak)],
-    ["CPU, cores", both((summary) => summary.relayCpuCores)],
+    ["CPU, cores", cpu],
     ["delivered, Mbit/s", delivered],
     ["p50, ms", both((summary) => summary.latencyMs.p50)],
-    ["p99, ms", both((summary) => summary.latencyMs.p99)],
+    ["p99, ms", p99],
   ];
   for (const [measure, [nodeValue, goValue]] of rows) lines.push(`| ${workload.name} | ${measure} | ${nodeValue} | ${goValue} |`);
   if (workload.sessions === 1 && !(steady[1] > 0 && steady[1] <= steady[0] / 2)) problems.push(`one session: ${steady[1]} MB steady, not half of ${steady[0]} MB`);
-  if (delivered[1] < delivered[0] * 0.95) problems.push(`${workload.name}: ${delivered[1]} Mbit/s delivered, under 95% of ${delivered[0]}`);
+  if (workload.sessions >= 100) {
+    for (const [what, [nodeValue, goValue]] of [["CPU cores", cpu], ["ms p99", p99]] as const) {
+      if (!(goValue > 0 && goValue <= nodeValue * 1.1)) problems.push(`${workload.name}: ${goValue} ${what}, over 110% of ${nodeValue}`);
+    }
+  }
+  if (!(delivered[1] >= delivered[0] * 0.95 && delivered[1] > 0)) problems.push(`${workload.name}: ${delivered[1]} Mbit/s delivered, under 95% of ${delivered[0]}`);
 }
 console.log(lines.join("\n"));
 if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, `${lines.join("\n")}\n`);

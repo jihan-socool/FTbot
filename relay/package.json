@@ -21,6 +21,7 @@
     "test": "node --disable-warning=ExperimentalWarning --test --test-concurrency=1 test/*.test.ts",
     "test:program": "node --disable-warning=ExperimentalWarning --test --test-concurrency=1 test/blackbox.test.ts test/backpressure.test.ts test/churn.test.ts test/fuzz.test.ts test/metrics.test.ts test/origins.test.ts test/splice.test.ts",
     "compare": "node --disable-warning=ExperimentalWarning load/compare.ts",
+    "soak": "node --disable-warning=ExperimentalWarning load/soak.ts",
     "load": "node --disable-warning=ExperimentalWarning load/load.ts",
     "audit": "pnpm audit --prod --audit-level high"
   }

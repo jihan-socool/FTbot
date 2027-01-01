@@ -5,6 +5,7 @@ import (
 	"crypto/subtle"
 	"encoding/json"
 	"fmt"
+	"maps"
 	"net"
 	"net/http"
 	"os"
@@ -81,21 +82,15 @@ func (r *relay) admittedLocked(entry *hostEntry, adm admHash) bool {
 func (r *relay) overBudget(entry *hostEntry) {
 	r.metrics.inc("relay_host_budget_exceeded_total", "")
 	r.log.overBudget(entry.hid)
-	for _, s := range r.sessionsOf(entry, func(*session) bool { return true }) {
+	for _, s := range r.sessionsOf(entry) {
 		s.end(closeLimited, "")
 	}
 }
 
-func (r *relay) sessionsOf(entry *hostEntry, match func(*session) bool) []*session {
+func (r *relay) sessionsOf(entry *hostEntry) []*session {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	var out []*session
-	for _, s := range entry.sessions {
-		if match(s) {
-			out = append(out, s)
-		}
-	}
-	return out
+	return slices.Collect(maps.Values(entry.sessions))
 }
 
 func (r *relay) checkToken(token any, expectHid string) (claims, bool) {
@@ -104,6 +99,40 @@ func (r *relay) checkToken(token any, expectHid string) (claims, bool) {
 		r.metrics.inc("relay_token_rejected_total", failure)
 	}
 	return c, failure == ""
+}
+
+func (r *relay) takeControl(hid string, s *socket) (entry *hostEntry, previous *socket) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	entry = r.hosts[hid]
+	if entry == nil {
+		entry = &hostEntry{hid: hid, sessions: map[string]*session{}}
+		r.hosts[hid] = entry
+	}
+	previous = entry.control
+	entry.control, entry.admission = s, nil
+	if previous == nil {
+		r.connected++
+		r.metrics.peak("hosts_connected", r.connected)
+	}
+	return entry, previous
+}
+
+// replaceAdmission makes set the one `s` admits and returns the sessions it no longer holds. Both happen under one lock:
+// a newer control socket starts with an empty set, which must never be what the old one's sessions are checked against.
+func (r *relay) replaceAdmission(entry *hostEntry, s *socket, set []admHash) (revoked []*session) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if entry.control != s {
+		return nil
+	}
+	entry.admission = set
+	for _, x := range entry.sessions {
+		if !r.admittedLocked(entry, x.adm) {
+			revoked = append(revoked, x)
+		}
+	}
+	return revoked
 }
 
 func (r *relay) dropControl(entry *hostEntry, s *socket) {
@@ -132,19 +161,7 @@ func (r *relay) serveControl(s *socket) {
 		return
 	}
 
-	r.mu.Lock()
-	entry := r.hosts[verified.hid]
-	if entry == nil {
-		entry = &hostEntry{hid: verified.hid, sessions: map[string]*session{}}
-		r.hosts[verified.hid] = entry
-	}
-	previous := entry.control
-	entry.control, entry.admission = s, nil
-	if previous == nil {
-		r.connected++
-		r.metrics.peak("hosts_connected", r.connected)
-	}
-	r.mu.Unlock()
+	entry, previous := r.takeControl(verified.hid, s)
 	if previous != nil {
 		previous.closeWith(closeReplaced, "")
 	}
@@ -201,17 +218,9 @@ func (r *relay) serveControl(s *socket) {
 			s.closeWith(closeMalformed, "")
 			continue
 		}
-		r.mu.Lock()
-		current := entry.control == s
-		if current {
-			entry.admission = set
-		}
-		r.mu.Unlock()
 		admitDeadline.Stop()
-		if current {
-			for _, revoked := range r.sessionsOf(entry, func(x *session) bool { return !r.admittedLocked(entry, x.adm) }) {
-				revoked.end(closeNotFound, "")
-			}
+		for _, revoked := range r.replaceAdmission(entry, s, set) {
+			revoked.end(closeNotFound, "")
 		}
 	}
 }

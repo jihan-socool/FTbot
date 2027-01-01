@@ -25,6 +25,40 @@ func TestAdmission(t *testing.T) {
 	}
 }
 
+func TestANewControlSocketNeverCostsAnAdmittedSession(t *testing.T) {
+	r := newRelay(config{limits: defaultLimits})
+	phone := sha256.Sum256([]byte("phone"))
+	old, _ := r.takeControl("h", &socket{})
+	old.sessions["s"] = &session{adm: phone}
+	for range 20_000 {
+		leaving := old.control
+		start, revoked := make(chan struct{}), make(chan int)
+		go func() {
+			<-start
+			revoked <- len(r.replaceAdmission(old, leaving, []admHash{phone}))
+		}()
+		close(start)
+		r.takeControl("h", &socket{})
+		if n := <-revoked; n != 0 {
+			t.Fatal("the old socket's set was enforced against the new socket's empty one")
+		}
+	}
+}
+
+func TestReplacingTheSetRevokesOnlyWhatItDropped(t *testing.T) {
+	r := newRelay(config{limits: defaultLimits})
+	kept, dropped := sha256.Sum256([]byte("kept")), sha256.Sum256([]byte("dropped"))
+	control := &socket{}
+	entry, _ := r.takeControl("h", control)
+	entry.sessions["kept"], entry.sessions["dropped"] = &session{adm: kept}, &session{adm: dropped}
+	if revoked := r.replaceAdmission(entry, control, []admHash{kept}); len(revoked) != 1 || revoked[0].adm != dropped {
+		t.Fatalf("%d revoked", len(revoked))
+	}
+	if revoked := r.replaceAdmission(entry, &socket{}, nil); len(revoked) != 0 || len(entry.admission) != 1 {
+		t.Fatal("a socket that is no longer the host's changed its set")
+	}
+}
+
 func TestAHostIsForgottenWithItsLastSocket(t *testing.T) {
 	r := newRelay(config{limits: defaultLimits})
 	control := &socket{}

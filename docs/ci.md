@@ -76,8 +76,12 @@ relay it replaced, kept for one release to compare with. The tests in
 `relay/test` that drive a running relay run against both (`RELAY_BIN` names the
 program, `pnpm test:program` runs them), and the rehearsal upgrades a host from
 the last Node image and rolls it back. On x64 `relay/load/compare.ts` measures
-both and fails when the Go relay does not halve the memory of one session or
-delivers less than 95% of the Node relay's throughput.
+both and fails when the Go relay does not halve the memory of one session,
+delivers less than 95% of the Node relay's throughput, uses over 110% of its CPU
+or p99 with 100 sessions, or when the receiving end misses a message or gets one
+out of its turn. `.github/workflows/relay-soak.yml` runs the longer checks: an
+hour of slow readers, replaced hosts and cut sessions, and five-minute trials.
+Start it from the Actions tab or with the label `relay-soak` on a pull request.
 
 - A push to main is scoped by its own commits (`before..after`): docs only
   (root Markdown, Markdown under `docs/`, `.github/FUNDING.yml`), or a
