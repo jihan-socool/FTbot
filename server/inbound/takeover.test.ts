@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
 import type { InboundAccount } from "../../shared/inbound-events.ts";
-import type { TikTokTakeoverOffer } from "../../shared/wire.ts";
+import type { TikTokTakeoverOffer } from "../../shared/tiktok-takeover.ts";
 import { createTakeover, type TakeoverDeps } from "./takeover.ts";
 
 const USER = "7000000000000000100";

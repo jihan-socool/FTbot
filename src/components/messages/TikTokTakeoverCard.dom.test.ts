@@ -3,7 +3,7 @@ import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
-import type { TikTokTakeoverOffer } from "../../../shared/wire";
+import type { TikTokTakeoverOffer } from "../../../shared/tiktok-takeover";
 
 const fixture = vi.hoisted(() => ({ api: vi.fn(), dispatch: vi.fn() }));
 vi.mock("@/state/store-select", () => ({ useStoreSelector: (selector: (state: unknown) => unknown) => selector({ config: {} }), useStoreDispatch: () => fixture.dispatch }));

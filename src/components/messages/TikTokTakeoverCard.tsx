@@ -5,7 +5,7 @@ import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
 import { api } from "@/state/api";
 import { useStoreDispatch } from "@/state/store-select";
-import type { TikTokTakeoverOffer } from "../../../shared/wire";
+import type { TikTokTakeoverOffer } from "../../../shared/tiktok-takeover";
 import { ASK_PRIMARY_BUTTON, ASK_QUIET_BUTTON } from "../AskCard";
 import { crmProblem } from "../crm/crm-labels";
 import { loginFailure } from "./TikTokLoginDialog";

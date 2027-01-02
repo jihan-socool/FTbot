@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { z } from "zod";
 
 import type { InboundAccount } from "../../shared/inbound-events.ts";
-import type { TikTokTakeoverOffer } from "../../shared/wire.ts";
+import type { TikTokTakeoverOffer } from "../../shared/tiktok-takeover.ts";
 import { writeFileAtomic } from "../atomic.ts";
 import type { BotRecord, Store } from "../store.ts";
 import { InboundError } from "./listener.ts";
