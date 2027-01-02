@@ -1,7 +1,7 @@
 // The Message Center: what outside accounts receive, and what became of it (server/inbound).
 
 /** Where the messages come from. "simulated" exists only on test servers and contacts nothing; "relttk" reads a TikTok
- * account through a ReLttk the owner runs on this computer. */
+ * account through ReLttk on this computer. */
 export const INBOUND_SOURCES = ["simulated", "relttk"] as const;
 export type InboundSourceId = (typeof INBOUND_SOURCES)[number];
 
@@ -37,6 +37,10 @@ export type InboundReceipt = { outcome: "accepted" | "duplicate" | "self" | "off
 
 export interface InboundVideo { id: string; title: string }
 
+/** How ReLttk is reached: FTbot runs it and someone signed in by scanning TikTok's code, or the owner runs one and gave
+ * its port and session. */
+export type RelttkAccess = { managed: true; username: string } | { managed?: undefined; port: number; session: string };
+
 export interface InboundAccount {
   id: string;
   source: InboundSourceId;
@@ -46,8 +50,7 @@ export interface InboundAccount {
   collect: Record<InboundKind, boolean>;
   /** The videos whose comments count. */
   videos: InboundVideo[];
-  /** Which ReLttk session on this computer to read. */
-  relttk?: { port: number; session: string };
+  relttk?: RelttkAccess;
   state: "running" | "paused";
   createdAt: number;
   updatedAt: number;
@@ -64,6 +67,32 @@ export interface InboundConnection {
   gaps: InboundGap[];
 }
 export interface InboundGap { from: number; to: number; why: string }
+
+/** One way TikTok offers to check that it is really the account's owner; `to` is the masked number or address. */
+export interface TikTokLoginMethod { kind: "sms" | "email" | "password"; to: string; limited: boolean }
+/** "download": what ReLttk runs on could not be fetched. "unsupported": nothing of it runs on this computer. "no-code":
+ * TikTok gave no code to scan. "refused": TikTok did not complete the sign-in. "verification": the extra check failed.
+ * "other-account": another account than the one to sign in to again was used; `username` is that one. "no-account":
+ * signed in, but TikTok did not say to which account. "stopped": ReLttk ended. */
+export const TIKTOK_LOGIN_FAILURES = ["download", "unsupported", "no-code", "refused", "verification", "other-account", "no-account", "stopped", "unexpected"] as const;
+export type TikTokLoginFailure = (typeof TIKTOK_LOGIN_FAILURES)[number];
+
+/** Where a sign-in by TikTok's code stands (/api/inbound/tiktok-login). `qr` is what the code to scan holds. A "connected"
+ * one names the account it belongs to, which was here before when `known`. */
+export type TikTokLoginStep =
+  | { state: "preparing"; fetching: boolean }
+  | { state: "scan"; qr: string }
+  | { state: "confirm" }
+  | { state: "verify"; ask: "method"; methods: TikTokLoginMethod[] }
+  | { state: "verify"; ask: "code"; to: string }
+  | { state: "verify"; ask: "password" }
+  | { state: "checking" }
+  | { state: "connected"; account: string; name: string; username: string; known: boolean }
+  | { state: "expired" }
+  | { state: "failed"; why: TikTokLoginFailure; username?: string };
+export type TikTokLogin = { id: string } & TikTokLoginStep;
+/** What a "verify" step is answered with: the place of a method in its list, a code or its being sent again, a password. */
+export type TikTokLoginAnswer = { method: number } | { code: string } | { resend: true } | { password: string };
 
 /** Why messages wait instead of waking the main bot. */
 export type InboundHoldCode = "no-main-bot" | "bot-paused" | "engine" | "usage-cap" | "busy" | "queue";

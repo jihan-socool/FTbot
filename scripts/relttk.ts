@@ -1,4 +1,5 @@
-// Runs ReLttk, the unofficial TikTok client the inbound listener can read (server/inbound/relttk.ts), read-only on this
+// Runs ReLttk by hand, for an account added under Advanced settings; FTbot runs its own for one signed in to by code
+// (server/inbound/relttk-process.ts). It is the unofficial TikTok client the inbound listener can read, read-only on this
 // computer. `setup` fetches the one reviewed revision and takes out what could act on the account by itself; `run` starts
 // it in the foreground, on loopback, and shows its sign-in code. Recipe: docs/verification/message-center.md.
 import { execFileSync, spawn } from "node:child_process";
@@ -8,11 +9,10 @@ import { join, resolve } from "node:path";
 import { createInterface } from "node:readline";
 import { pathToFileURL } from "node:url";
 
-const REPOSITORY = "https://github.com/Linkmail16/ReLttk-TikTok-Client-Bot";
-export const REVISION = "f8c83fa2610855063b9bcc0de356d547a81ccb8b";
+import { ACCEPTS_REQUESTS as ACCEPTS, ASKS_REQUESTS as ASKS, RELTTK_REPOSITORY as REPOSITORY, RELTTK_REVISION as REVISION, withoutAccepting } from "../server/inbound/relttk-parts.ts";
+
 /** Each had been out for a month when this revision was reviewed. */
 const PACKAGES = ["websockets==16.1.1", "lz4==4.4.5", "qrcode==8.2", "pycryptodome==4.6.0", "curl_cffi==0.17.0", "aiohttp==3.14.5"];
-const ACCEPTS = "AUTO_ACCEPT_REQUESTS = True", ASKS = "AUTO_ACCEPT_REQUESTS = False";
 
 const places = (dir: string) => ({ code: join(dir, "relttk"), venv: join(dir, "venv"), token: join(dir, "api-token"),
   python: process.platform === "win32" ? join(dir, "venv", "Scripts", "python.exe") : join(dir, "venv", "bin", "python") });
@@ -20,10 +20,7 @@ const places = (dir: string) => ({ code: join(dir, "relttk"), venv: join(dir, "v
 /** Leaves a checkout that can only listen: no accepting of message requests, no plugins, no reading of browser logins. */
 export function makeReadOnly(code: string): void {
   const config = join(code, "config.py"), text = readFileSync(config, "utf8");
-  if (!text.includes(ASKS)) {
-    if (text.split(ACCEPTS).length !== 2) throw new Error("config.py is not the reviewed one.");
-    writeFileSync(config, text.replace(ACCEPTS, ASKS));
-  }
+  if (!text.includes(ASKS)) writeFileSync(config, withoutAccepting(text));
   for (const name of readdirSync(join(code, "plugins"))) rmSync(join(code, "plugins", name), { recursive: true });
   rmSync(join(code, "browsercookies.py"), { force: true });
 }

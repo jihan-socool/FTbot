@@ -1,5 +1,5 @@
 // Wires the Message Center into this server. Until the person adds an account there is no inbound.db and nothing runs.
-import { existsSync, readFileSync, rmSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 
 import type { HandoffStatusLine } from "../../shared/handoff-status.ts";
@@ -19,24 +19,62 @@ import { createInboundListener, isInboundRun, type InboundAssignment, type Inbou
 import { INBOUND_REFUSAL, inboundRouteRefused } from "./fence.ts";
 import { createInboundRoutes, type InboundRouteDeps } from "./routes.ts";
 import { RELTTK_TIMING, relttkSource, type RelttkTiming } from "./relttk.ts";
+import { RELTTK_DRIVER, relttkEnvironment, relttkParts, relttkPython } from "./relttk-parts.ts";
+import { createRelttkProcess, type RelttkLaunch } from "./relttk-process.ts";
 import { simulatedSource, type InboundSources } from "./source.ts";
 import { openInboundStore } from "./store.ts";
+import { createTikTokLogins } from "./tiktok-login.ts";
 
-/** Holds full control of TikTok accounts: never logged, answered or backed up (workspace-backup-policy.ts). */
-const RELTTK_TOKEN_FILE = "relttk-token";
+/** Both hold full control of TikTok accounts: never logged, answered or backed up (workspace-backup-policy.ts). The file
+ * has the tokens of ReLttks the owner runs, the folder the logins of the one FTbot runs, with its programs. */
+const RELTTK_TOKEN_FILE = "relttk-token", RELTTK_FOLDER = "relttk";
 
-function sourcesFor(dataDir: string): InboundSources {
+/** The ReLttk FTbot runs, and the logins it keeps, one file per account named by its number. */
+function relttkHere(dataDir: string, testServer: boolean) {
+  const root = join(dataDir, RELTTK_FOLDER), state = join(root, "state"), sessions = join(state, "session");
+  const standIn = testServer ? process.env.OMB_TEST_RELTTK_DRIVER : undefined;
+  const runner = createRelttkProcess({
+    async launch(fetching): Promise<RelttkLaunch> {
+      mkdirSync(sessions, { recursive: true, mode: 0o700 });
+      if (standIn) return { command: process.execPath, args: ["--experimental-strip-types", standIn, state], env: { ...process.env }, cwd: state };
+      const parts = await relttkParts(root, fetching);
+      return { command: relttkPython(parts), args: ["-I", "-B", RELTTK_DRIVER, parts, state], env: relttkEnvironment(state), cwd: state };
+    },
+  });
+  const forget = async (session: string) => {
+    const file = join(sessions, `${session}.json`);
+    if (!existsSync(file)) return;
+    await runner.forget(session);
+    rmSync(file, { force: true });
+  };
+  return {
+    ...runner, forget,
+    /** A login whose account is gone, or never came to be, was left by FTbot ending at that moment. */
+    forgetOthers(accounts: readonly string[]): void {
+      const names = existsSync(sessions) ? readdirSync(sessions).filter((name) => /^\d+\.json$/.test(name)).map((name) => name.slice(0, -5)) : [];
+      for (const name of names) if (!accounts.includes(name)) void forget(name);
+    },
+  };
+}
+type RelttkHere = ReturnType<typeof relttkHere>;
+
+function sourcesFor(dataDir: string, relttk: RelttkHere): InboundSources {
   const file = join(dataDir, RELTTK_TOKEN_FILE), scale = Number(process.env.OMB_INBOUND_TIME_SCALE) || 1;
   const timing = Object.fromEntries(Object.entries(RELTTK_TIMING).map(([name, ms]) => [name, name === "requestMs" ? ms : ms * scale])) as unknown as RelttkTiming;
   const tokens = (): Record<string, string> => { try { return JSON.parse(readFileSync(file, "utf8")) as Record<string, string>; } catch { return {}; } };
+  const keep = (next: Record<string, string>) => {
+    if (Object.keys(next).length) writeFileAtomic(file, JSON.stringify(next), { mode: 0o600 });
+    else rmSync(file, { force: true });
+  };
   return {
     simulated: simulatedSource,
     relttk: {
-      ...relttkSource({ timing, token: (account) => tokens()[account] ?? null }),
-      keepToken(account, token) {
-        const { [account]: _old, ...rest } = tokens(), next = token ? { ...rest, [account]: token } : rest;
-        if (Object.keys(next).length) writeFileAtomic(file, JSON.stringify(next), { mode: 0o600 });
-        else rmSync(file, { force: true });
+      ...relttkSource({ timing, token: (account) => tokens()[account] ?? null, process: relttk }),
+      keepToken: (account, token) => keep({ ...tokens(), [account]: token }),
+      forget(account) {
+        if (account.relttk?.managed) return void relttk.forget(account.accountId);
+        const { [account.id]: _old, ...rest } = tokens();
+        keep(rest);
       },
     },
   };
@@ -87,9 +125,10 @@ export interface InboundHost {
 }
 
 export function createInboundHost(deps: InboundHostDeps): InboundHost {
-  const { dataDir, unavailable, store, sources = sourcesFor(dataDir) } = deps;
-  const main = () => mainBotOf(store.bots.filter((bot) => !bot.hidden));
   const testKey = process.env.OMB_TEST_INTERNAL_CAPABILITY_KEY ?? "";
+  const { dataDir, unavailable, store } = deps;
+  const relttk = relttkHere(dataDir, Boolean(testKey)), sources = deps.sources ?? sourcesFor(dataDir, relttk);
+  const main = () => mainBotOf(store.bots.filter((bot) => !bot.hidden));
   const line = (bot: { threadId: string }, key: Parameters<typeof serverLine>[1], params?: Record<string, string>) => serverLine(deps.language(bot.threadId), key, params);
 
   function hold(botId: string): InboundHold | null {
@@ -131,11 +170,17 @@ export function createInboundHost(deps: InboundHostDeps): InboundHost {
     if (change.type.startsWith("bot")) existing()?.drain();
     else if ((change.type === "message" || change.type === "message.patch") && change.message.handoff) existing()?.handoffsChanged();
   });
+  const logins = createTikTokLogins({ process: relttk, connect: (found) => make().signedIn(found), changed: deps.broadcast });
   return {
-    routes: createInboundRoutes({ unavailable, existing, make, personName: deps.personName, testKey }),
+    routes: createInboundRoutes({ unavailable, existing, make, logins, personName: deps.personName, testKey }),
     existing,
-    open: () => { if (up) return; up = true; if (service) service.open(); else existing(); },
-    close: () => { up = false; service?.close(); },
+    open() {
+      if (up) return;
+      up = true;
+      if (service) service.open(); else existing();
+      if (!unavailable) relttk.forgetOthers((service?.accounts() ?? []).filter((account) => account.relttk?.managed).map((account) => account.accountId));
+    },
+    close() { up = false; logins.end(); service?.close(); relttk.stop(); },
     woke: (threadId) => deps.runs.listRuns().some((run) => run.threadId === threadId && isInboundRun(run)),
     refusesRoute(threadId, method, path) {
       if (inboundRouteRefused(method, path)) return { status: 403, error: INBOUND_REFUSAL };

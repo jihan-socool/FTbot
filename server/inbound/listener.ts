@@ -437,11 +437,25 @@ export function createInboundListener(deps: InboundListenerDeps) {
     const saved: InboundAccount = { ...fields, id: earlier?.id ?? randomUUID(), ...(relttk ? { relttk } : {}), state: here ? earlier!.state : "paused", createdAt: earlier?.createdAt ?? at, updatedAt: at };
     const source = deps.sources[input.source], refused = source.refusal?.(saved, Boolean(token));
     if (refused) fail(refused, 400);
+    if (earlier?.relttk?.managed && here) source.forget?.(earlier);
     if (token) source.keepToken?.(saved.id, token);
     store.saveAccount(saved);
     connect(saved);
     deps.changed();
     return saved;
+  }
+  /** Takes in the TikTok account someone just signed in to, off until started. One already here keeps its name, choices,
+   * state and messages, and is read through the new sign-in from now on, however it was read before. */
+  function signedIn({ accountId, username, name }: { accountId: string; username: string; name: string }): { account: InboundAccount; known: boolean } {
+    const at = now(), earlier = store.accountOf("relttk", accountId), relttk = { managed: true as const, username };
+    const known = earlier !== null && store.accounts().some((one) => one.id === earlier.id);
+    if (known && !earlier.relttk?.managed) deps.sources.relttk.forget?.(earlier);
+    const account: InboundAccount = known ? { ...earlier, relttk, updatedAt: at }
+      : { id: earlier?.id ?? randomUUID(), source: "relttk", accountId, name: name.slice(0, INBOUND_LIMITS.name), collect: { direct_message: true, comment: true }, videos: [], relttk, state: "paused", createdAt: earlier?.createdAt ?? at, updatedAt: at };
+    store.saveAccount(account);
+    connect(account);
+    deps.changed();
+    return { account, known };
   }
   function setAccount(of: string, change: Partial<Pick<InboundAccount, "state" | "collect" | "videos" | "name">>): InboundAccount {
     const next: InboundAccount = { ...account(of), ...change, updatedAt: now() };
@@ -456,7 +470,7 @@ export function createInboundListener(deps: InboundListenerDeps) {
     disconnect(of);
     live.delete(of);
     store.saveAccount({ ...gone, state: "paused" }, true);
-    deps.sources[gone.source].keepToken?.(of, null);
+    deps.sources[gone.source].forget?.(gone);
     deps.changed();
   }
 
@@ -483,7 +497,7 @@ export function createInboundListener(deps: InboundListenerDeps) {
   }
 
   return {
-    accept, drain, decide, saveAccount, setAccount, removeAccount, detail,
+    accept, drain, decide, saveAccount, signedIn, setAccount, removeAccount, detail, account, accounts: store.accounts,
     list: views.list, analysis: views.analysis as InboundViews["analysis"],
     overview: (since: number): InboundOverview => {
       const accounts = store.accounts();

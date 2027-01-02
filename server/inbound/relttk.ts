@@ -1,12 +1,15 @@
 // TikTok through ReLttk (github.com/Linkmail16/ReLttk-TikTok-Client-Bot, reviewed at f8c83fa2610855063b9bcc0de356d547a81ccb8b):
-// an unofficial client the owner runs beside FTbot. Its API token controls the whole account, so this file is the only one
-// that uses it, only towards this computer, and only to read: the event stream and the GET requests in `get` below.
+// an unofficial client that runs beside FTbot, started by it (relttk-process.ts) or by the owner. Its API token controls the
+// whole account, so this file is the only one that uses it, only towards this computer, and only to read: the event stream
+// and the GET requests in `get` below.
 //
 // The stream drops events without a word when its queue is full or either connection breaks, so it is never trusted alone:
 // after each connect, and now and then in between, recent chats are read back, and what can't be is reported as a gap.
 import WebSocket from "ws";
 
 import type { InboundAccount, InboundConnection, InboundEvent, InboundGap } from "../../shared/inbound-events.ts";
+import { RelttkPartsError } from "./relttk-parts.ts";
+import type { RelttkEndpoint, RelttkProcess } from "./relttk-process.ts";
 import type { InboundSource, InboundSourceContext } from "./source.ts";
 
 const HOST = "127.0.0.1";
@@ -27,7 +30,7 @@ export const RELTTK_TIMING: RelttkTiming = {
   silentMs: 75_000, requestMs: 60_000,
 };
 
-export interface RelttkSourceDeps { token(account: string): string | null; timing?: RelttkTiming; now?: () => number }
+export interface RelttkSourceDeps { token(account: string): string | null; process: Pick<RelttkProcess, "hold">; timing?: RelttkTiming; now?: () => number }
 
 interface Status { session: string; user_id: string; connected: boolean; needs_login: boolean; running?: boolean }
 interface Message { server_id: string; conv_id: string; sender_id: string; is_group: boolean; own: boolean; kind: string; text: string; comment_text?: string; time: number }
@@ -42,16 +45,27 @@ export function relttkSource(deps: RelttkSourceDeps): InboundSource {
   return {
     label: "TikTok",
     refusal(account, tokenGiven) {
-      if (!account.relttk) return "Say which ReLttk session to read: its port and session name.";
+      if (!account.relttk || account.relttk.managed) return "Say which ReLttk session to read: its port and session name.";
       if (!/^\d+$/.test(account.accountId)) return "Use the account's numeric TikTok id. ReLttk shows it as user_id.";
       if (account.videos.some((video) => !/^\d+$/.test(video.id))) return "A video is chosen by the number in its address.";
       return tokenGiven || deps.token(account.id) ? null : "ReLttk's API token is needed once.";
     },
-    start: (context) => watch(context, context.account.relttk!, deps.token(context.account.id) ?? "", timing, now),
+    start: (context) => watch(context, accessTo(context.account, deps), timing, now),
   };
 }
 
-function watch(context: InboundSourceContext, settings: NonNullable<InboundAccount["relttk"]>, token: string, timing: RelttkTiming, now: () => number): () => void {
+interface Access { session: string; endpoint(): Promise<RelttkEndpoint>; release(): void; /** What to say when that session is signed out, or unknown there. */ signedOut: string; unknown: string }
+
+function accessTo(account: InboundAccount, { token, process }: RelttkSourceDeps): Access {
+  const access = account.relttk!;
+  if (access.managed) {
+    return { session: account.accountId, ...process.hold(account.accountId), signedOut: "TikTok wants a new sign-in. Sign in to this account again.", unknown: "This computer has no sign-in for this account. Sign in to it again." };
+  }
+  const { port, session } = access, given = token(account.id) ?? "";
+  return { session, endpoint: async () => ({ port, token: given }), release() {}, signedOut: "TikTok wants a new sign-in. Scan the code ReLttk shows.", unknown: `ReLttk has no session named ${session}. Sign in there first.` };
+}
+
+function watch(context: InboundSourceContext, { session, endpoint, release, signedOut, unknown }: Access, timing: RelttkTiming, now: () => number): () => void {
   const { account } = context, { collect } = account, videos = collect.comment ? account.videos : [];
   const stopped = new AbortController();
   const timers = new Map<string, ReturnType<typeof setTimeout>>();
@@ -61,6 +75,7 @@ function watch(context: InboundSourceContext, settings: NonNullable<InboundAccou
   const synced = new Map<string, number>();
   const reads = [...(collect.direct_message ? ["chats"] : []), ...videos.map((video) => `comments:${video.id}`)];
   let socket: WebSocket | null = null;
+  let at: RelttkEndpoint = { port: 0, token: "" };
   let failures = 0, commentFailures = 0;
   /** The stream is up and ReLttk is connected to TikTok as this very account. */
   let live = false;
@@ -90,9 +105,9 @@ function watch(context: InboundSourceContext, settings: NonNullable<InboundAccou
   }
 
   async function get<T>(path: string, query: Record<string, string | number> = {}): Promise<T> {
-    const url = new URL(path, `http://${HOST}:${settings.port}`);
-    for (const [name, value] of Object.entries({ session: settings.session, ...query })) url.searchParams.set(name, String(value));
-    const response = await fetch(url, { headers: { authorization: `Bearer ${token}` }, redirect: "error", signal: AbortSignal.any([stopped.signal, AbortSignal.timeout(timing.requestMs)]) });
+    const url = new URL(path, `http://${HOST}:${at.port}`);
+    for (const [name, value] of Object.entries({ session, ...query })) url.searchParams.set(name, String(value));
+    const response = await fetch(url, { headers: { authorization: `Bearer ${at.token}` }, redirect: "error", signal: AbortSignal.any([stopped.signal, AbortSignal.timeout(timing.requestMs)]) });
     const body = await response.json().catch(() => null) as ({ ok?: boolean } & T) | null;
     // ReLttk's own error text can quote a chat, so only the status is kept.
     if (!response.ok || !body?.ok) throw new RelttkError(response.status === 401 ? "ReLttk refused the API token." : `ReLttk answered ${response.status}.`);
@@ -116,10 +131,21 @@ function watch(context: InboundSourceContext, settings: NonNullable<InboundAccou
     if (delivered.size > DELIVERED_KEPT) delivered.delete(delivered.values().next().value!);
   }
 
-  function connect(): void {
+  function retry(why: string): void {
+    const wait = Math.min(timing.retryMaxMs, timing.retryMs * 2 ** failures);
+    failures += 1;
+    stand("retrying", why, now() + wait);
+    later("connect", wait, () => void connect());
+  }
+
+  async function connect(): Promise<void> {
+    try { at = await endpoint(); } catch (error) {
+      if (!stopped.signal.aborted) retry(error instanceof RelttkPartsError ? error.message : "ReLttk could not be started.");
+      return;
+    }
     if (stopped.signal.aborted) return;
     let refused = "";
-    const mine = new WebSocket(`ws://${HOST}:${settings.port}/api/events?events=message,status`, { headers: { authorization: `Bearer ${token}` }, handshakeTimeout: 10_000, perMessageDeflate: false, followRedirects: false });
+    const mine = new WebSocket(`ws://${HOST}:${at.port}/api/events?events=message,status`, { headers: { authorization: `Bearer ${at.token}` }, handshakeTimeout: 10_000, perMessageDeflate: false, followRedirects: false });
     socket = mine;
     const alive = () => later("silent", timing.silentMs, () => mine.terminate());
     mine.on("open", () => { failures = 0; alive(); void check(); });
@@ -128,7 +154,7 @@ function watch(context: InboundSourceContext, settings: NonNullable<InboundAccou
       alive();
       let frame: { event?: string; session?: string; data?: unknown };
       try { frame = JSON.parse(String(data)); } catch { return; }
-      if (frame.session !== settings.session) return;
+      if (frame.session !== session) return;
       if (frame.event === "status") onStatus(frame.data as Status);
       else if (frame.event === "message" && live) onMessage(frame.data as Message);
     });
@@ -139,10 +165,7 @@ function watch(context: InboundSourceContext, settings: NonNullable<InboundAccou
       socket = null;
       live = false;
       clearTimeout(timers.get("silent"));
-      const wait = Math.min(timing.retryMaxMs, timing.retryMs * 2 ** failures);
-      failures += 1;
-      stand("retrying", refused || "ReLttk is not running, or stopped answering.", now() + wait);
-      later("connect", wait, connect);
+      retry(refused || "ReLttk is not running, or stopped answering.");
     });
   }
 
@@ -152,10 +175,10 @@ function watch(context: InboundSourceContext, settings: NonNullable<InboundAccou
     if (!socket || socket.readyState !== WebSocket.OPEN) return;
     try {
       const { sessions } = await get<{ sessions: Status[] }>("/api/sessions");
-      const session = sessions.find((entry) => entry.session === settings.session);
-      if (!session) return offline("login_required", `ReLttk has no session named ${settings.session}. Sign in there first.`);
-      if (session.running === false && !session.needs_login) return offline("retrying", `ReLttk's session ${settings.session} is stopped.`);
-      onStatus(session);
+      const status = sessions.find((entry) => entry.session === session);
+      if (!status) return offline("login_required", unknown);
+      if (status.running === false && !status.needs_login) return offline("retrying", `ReLttk's session ${session} is stopped.`);
+      onStatus(status);
     } catch { /* the stream itself reports a ReLttk that went away */ }
   }
 
@@ -165,7 +188,7 @@ function watch(context: InboundSourceContext, settings: NonNullable<InboundAccou
   }
 
   function onStatus(status: Status): void {
-    if (status.needs_login) return offline("login_required", "TikTok wants a new sign-in. Scan the code ReLttk shows.");
+    if (status.needs_login) return offline("login_required", signedOut);
     if (!status.connected) return offline("retrying", "ReLttk is connecting to TikTok.");
     if (String(status.user_id) !== account.accountId) return offline("login_required", "ReLttk is signed in to another account, so nothing is read.");
     if (live) return;
@@ -275,9 +298,10 @@ function watch(context: InboundSourceContext, settings: NonNullable<InboundAccou
   }
 
   stand("connecting");
-  connect();
+  void connect();
   return () => {
     stopped.abort();
+    release();
     for (const timer of timers.values()) clearTimeout(timer);
     socket?.terminate();
     socket = null;

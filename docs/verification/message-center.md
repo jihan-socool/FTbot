@@ -37,12 +37,33 @@ on a test server and need its capability header.
 
 The source `relttk` reads a TikTok account through [ReLttk](https://github.com/Linkmail16/ReLttk-TikTok-Client-Bot), an
 unofficial client. It signs requests the way TikTok's website does, without TikTok's permission, so TikTok may restrict or
-close the account: use a test account made for this. FTbot does not ship it, start it or depend on it.
+close the account: use a test account made for this.
 
-`server/inbound/relttk.ts` makes `GET` requests and opens the event stream, both only to `127.0.0.1`. It cannot reply,
-accept a request or mark a chat read. The API token, which controls the whole account, is kept in `relttk-token` (owner
-only, never answered, logged or backed up). ReLttk itself keeps the account's login and its last 1,000 messages in its own
-folder as plain files.
+**Signing in.** Message Center → Channels → **Sign in with TikTok** shows TikTok's code; the phone scans and approves it,
+and the account is added, paused. `POST …/tiktok-login` (`{account}` to sign in again to one already there)
+begins it, `GET` and `DELETE …/tiktok-login/:id` follow and cancel it, and `POST …/tiktok-login/:id/answer` passes on
+what TikTok asks to verify. Only one sign-in is open at a time. The pinned ReLttk has no sign-in over HTTP, so FTbot runs
+its own small program, `server/inbound/relttk/driver.py`, which calls ReLttk's own QR flow and reports each step.
+
+- **Nothing to install.** The first sign-in downloads Python, the reviewed ReLttk revision and its packages, each checked
+  against a hash in `server/inbound/relttk-parts.ts` or `server/inbound/relttk/requirements.lock`, into `relttk/` in the
+  data folder (about 200 MB there). `AUTO_ACCEPT_REQUESTS` is off, and plugins and the module that reads browser logins
+  are not fetched.
+- **One process for every account** (`server/inbound/relttk-process.ts`). It starts with the first sign-in or collecting
+  account, listens on a loopback port the system picks, ends when FTbot does, and a minute after nothing needs it.
+- **What stays out of sight.** Its key is new at every start and is passed on stdin, never on disk. It serves the five
+  reads FTbot makes and nothing else. TikTok logins stay in `relttk/state/session/`, owner only on macOS and Linux. They are never
+  answered, logged or backed up, so a restored workspace needs a new sign-in.
+- **The same account twice** is one account: it keeps its name, videos and messages. One added by hand changes over to
+  the sign-in and its token is deleted. Removing an account signs it out at TikTok and deletes its login and the
+  messages ReLttk kept.
+
+**By hand.** Under Advanced settings an account can still be read through a ReLttk the owner runs, by port, session name
+and API token. That token, which controls the whole account, is kept in `relttk-token` (owner only, never answered,
+logged or backed up).
+
+`server/inbound/relttk.ts` reads both kinds with `GET` requests and the event stream, only on `127.0.0.1`. It cannot
+reply, accept a request or mark a chat read. ReLttk keeps the account's last 1,000 messages in its own folder as plain files.
 
 What it does not see:
 
@@ -52,7 +73,9 @@ What it does not see:
 - **Long breaks.** After every reconnect, and every ten minutes, private chats are read back, at most 200 messages each.
   What was older is listed under `connection.gaps`.
 
-Try it with the fixture, never with the app you use. The fixture's engine is scripted, so this shows what reaches FTbot:
+Try it with the fixture, never with the app you use, and with a test account. The fixture's engine is scripted, so this
+shows what reaches FTbot. `FAKE_CLAUDE_VERSION=2.1.284 node --experimental-strip-types scripts/control-omb.ts ui launch`
+opens the app's page on one; sign in there by the code. To read through a ReLttk run by hand instead:
 
 ```sh
 node --experimental-strip-types scripts/relttk.ts setup ~/relttk-pilot
@@ -75,7 +98,7 @@ curl -X POST $URL/api/inbound/accounts/<account>/pause
 curl -X DELETE $URL/api/inbound/accounts/<account>      # also forgets the token
 ```
 
-The same can be done in the window, under Message Center → Channels.
+The same can be done in the window, under Message Center → Channels → Advanced settings.
 
 Stop ReLttk and the fixture with Ctrl-C. Sign the test account out of ReLttk in TikTok under Security, then delete the
 pilot folder.
@@ -86,6 +109,9 @@ pilot folder.
 pnpm exec vitest run server/inbound scripts/relttk.test.ts server/host/outside-lineage.test.ts src/components/messages
 OMB_TEST_PORTS=21900-21999 pnpm exec vitest run server/message-center.e2e.test.ts
 OMB_TEST_PORTS=22000-22099 pnpm exec vitest run server/message-center-relttk.e2e.test.ts
+OMB_TEST_PORTS=22100-22199 pnpm exec vitest run server/message-center-login.e2e.test.ts
+OMB_TEST_RELTTK_PARTS=~/relttk-parts pnpm exec vitest run server/inbound/relttk-driver.test.ts   # downloads the parts there once
+node --experimental-strip-types scripts/verify-tiktok-login.ts   # screenshots in OMB_UI_EVIDENCE_DIR; its codes lead nowhere
 ```
 
 The first e2e test starts a real server with the scripted engine and the default main bot, set to Full access. A DM asking
@@ -99,5 +125,12 @@ The second runs against `server/testing/fake-relttk.ts`, a stand-in on a loopbac
 main bot, what came while both sides were away is read back once, only `GET` requests were made, and neither the token nor
 a message is in the server's log.
 
-**What it does not prove:** the scripted engine follows a script, so nothing here shows how well a real model decides. The
+Sign-in has three. `server/message-center-login.e2e.test.ts` runs a real FTbot server against a stand-in for the driver:
+success, an expired code, a new one, cancelling, a refusal, TikTok's extra checks, the same account again, another account,
+a login TikTok ended, a restart and a change over from by hand. `server/inbound/relttk-driver.test.ts` runs the driver and the
+real pinned ReLttk against a stand-in for TikTok's network; without `OMB_TEST_RELTTK_PARTS` it is skipped, as in CI.
+`scripts/verify-tiktok-login.ts` goes through the same steps in the real app.
+
+**What it does not prove:** no check scans a code with a phone or signs in to a real account; do that by hand with a test
+account before relying on a new ReLttk revision. The scripted engine follows a script, so nothing here shows how well a real model decides. The
 stand-in answers as ReLttk's source does, not as TikTok does.

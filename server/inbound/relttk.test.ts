@@ -2,28 +2,29 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { InboundAccount, InboundConnection, InboundEvent } from "../../shared/inbound-events.ts";
 import { FAKE_RELTTK_TOKEN, startFakeRelttk, type FakeRelttk } from "../testing/fake-relttk.ts";
-import { relttkSource, RELTTK_TIMING, type RelttkTiming } from "./relttk.ts";
+import { relttkSource, RELTTK_TIMING, type RelttkSourceDeps, type RelttkTiming } from "./relttk.ts";
 import type { InboundSourceContext } from "./source.ts";
 
 const ACCOUNT = "7000000000000000100", VIDEO = "7300000000000000009";
 const FAST: RelttkTiming = { ...RELTTK_TIMING, retryMs: 30, retryMaxMs: 120, checkMs: 40, reconcileMs: 60_000, commentsMs: 40, commentsMaxMs: 160 };
+const NOT_RUN: RelttkSourceDeps["process"] = { hold: () => { throw new Error("an account set up by hand starts nothing"); } };
 const open: Array<() => unknown> = [];
 afterEach(async () => { for (const close of open.splice(0).reverse()) await close(); });
 
-async function watching(prepare: (fake: FakeRelttk) => void = () => {}, more: { videos?: string[]; collect?: Partial<InboundAccount["collect"]>; token?: string; timing?: Partial<RelttkTiming> } = {}) {
+async function watching(prepare: (fake: FakeRelttk) => void = () => {}, more: { videos?: string[]; collect?: Partial<InboundAccount["collect"]>; token?: string; timing?: Partial<RelttkTiming>; process?: RelttkSourceDeps["process"]; relttk?: InboundAccount["relttk"] } = {}) {
   const fake = await startFakeRelttk(ACCOUNT);
   prepare(fake);
   open.push(() => fake.close().catch(() => {}));
   const events: InboundEvent[] = [], kept = new Map<string, unknown>(), states: string[] = [];
   let connection: InboundConnection = { state: "off", gaps: [] };
   const account: InboundAccount = { id: "l", source: "relttk", accountId: ACCOUNT, name: "Shop", collect: { direct_message: true, comment: true, ...more.collect }, state: "running", createdAt: 0, updatedAt: 0,
-    videos: (more.videos ?? [VIDEO]).map((id) => ({ id, title: "" })), relttk: { port: fake.port, session: "shop" } };
+    videos: (more.videos ?? [VIDEO]).map((id) => ({ id, title: "" })), relttk: more.relttk ?? { port: fake.port, session: "shop" } };
   const context: InboundSourceContext = {
     account, accept: (event) => { events.push(event); return { outcome: "accepted", key: event.eventId }; },
     connection: ({ gap, ...change }) => { connection = { ...connection, ...change, gaps: gap ? [gap, ...connection.gaps] : connection.gaps }; if (states.at(-1) !== connection.state) states.push(connection.state); },
     recall: (name) => structuredClone(kept.get(name)) as never, remember: (name, value) => { kept.set(name, structuredClone(value)); },
   };
-  const begin = () => { const stop = relttkSource({ token: () => more.token ?? FAKE_RELTTK_TOKEN, timing: { ...FAST, ...more.timing } }).start(context); open.push(stop); return stop; };
+  const begin = () => { const stop = relttkSource({ token: () => more.token ?? FAKE_RELTTK_TOKEN, process: more.process ?? NOT_RUN, timing: { ...FAST, ...more.timing } }).start(context); open.push(stop); return stop; };
   const stop = begin();
   return { fake, events, states, stop, begin, get connection() { return connection; }, texts: () => events.map((event) => event.text) };
 }

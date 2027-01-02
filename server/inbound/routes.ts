@@ -8,6 +8,7 @@ import { INBOUND_KINDS, INBOUND_LIMITS, INBOUND_STATES, type InboundConversation
 import type { RequestAuth } from "../request-auth.ts";
 import { PASS, type RouteHandler } from "../routes/table.ts";
 import { InboundError, inboundAccountInputSchema, type InboundListenerService } from "./listener.ts";
+import type { TikTokLogins } from "./tiktok-login.ts";
 
 const BASE = "/api/inbound";
 const MAX_BODY = 64_000;
@@ -15,9 +16,15 @@ const NOTHING = { accounts: [], today: { direct_message: 0, comment: 0 }, states
 const NO_CONVERSATIONS: InboundConversationList = { conversations: [], total: 0, nextCursor: null };
 
 const ACCOUNT = /^\/accounts\/([\w-]{1,64})(?:\/(start|pause|events))?$/;
+const LOGIN = /^\/tiktok-login\/([\w-]{1,64})(?:\/(answer))?$/;
 const CONVERSATION = /^\/conversations\/([\w-]{1,64})(?:\/(seen|take|give-back|resolve|archive|reopen|retry|convert|unlink|link|notes))?$/;
 
 const accountPatch = inboundAccountInputSchema.pick({ name: true, collect: true, videos: true }).partial().strict();
+const loginSchema = z.object({ account: z.string().min(1).max(64).optional() }).strict();
+const loginAnswerSchema = z.union([
+  z.object({ method: z.number().int().min(0).max(9) }).strict(), z.object({ code: z.string().trim().regex(/^[0-9A-Za-z]{4,10}$/) }).strict(),
+  z.object({ resend: z.literal(true) }).strict(), z.object({ password: z.string().min(1).max(200) }).strict(),
+]);
 const linkSchema = z.object({ customerId: z.string().min(1).max(64) }).strict();
 const noteSchema = z.object({ text: z.string().trim().min(1).max(INBOUND_LIMITS.note) }).strict();
 const time = z.coerce.number().int().nonnegative();
@@ -35,6 +42,7 @@ export interface InboundRouteDeps {
   unavailable: string | null;
   existing(): InboundListenerService | null;
   make(): InboundListenerService;
+  logins: TikTokLogins;
   /** The person a request is from, as a record shows them: empty for this computer's owner. */
   personName(auth: RequestAuth): string;
   /** Set only on a test server: what a request that hands in a simulated message must carry. */
@@ -67,6 +75,18 @@ export function createInboundRoutes(deps: InboundRouteDeps): RouteHandler {
         return json(res, 200, center?.overview(since) ?? NOTHING);
       }
       if (route === "PUT /accounts") return json(res, 200, { account: deps.make().saveAccount(take(inboundAccountInputSchema, await body())) });
+      if (route === "POST /tiktok-login") {
+        const { account } = take(loginSchema, await body());
+        const again = account ? center?.account(account) ?? null : undefined;
+        if (again === null || (again && again.source !== "relttk")) return json(res, 404, { error: "That TikTok account is not here." });
+        return json(res, 200, deps.logins.begin(again));
+      }
+      const [, login, answer] = LOGIN.exec(rest) ?? [];
+      if (login) {
+        if (method === "GET" && !answer) return json(res, 200, deps.logins.get(login));
+        if (method === "POST" && answer) return json(res, 200, deps.logins.answer(login, take(loginAnswerSchema, await body())));
+        if (method === "DELETE" && !answer) { deps.logins.cancel(login); return json(res, 200, { ok: true }); }
+      }
       if (route === "GET /conversations") return json(res, 200, center?.list(take(listQuery, query())) ?? NO_CONVERSATIONS);
       if (!center) return json(res, 404, { error: "No account has been added yet." });
       if (route === "GET /analysis") {

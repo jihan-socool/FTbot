@@ -17,8 +17,10 @@ export interface InboundSource {
   readonly label: string;
   /** Why this account cannot be watched as asked; null when it can. */
   refusal?(account: InboundAccount, tokenGiven: boolean): string | null;
-  /** Keeps what the source signs in with; null forgets it. It is never read back out. */
-  keepToken?(account: string, token: string | null): void;
+  /** Keeps what the source signs in with. It is never read back out. */
+  keepToken?(account: string, token: string): void;
+  /** Lets go of whatever this account was signed in with. */
+  forget?(account: InboundAccount): void;
   /** Returns the way to stop. Nothing may reach the context after that has been called. */
   start(context: InboundSourceContext): () => void;
 }

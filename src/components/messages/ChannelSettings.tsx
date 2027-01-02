@@ -1,5 +1,5 @@
 import { useState, type ComponentProps, type FormEvent, type ReactNode } from "react";
-import { X } from "lucide-react";
+import { ChevronDown, X } from "lucide-react";
 
 import { INBOUND_LIMITS, type InboundAccountView, type InboundVideo } from "../../../shared/inbound-events";
 import { cn } from "@/lib/cn";
@@ -9,6 +9,7 @@ import { api } from "@/state/api";
 import { crmProblem, FIELD } from "../crm/crm-labels";
 import { Switch } from "../SettingsPrimitives";
 import { CONNECTION_LABEL, videoName, when } from "./message-labels";
+import { TikTokLoginDialog } from "./TikTokLoginDialog";
 
 const HEADING = "mb-2 text-[17px] font-semibold tracking-[-0.01em] text-ink";
 const SMALL = "ui-button ui-button-sm";
@@ -16,14 +17,21 @@ const SMALL = "ui-button ui-button-sm";
 export const videoIdFrom = (address: string): string | null => /(?:^|\/video\/)(\d{5,30})(?:[/?#]|$)/.exec(address.trim())?.[1] ?? null;
 
 export function ChannelSettings({ accounts }: { accounts: InboundAccountView[] }) {
-  const [adding, setAdding] = useState(false);
+  const [signingIn, setSigningIn] = useState(false), [advanced, setAdvanced] = useState(false);
   return (
     <>
       <section aria-label={t("messages.channels.accounts")}>
         <h2 className={HEADING}>{t("messages.channels.accounts")}</h2>
         {accounts.length > 0 && <ul className="flex flex-col gap-3">{accounts.map((account) => <Account key={account.id} account={account} />)}</ul>}
-        {accounts.length === 0 && !adding && <p className="mb-3 text-[13px] text-ink-secondary">{t("messages.channels.none")}</p>}
-        {adding ? <AddAccount onDone={() => setAdding(false)} /> : <button type="button" className={cn("ui-button", accounts.length > 0 && "mt-3")} onClick={() => setAdding(true)}>{t("messages.channels.add")}</button>}
+        {accounts.length === 0 && <p className="mb-3 text-[13px] text-ink-secondary">{t("messages.channels.none")}</p>}
+        <div className={cn("flex flex-wrap items-center gap-2", accounts.length > 0 && "mt-3")}>
+          <button type="button" className="ui-button ui-button-primary" onClick={() => setSigningIn(true)}>{t("messages.login.title")}</button>
+          <button type="button" className="ui-button" aria-expanded={advanced} aria-controls="channel-advanced" onClick={() => setAdvanced(!advanced)}>
+            {t("messages.channels.advanced")}<ChevronDown size={14} aria-hidden="true" className={cn("transition-transform duration-150 motion-reduce:transition-none", advanced && "rotate-180")} />
+          </button>
+        </div>
+        <div id="channel-advanced" hidden={!advanced}>{advanced && <AddAccount onDone={() => setAdvanced(false)} />}</div>
+        {signingIn && <TikTokLoginDialog onClose={() => setSigningIn(false)} />}
         <p className="mt-3 text-[12px] leading-4 text-ink-tertiary">{t("messages.channels.whileRunning")}</p>
       </section>
       <section aria-label={t("messages.channels.after")}>
@@ -55,8 +63,8 @@ function Setting({ label, hint, children }: { label: string; hint?: string; chil
 }
 
 function Account({ account }: { account: InboundAccountView }) {
-  const { connection, collect } = account, running = account.state === "running";
-  const [problem, setProblem] = useState(""), [busy, setBusy] = useState(false), [removing, setRemoving] = useState(false);
+  const { connection, collect, relttk } = account, running = account.state === "running", signedOut = running && connection.state === "login_required";
+  const [problem, setProblem] = useState(""), [busy, setBusy] = useState(false), [removing, setRemoving] = useState(false), [signingIn, setSigningIn] = useState(false);
   const change = async (path: string, method: string, body: object = {}) => {
     setBusy(true);
     try {
@@ -76,11 +84,13 @@ function Account({ account }: { account: InboundAccountView }) {
       <div className="flex flex-wrap items-center gap-3">
         <span className="min-w-40 flex-1">
           <span dir="auto" className="block truncate text-[13px] font-medium text-ink">{account.name}</span>
-          <span className="block truncate text-[12px] text-ink-tertiary">{account.app} · {account.accountId}</span>
+          <span className="block truncate text-[12px] text-ink-tertiary">{account.app} · {relttk?.managed && relttk.username ? <bdi>@{relttk.username}</bdi> : account.accountId}</span>
         </span>
+        {signedOut && relttk && <button type="button" className={cn(SMALL, "ui-button-primary")} onClick={() => setSigningIn(true)}>{t("messages.login.againButton")}</button>}
         <button type="button" className={cn(SMALL, !running && "ui-button-primary")} disabled={busy} onClick={() => void change(running ? "/pause" : "/start", "POST")}>{t(running ? "messages.channels.pause" : "messages.channels.start")}</button>
         <button type="button" className={SMALL} disabled={busy} aria-expanded={removing} onClick={() => setRemoving(!removing)}>{t("messages.channels.remove")}</button>
       </div>
+      {signingIn && <TikTokLoginDialog again={account} onClose={() => setSigningIn(false)} />}
       {removing && (
         <p className="mt-2 flex flex-wrap items-center gap-2 text-[12px] text-ink-secondary">{t("messages.channels.removeKeeps")}
           <button type="button" className={cn(SMALL, "!text-danger")} disabled={busy} onClick={() => void change("", "DELETE")}>{t("messages.channels.remove")}</button>
@@ -91,7 +101,7 @@ function Account({ account }: { account: InboundAccountView }) {
         <dt className="text-ink-tertiary">{t("messages.channels.connection")}</dt>
         <dd className={running && ["retrying", "login_required"].includes(connection.state) ? "text-warning" : "text-ink-secondary"}>
           {running ? t(CONNECTION_LABEL[connection.state]) : t("messages.channels.pausedKeeps")}
-          {connection.detail && <span dir="auto" className="block text-ink-tertiary">{connection.detail}</span>}
+          {connection.detail && !(signedOut && relttk?.managed) && <span dir="auto" className="block text-ink-tertiary">{connection.detail}</span>}
         </dd>
         <dt className="text-ink-tertiary">{t("messages.channels.lastSync")}</dt>
         <dd className="text-ink-secondary">{connection.lastSyncAt ? when(connection.lastSyncAt) : t("messages.never")}</dd>
@@ -168,7 +178,7 @@ function AddAccount({ onDone }: { onDone: () => void }) {
   };
   return (
     <form className="mt-3 flex flex-col gap-3 rounded-xl border border-hairline p-4" onSubmit={(event) => void save(event)}>
-      <h3 className="text-[13px] font-medium text-ink">{t("messages.channels.addTitle")}</h3>
+      <h3 className="text-[13px] font-medium text-ink">{t("messages.channels.byHand")}</h3>
       <p className="text-[13px] leading-[18px] text-ink-secondary">{t("messages.channels.risk")}</p>
       <div className="grid gap-3 sm:grid-cols-2">
         <Field name="name" required maxLength={INBOUND_LIMITS.name} label={t("messages.channels.field.name")} />
