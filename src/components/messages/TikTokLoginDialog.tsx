@@ -22,6 +22,9 @@ const FAILURE: Record<TikTokLoginFailure, LocaleKey> = {
 /** What reads otherwise when the login comes from a bot's browser and no code is scanned. */
 const BROWSER_FAILURE: Partial<Record<TikTokLoginFailure, LocaleKey>> = { unsupported: "messages.browser.failed.unsupported", "other-account": "messages.browser.failed.otherAccount" };
 
+/** Why a bot's browser could not be used, from the reason the server gives. */
+export const loginFailure = (why: string): string => t(BROWSER_FAILURE[why as TikTokLoginFailure] ?? FAILURE[why as TikTokLoginFailure] ?? FAILURE.unexpected, { name: "?", account: "" });
+
 /** One sign-in on the server for as long as this is open; `restart` ends it and begins another. With `browser` it uses that bot's
  * browser, and null waits for one to be chosen. */
 function useTikTokLogin(account: string | undefined, browser: string | null | undefined) {
@@ -245,7 +248,7 @@ function Connected({ login, onClose }: { login: Extract<TikTokLogin, { state: "c
   const start = async () => {
     setBusy(true);
     try {
-      await api(`/api/inbound/accounts/${login.account}/start`, { method: "POST", body: "{}" });
+      await api(`/api/inbound/accounts/${login.account}/${login.known ? "start" : "take-over"}`, { method: "POST", body: "{}" });
       void loadInbound();
       onClose();
     } catch (error) {
@@ -260,12 +263,12 @@ function Connected({ login, onClose }: { login: Extract<TikTokLogin, { state: "c
         <p className="text-[15px] font-medium text-ink">{t("messages.login.connected")}</p>
         <p dir="auto" className="max-w-full truncate text-[13px] text-ink">{login.name}</p>
         {login.username && <p dir="ltr" className="max-w-full truncate text-[12px] text-ink-tertiary">@{login.username}</p>}
-        <p className="mt-2 text-[13px] leading-[18px] text-ink-secondary">{t(running ? "messages.login.connectedRunning" : login.known ? "messages.login.connectedKnown" : "messages.login.connectedNew")}</p>
+        <p className="mt-2 text-[13px] leading-[18px] text-ink-secondary">{t(running ? "messages.login.connectedRunning" : login.known ? "messages.login.connectedKnown" : "messages.takeover.what")}</p>
         {problem && <p role="alert" className="text-[12px] text-danger">{problem}</p>}
       </div>
       <Actions>
         <button type="button" className={cn("ui-button", running && "ui-button-primary")} onClick={onClose}>{t("common.done")}</button>
-        {!running && <button type="button" className="ui-button ui-button-primary" disabled={busy} onClick={() => void start()}>{t("messages.channels.start")}</button>}
+        {!running && <button type="button" className="ui-button ui-button-primary" disabled={busy} onClick={() => void start()}>{t(login.known ? "messages.channels.start" : "messages.takeover.yes")}</button>}
       </Actions>
     </>
   );

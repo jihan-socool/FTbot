@@ -8,6 +8,7 @@ import { INBOUND_KINDS, INBOUND_LIMITS, INBOUND_STATES, type InboundConversation
 import type { RequestAuth } from "../request-auth.ts";
 import { PASS, type RouteHandler } from "../routes/table.ts";
 import { InboundError, inboundAccountInputSchema, type InboundListenerService } from "./listener.ts";
+import type { createTakeover } from "./takeover.ts";
 import type { TikTokLogins } from "./tiktok-login.ts";
 
 const BASE = "/api/inbound";
@@ -15,7 +16,7 @@ const MAX_BODY = 64_000;
 const NOTHING = { accounts: [], today: { direct_message: 0, comment: 0 }, states: { open: 0, following: 0, resolved: 0, archived: 0 }, unseen: { count: 0, latest: null }, waiting: 0, hold: null, owners: [] } satisfies InboundOverview;
 const NO_CONVERSATIONS: InboundConversationList = { conversations: [], total: 0, nextCursor: null };
 
-const ACCOUNT = /^\/accounts\/([\w-]{1,64})(?:\/(start|pause|events))?$/;
+const ACCOUNT = /^\/accounts\/([\w-]{1,64})(?:\/(start|pause|take-over|events))?$/;
 const LOGIN = /^\/tiktok-login\/([\w-]{1,64})(?:\/(answer))?$/;
 const CONVERSATION = /^\/conversations\/([\w-]{1,64})(?:\/(seen|take|give-back|resolve|archive|reopen|retry|convert|unlink|link|notes))?$/;
 
@@ -25,6 +26,7 @@ const loginAnswerSchema = z.union([
   z.object({ method: z.number().int().min(0).max(9) }).strict(), z.object({ code: z.string().trim().regex(/^[0-9A-Za-z]{4,10}$/) }).strict(),
   z.object({ resend: z.literal(true) }).strict(), z.object({ password: z.string().min(1).max(200) }).strict(),
 ]);
+const offerAnswerSchema = z.object({ threadId: z.string().min(1).max(512), messageId: z.string().min(1).max(512), yes: z.boolean() }).strict();
 const linkSchema = z.object({ customerId: z.string().min(1).max(64) }).strict();
 const noteSchema = z.object({ text: z.string().trim().min(1).max(INBOUND_LIMITS.note) }).strict();
 const time = z.coerce.number().int().nonnegative();
@@ -45,6 +47,7 @@ export interface InboundRouteDeps {
   logins: TikTokLogins;
   /** The bots' browsers that are signed in to TikTok. */
   browsers(): Promise<TikTokBrowser[]>;
+  takeover: Pick<ReturnType<typeof createTakeover>, "answer">;
   /** The person a request is from, as a record shows them: empty for this computer's owner. */
   personName(auth: RequestAuth): string;
   /** Set only on a test server: what a request that hands in a simulated message must carry. */
@@ -84,6 +87,11 @@ export function createInboundRoutes(deps: InboundRouteDeps): RouteHandler {
         return json(res, 200, deps.logins.begin(again, browser));
       }
       if (route === "GET /tiktok-browsers") return json(res, 200, { browsers: await deps.browsers() });
+      if (route === "POST /offer") {
+        const { threadId, messageId, yes } = take(offerAnswerSchema, await body());
+        deps.takeover.answer(threadId, messageId, yes);
+        return json(res, 200, { ok: true });
+      }
       const [, login, answer] = LOGIN.exec(rest) ?? [];
       if (login) {
         if (method === "GET" && !answer) return json(res, 200, deps.logins.get(login));
@@ -101,6 +109,7 @@ export function createInboundRoutes(deps: InboundRouteDeps): RouteHandler {
         if (method === "PATCH" && !does) return json(res, 200, { account: center.setAccount(accountId, take(accountPatch, await body())) });
         if (method === "DELETE" && !does) { center.removeAccount(accountId); return json(res, 200, { ok: true }); }
         if (method === "POST" && (does === "start" || does === "pause")) return json(res, 200, { account: center.setAccount(accountId, { state: does === "start" ? "running" : "paused" }) });
+        if (method === "POST" && does === "take-over") return json(res, 200, { account: center.takeOver(accountId) });
         if (method === "POST" && does === "events" && fromTest(req, deps.testKey)) {
           const known = center.overview(0).accounts.find((one) => one.id === accountId && one.source === "simulated");
           if (!known) return json(res, 409, { error: "Only a simulated account takes messages here." });

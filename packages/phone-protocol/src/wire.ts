@@ -468,7 +468,7 @@ export interface WireMessage extends ServerTextLine, HelperIntroField, SetupCard
    * data, never as its own words, and never edited by a bot. */
   serverCard?: true;
   /** A setup suggestion the device renders in its own words (server/host/helper-suggestion.ts); `text` is the English. */
-  setupSuggestion?: { kind: "helperKey"; answer?: "notNow" };
+  setupSuggestion?: { kind: "helperKey"; answer?: "notNow" } | import("./tiktok-takeover.ts").TikTokTakeoverOffer;
   /** A setting's own control, drawn in chat by a device that has it (app_settings show_card); `text` is the English for
    * every other client. */
   settingsCard?: import("./app-settings.ts").SettingsCardData;

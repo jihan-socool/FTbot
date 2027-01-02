@@ -203,6 +203,7 @@
   "server.notify.wait": "{who} muss nicht mehr warten",
   "server.inbound.waiting": "Nachrichten von außen warten auf den Haupt-Bot. {why}",
   "server.inbound.wroteAgain": "{name} hat in einer Unterhaltung, die du übernommen hast, wieder geschrieben.",
+  "server.inbound.offer": "{name} ist bei TikTok angemeldet. Soll ich die privaten Nachrichten und Kommentare übernehmen?",
   "server.notify.done": "{who} ist fertig",
   "server.notify.inRoom": "{bot} in {room}",
   "server.notify.assistantAnswered": "{title} · deine Assistenz hat geantwortet",

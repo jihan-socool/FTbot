@@ -96,6 +96,19 @@ describe("one gate per browser session", () => {
     }
   });
 
+  it("names each host a session's browser connects to", async () => {
+    const egress = new BrowserEgress(), seen: string[] = [];
+    egress.onVisit((session, host) => seen.push(`${session} ${host}`));
+    egress.configure({ host: "desktop", config: () => undefined, listeners: new OwnListeners("desktop", { env: {}, ...noScans }), resolve: async () => [] });
+    const socket = connect(await egress.open("bot-a"), "127.0.0.1"), name = Buffer.from("www.tiktok.com");
+    try {
+      socket.write(Buffer.from([5, 1, 0]));
+      await new Promise((resolve) => socket.once("data", resolve));
+      socket.write(Buffer.concat([Buffer.from([5, 1, 0, 3, name.length]), name, Buffer.from([1, 187])]));
+      await expect.poll(() => seen).toEqual(["bot-a www.tiktok.com"]);
+    } finally { socket.destroy(); await egress.close(); }
+  });
+
   it("applies the admin allow-list and the owner's local-sites switch only on a self-hosted server", () => {
     const allow = { allow: ["10.0.0.0/8"] };
     expect(egress(allow).rules().allowed("10.1.2.3", 80)).toBe(true);

@@ -116,6 +116,7 @@ export class BrowserEgress {
   private readonly blocked = new Map<string, Blocked[]>();
   /** Sessions told those sites load from My Cloud's own connection, until the computer is back. */
   private readonly toldAway = new Map<string, { kind: "away" | "unshared"; text: string }>();
+  private visited: ((session: string, host: string) => void) | null = null;
 
   configure(setup: EgressSetup): void {
     hearDesktopReports();
@@ -126,6 +127,9 @@ export class BrowserEgress {
       resolve: setup.resolve ?? resolveTarget,
     };
   }
+
+  /** Told each time a browser connects somewhere, by the host's name. */
+  onVisit(listener: (session: string, host: string) => void): void { this.visited = listener; }
 
   /** Why a destination is refused by its name alone on this host: Reddit, from FTbot Cloud. */
   nameRefusal(name: string): Refusal | null {
@@ -168,7 +172,7 @@ export class BrowserEgress {
     let gate = this.gates.get(session);
     if (!gate) {
       gate = openGate({
-        refuseName: (target) => this.nameRefusal(target.host),
+        refuseName: (target) => { this.visited?.(session, target.host); return this.nameRefusal(target.host); },
         decide: (target, addresses) => refusalFor(target, addresses, this.rules()),
         onRefusal: (target, reason) => this.note(session, target, reason as Refusal),
         resolve: this.setup.resolve,

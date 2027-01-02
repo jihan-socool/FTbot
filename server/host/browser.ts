@@ -761,6 +761,14 @@ export function createBrowserHost(deps: BrowserHostDeps) {
     }
     return [...browsers].map(([session, bots]) => ({ session, bots }));
   }
+  /** Told a bot each time a browser it uses connects to this site. */
+  function onSiteVisit(site: string, listener: (botId: string) => void): void {
+    browserEgress.onVisit((session, host) => {
+      if (host !== site && !host.endsWith(`.${site}`)) return;
+      const bot = readableBrowsers().find((browser) => browser.session === session)?.bots[0];
+      if (bot) listener(bot.id);
+    });
+  }
   /** One site's cookies in a bot's browser, which is never started for them; null when that browser can't be read. */
   async function botSiteCookies(botId: string, site: string): Promise<SiteCookie[] | null> {
     const engine = browserEngineStatus(), session = readableBrowsers().find(({ bots }) => bots.some((bot) => bot.id === botId))?.session;
@@ -792,7 +800,7 @@ export function createBrowserHost(deps: BrowserHostDeps) {
     browserRuntime, browserLive, browserRoom, usedBrowserSessions, browserSweep, temporaryBrowserSessions, browserIdleMs: idleMs,
     currentBrowserSession, forgetTemporaryBrowser, myChromeAvailable, lentChromeSummary, usesMyChrome, browserSessionSpec, browserIntegration,
     browserReady, currentBrowserSpec, loginInput, browserSystemPrompt, signedInSitesRefusal, closeBrowser, browserEngineSwitched,
-    eraseDeletedBrowser, engineSummary, engineBrowsers, browserAudience, browserSessionsOf, signedInSitesTarget, readableBrowsers, botSiteCookies, uploadPaths,
+    eraseDeletedBrowser, engineSummary, engineBrowsers, browserAudience, browserSessionsOf, signedInSitesTarget, readableBrowsers, botSiteCookies, onSiteVisit, uploadPaths,
     eraseAudienceBrowsers, browserOwners, closeCapBrowsers,
   };
 }

@@ -465,6 +465,8 @@ export function createInboundListener(deps: InboundListenerDeps) {
     deps.changed();
     return next;
   }
+  /** Private messages and the comments on every video, from now on. */
+  const takeOver = (of: string): InboundAccount => setAccount(of, { state: "running", collect: { direct_message: true, comment: true }, allVideos: true });
   /** Stops watching it. Its messages stay, as history and as the duplicate check. */
   function removeAccount(of: string): void {
     const gone = account(of);
@@ -498,7 +500,7 @@ export function createInboundListener(deps: InboundListenerDeps) {
   }
 
   return {
-    accept, drain, decide, saveAccount, signedIn, setAccount, removeAccount, detail, account, accounts: store.accounts,
+    accept, drain, decide, saveAccount, signedIn, setAccount, takeOver, removeAccount, detail, account, accounts: store.accounts,
     list: views.list, analysis: views.analysis as InboundViews["analysis"],
     overview: (since: number): InboundOverview => {
       const accounts = store.accounts();

@@ -4,7 +4,7 @@ import { createHash } from "node:crypto";
 
 import type { InboundAccount, TikTokBrowser } from "../../shared/inbound-events.ts";
 import type { SiteCookie } from "../browser-sites.ts";
-import type { RelttkProcess } from "./relttk-process.ts";
+import type { RelttkLoginEvent, RelttkProcess } from "./relttk-process.ts";
 
 const SITE = "tiktok.com";
 
@@ -13,6 +13,8 @@ export interface BotBrowsers {
   list(): Array<{ bots: Array<{ id: string; name: string }> }>;
   /** One site's cookies in this bot's browser; null when it can't be read. */
   cookies(bot: string, site: string): Promise<SiteCookie[] | null>;
+  /** Told a bot each time a browser it uses connects to this site. */
+  visited(site: string, listener: (bot: string) => void): void;
 }
 
 const loginOf = (cookies: readonly SiteCookie[] | null): string | null => cookies?.find(({ name }) => name === "sessionid")?.value ?? null;
@@ -20,9 +22,24 @@ const loginOf = (cookies: readonly SiteCookie[] | null): string | null => cookie
 export function createTikTokBrowsers(browsers: BotBrowsers, process: Pick<RelttkProcess, "login">) {
   const tried = new Map<string, string>(), renewing = new Set<string>();
   const cookies = (bot: string) => browsers.cookies(bot, SITE);
+  type Ended = Extract<RelttkLoginEvent, { state: "done" | "failed" }>;
+  const signIn = (expect: string, held: readonly SiteCookie[]) => new Promise<Ended>((resolve) => {
+    process.login(expect, (event) => { if (event.state === "done" || event.state === "failed") resolve(event); }, held);
+  });
 
   return {
     cookies,
+    visited: (listener: (bot: string) => void) => browsers.visited(SITE, listener),
+    /** The account number this bot's browser is signed in to; "" when TikTok's cookies don't say, null when it is to none. */
+    async accountIn(bot: string): Promise<string | null> {
+      const held = await cookies(bot).catch(() => null);
+      if (!loginOf(held)) return null;
+      return /^(\d+)(?::|%3A)/i.exec(held!.find(({ name }) => name === "multi_sids")?.value ?? "")?.[1] ?? "";
+    },
+    async connect(bot: string): Promise<Ended> {
+      const held = await cookies(bot).catch(() => null);
+      return held ? signIn("", held) : { state: "failed", why: "browser" };
+    },
     async signedIn(): Promise<TikTokBrowser[]> {
       const found = await Promise.all(browsers.list().map(async ({ bots }) => {
         const login = loginOf(await cookies(bots[0]!.id).catch(() => null));
@@ -41,13 +58,8 @@ export function createTikTokBrowsers(browsers: BotBrowsers, process: Pick<Relttk
         if (!held || !login) return;
         const mark = createHash("sha256").update(login).digest("hex");
         if (tried.get(account.id) === mark) return;
-        const answered = await new Promise<boolean>((resolve) => {
-          process.login(account.accountId, (event) => {
-            if (event.state === "done") resolve(true);
-            else if (event.state === "failed") resolve(event.why === "signed-out" || event.why === "other-account");
-          }, held);
-        });
-        if (answered) tried.set(account.id, mark);
+        const ended = await signIn(account.accountId, held);
+        if (ended.state === "done" || ["signed-out", "other-account"].includes(ended.why)) tried.set(account.id, mark);
       } finally {
         renewing.delete(account.id);
       }
