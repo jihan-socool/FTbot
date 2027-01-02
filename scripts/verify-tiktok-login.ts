@@ -153,7 +153,9 @@ try {
   await shot("16-browser-signed-out");
   signInBrowser(bot!.id, `${SECOND}.second`);
   await reader.getByText("Connected", { exact: true }).waitFor({ timeout: 60_000 });
-  await shot("17-goes-on-by-itself");
+  await reader.getByRole("switch", { name: "All videos on this account" }).click();
+  await reader.getByText("1 found. The ones you post later are added by themselves.").waitFor({ timeout: 60_000 });
+  await shot("17-goes-on-with-all-videos");
 
   await look("zh", "daylight", { width: 1180, height: 820 });
   await openChannels("消息中心", "渠道设置");

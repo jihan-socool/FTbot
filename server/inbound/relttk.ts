@@ -15,6 +15,7 @@ import type { InboundSource, InboundSourceContext } from "./source.ts";
 const HOST = "127.0.0.1";
 /** ReLttk's own ceilings for one request. */
 const COMMENTS_LIMIT = 200;
+const VIDEOS_LIMIT = 1_000;
 const HISTORY_PAGE = 50;
 const HISTORY_PAGES = 4;
 const DELIVERED_KEPT = 2_000;
@@ -23,9 +24,9 @@ const COMMENTS_KEPT = 5_000;
 const OVERLAP_MS = 5 * 60_000;
 const NOT_WRITTEN = new Set(["system", "command", "hidden", "recalled", "call", "group_event"]);
 
-export interface RelttkTiming { retryMs: number; retryMaxMs: number; checkMs: number; reconcileMs: number; commentsMs: number; commentsMaxMs: number; silentMs: number; requestMs: number }
+export interface RelttkTiming { retryMs: number; retryMaxMs: number; checkMs: number; reconcileMs: number; /** How soon a read that failed is tried again; for comments twice as long each time, up to `commentsMaxMs`. */ againMs: number; commentsMs: number; commentsMaxMs: number; silentMs: number; requestMs: number }
 export const RELTTK_TIMING: RelttkTiming = {
-  retryMs: 2_000, retryMaxMs: 60_000, checkMs: 30_000, reconcileMs: 10 * 60_000, commentsMs: 60_000, commentsMaxMs: 15 * 60_000,
+  retryMs: 2_000, retryMaxMs: 60_000, checkMs: 30_000, reconcileMs: 10 * 60_000, againMs: 60_000, commentsMs: 10 * 60_000, commentsMaxMs: 15 * 60_000,
   // The stream pings every 30 s.
   silentMs: 75_000, requestMs: 60_000,
 };
@@ -44,6 +45,9 @@ interface Message { server_id: string; conv_id: string; sender_id: string; is_gr
 interface Conversation { conv_id: string; name?: string; last_time?: number; unread?: number }
 interface Comment { id: string; uid: string; text: string; nickname?: string; username?: string; time: number; replies?: number }
 interface SeenComments { since: number; polledAt: number; replies: Record<string, number> }
+interface OwnVideo { id: string; title: string; comments: number }
+/** `counts`: how many comments each video had when they were last read. */
+interface OwnVideos { since: number; counts: Record<string, number> }
 
 class RelttkError extends Error {}
 
@@ -77,20 +81,23 @@ function accessTo(account: InboundAccount, { token, process, renew }: RelttkSour
 }
 
 function watch(context: InboundSourceContext, { session, endpoint, release, renew, signedOut, unknown }: Access, timing: RelttkTiming, now: () => number): () => void {
-  const { account } = context, { collect } = account, videos = collect.comment ? account.videos : [];
+  const { account } = context, { collect } = account;
+  const own = collect.comment && account.allVideos && account.relttk?.managed ? account.relttk.username : null, videos = collect.comment && own === null ? account.videos : [];
   const stopped = new AbortController();
   const timers = new Map<string, ReturnType<typeof setTimeout>>();
   const notes = new Map<string, string>();
   const names = new Map<string, string>();
   const delivered = new Set<string>();
   const synced = new Map<string, number>();
-  const reads = [...(collect.direct_message ? ["chats"] : []), ...videos.map((video) => `comments:${video.id}`)];
+  const reads = [...(collect.direct_message ? ["chats"] : []), ...videos.map((video) => `comments:${video.id}`), ...(own === null ? [] : ["videos"])];
   let socket: WebSocket | null = null;
   let at: RelttkEndpoint = { port: 0, token: "" };
   let failures = 0, commentFailures = 0;
   /** The stream is up and ReLttk is connected to TikTok as this very account. */
   let live = false;
   let reconciling = false, polling = false;
+  /** Read once more: TikTok can count a comment before it lists it. */
+  let lately: OwnVideo[] = [];
 
   function later(name: string, ms: number, run: () => void): void {
     clearTimeout(timers.get(name));
@@ -102,7 +109,7 @@ function watch(context: InboundSourceContext, { session, endpoint, release, rene
 
   let state: InboundConnection["state"] = "connecting", reason: string | undefined, retryAt: number | undefined;
   function report(gap?: InboundGap): void {
-    const lastSyncAt = reads.length && reads.every((name) => synced.has(name)) ? Math.min(...synced.values()) : undefined;
+    const lastSyncAt = reads.length && reads.every((name) => synced.has(name)) ? Math.min(...reads.map((name) => synced.get(name)!)) : undefined;
     const detail = [reason, ...(live ? notes.values() : [])].filter(Boolean).join(" ");
     context.connection({ state, detail: detail || undefined, retryAt, ...(lastSyncAt ? { lastSyncAt } : {}), ...(gap ? { gap } : {}) });
   }
@@ -232,13 +239,13 @@ function watch(context: InboundSourceContext, { session, endpoint, release, rene
         try { events.push(...await readBack(chat.conv_id, from)); } catch (error) { if (stopped.signal.aborted) return; unread += 1; notes.set("chats", `${unread} chats could not be read back: ${words(error)}`); }
       }
       for (const event of events.sort((one, other) => one.at - other.at)) deliver(event);
-      if (unread) next = timing.commentsMs;
+      if (unread) next = timing.againMs;
       else { notes.delete("chats"); context.remember("chats-since", at); synced.set("chats", at); }
       const requests = (await get<{ conversations: Conversation[] }>("/api/conversations", { type: "requests" })).conversations.length;
       note("requests", requests ? `${requests} message requests wait in TikTok and are not read here. Accept one there to let its messages in.` : null);
     } catch (error) {
       if (stopped.signal.aborted) return;
-      next = timing.commentsMs;
+      next = timing.againMs;
       note("chats", `Recent chats could not be read back: ${words(error)}`);
     } finally {
       reconciling = false;
@@ -264,16 +271,17 @@ function watch(context: InboundSourceContext, { session, endpoint, release, rene
   }
 
   async function pollComments(): Promise<void> {
-    if (polling || !live || !videos.length) return;
+    if (polling || !live || (own === null && !videos.length)) return;
     polling = true;
     let next = timing.commentsMs;
     try {
       for (const video of videos) await readComments(video.id);
+      if (own !== null) await readOwnVideos(own);
       commentFailures = 0;
       note("comments", null);
     } catch (error) {
       if (stopped.signal.aborted) return;
-      next = Math.min(timing.commentsMaxMs, timing.commentsMs * 2 ** (commentFailures += 1));
+      next = Math.min(timing.commentsMaxMs, timing.againMs * 2 ** (commentFailures += 1));
       note("comments", `The comments could not be read: ${words(error)}`);
     } finally {
       polling = false;
@@ -281,12 +289,30 @@ function watch(context: InboundSourceContext, { session, endpoint, release, rene
     }
   }
 
-  async function readComments(videoId: string): Promise<void> {
+  /** The list says how many comments each video has, so only videos where that changed cost a request of their own. */
+  async function readOwnVideos(username: string): Promise<void> {
+    const at = now(), before = context.recall<OwnVideos>("videos");
+    const { videos: found } = await get<{ videos: OwnVideo[] }>(`/api/profiles/${encodeURIComponent(username)}/videos`, { count: VIDEOS_LIMIT });
+    const { since, counts } = before ?? { since: at, counts: Object.fromEntries(found.map(({ id, comments }) => [id, comments])) };
+    const changed = found.filter(({ id, comments }) => counts[id] !== comments), again = lately.filter(({ id }) => !changed.some((video) => video.id === id));
+    lately = changed;
+    for (const { id, title, comments } of [...changed, ...again]) {
+      if (comments) await readComments(id, { since, title });
+      counts[id] = comments;
+      context.remember("videos", { since, counts } satisfies OwnVideos);
+    }
+    context.remember("videos", { since, counts } satisfies OwnVideos);
+    context.connection({ videos: Object.keys(counts).length });
+    synced.set("videos", at);
+  }
+
+  /** `own`: one of the account's own videos, whose comments count from `since` on however late it is first read. */
+  async function readComments(videoId: string, own?: { since: number; title: string }): Promise<void> {
     const { comments } = await get<{ comments: Comment[] }>(`/api/items/${videoId}/comments`, { count: COMMENTS_LIMIT });
-    const at = now(), key = `comments:${videoId}`, seen = context.recall<SeenComments>(key);
+    const at = now(), key = `comments:${videoId}`, read = context.recall<SeenComments>(key), seen = read ?? (own ? { since: own.since, polledAt: at, replies: {} } : undefined);
     const known = new Map(Object.entries(seen?.replies ?? {}));
-    if (seen && comments.length >= COMMENTS_LIMIT && !comments.some((comment) => known.has(comment.id))) {
-      report({ from: seen.polledAt, to: at, why: `More than ${COMMENTS_LIMIT} new comments arrived between two reads of one video. Some were not read.` });
+    if (read && comments.length >= COMMENTS_LIMIT && !comments.some((comment) => known.has(comment.id))) {
+      report({ from: read.polledAt, to: at, why: `More than ${COMMENTS_LIMIT} new comments arrived between two reads of one video. Some were not read.` });
     }
     let replies = 0;
     for (const comment of [...comments].sort((one, other) => one.time - other.time)) {
@@ -294,7 +320,7 @@ function watch(context: InboundSourceContext, { session, endpoint, release, rene
       // An old comment can enter the first 200 late: it is not new.
       if (seen && before === undefined && sent >= seen.since - OVERLAP_MS) {
         deliver({ source: "relttk", accountId: account.accountId, type: "comment", eventId: comment.id, videoId, senderId: comment.uid,
-          ...(comment.nickname || comment.username ? { senderName: comment.nickname || comment.username } : {}), text: comment.text, at: sent });
+          ...(comment.nickname || comment.username ? { senderName: comment.nickname || comment.username } : {}), ...(own?.title ? { videoTitle: own.title } : {}), text: comment.text, at: sent });
       }
       replies += Math.max(0, (comment.replies ?? 0) - (before ?? (seen ? 0 : comment.replies ?? 0)));
       known.delete(comment.id);
@@ -304,6 +330,7 @@ function watch(context: InboundSourceContext, { session, endpoint, release, rene
     while (known.size > COMMENTS_KEPT) known.delete(known.keys().next().value!);
     context.remember(key, { since: seen?.since ?? at, polledAt: at, replies: Object.fromEntries(known) } satisfies SeenComments);
     synced.set(key, at);
+    if (own) return;
     note(`limit:${videoId}`, comments.length >= COMMENTS_LIMIT ? `Only ${COMMENTS_LIMIT} comments of video ${videoId} can be read, so new ones may never show.` : null);
     note(`replies:${videoId}`, replies ? `${replies} replies to comments of video ${videoId} were posted since the start. Replies are not read here.` : null);
   }

@@ -63,7 +63,9 @@ export function inboundViews({ store, botName, customer }: ViewDeps) {
     if (typeof id !== "string") return null;
     const record = store.get("SELECT record FROM inbound_accounts WHERE id = ?", account);
     const known = record ? (JSON.parse(String(record.record)) as InboundAccount).videos.find((video) => video.id === id) : undefined;
-    return known ?? { id, title: "" };
+    if (known?.title) return known;
+    const said = store.get("SELECT e.event FROM inbound_events e JOIN inbound_conversations c ON c.id = e.conversation WHERE c.account = ? AND c.video_id = ? ORDER BY e.seq DESC LIMIT 1", account, id);
+    return { id, title: (said ? (JSON.parse(String(said.event)) as { videoTitle?: string }).videoTitle : undefined) ?? "" };
   };
 
   function workOf(row: Row): InboundWork {

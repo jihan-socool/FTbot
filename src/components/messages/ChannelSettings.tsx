@@ -114,8 +114,13 @@ function Account({ account }: { account: InboundAccountView }) {
       </dl>
       <div className="mt-2 border-t border-hairline pt-2">
         <Setting label={t("messages.channels.collectDms")}><Switch checked={collect.direct_message} disabled={busy} aria-label={t("messages.channels.collectDms")} onClick={() => void change("", "PATCH", { collect: { ...collect, direct_message: !collect.direct_message } })} /></Setting>
-        <Setting label={t("messages.channels.collectComments")} hint={t("messages.channels.commentsHint")}><Switch checked={collect.comment} disabled={busy} aria-label={t("messages.channels.collectComments")} onClick={() => void change("", "PATCH", { collect: { ...collect, comment: !collect.comment } })} /></Setting>
-        {collect.comment && <Videos videos={account.videos} busy={busy} onChange={(videos) => change("", "PATCH", { videos })} />}
+        <Setting label={t("messages.channels.collectComments")} hint={t(account.allVideos ? "messages.channels.commentsAllHint" : "messages.channels.commentsHint")}><Switch checked={collect.comment} disabled={busy} aria-label={t("messages.channels.collectComments")} onClick={() => void change("", "PATCH", { collect: { ...collect, comment: !collect.comment } })} /></Setting>
+        {collect.comment && relttk?.managed && (
+          <Setting label={t("messages.channels.allVideos")} hint={account.allVideos && connection.videos !== undefined ? t("messages.channels.allVideosNow", { count: connection.videos }) : t("messages.channels.allVideosHint")}>
+            <Switch checked={account.allVideos === true} disabled={busy} aria-label={t("messages.channels.allVideos")} onClick={() => void change("", "PATCH", { allVideos: !account.allVideos })} />
+          </Setting>
+        )}
+        {collect.comment && !account.allVideos && <Videos videos={account.videos} busy={busy} onChange={(videos) => change("", "PATCH", { videos })} />}
       </div>
     </li>
   );

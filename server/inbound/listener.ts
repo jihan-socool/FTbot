@@ -33,7 +33,7 @@ const eventBase = {
 };
 export const inboundEventSchema = z.discriminatedUnion("type", [
   z.object({ ...eventBase, type: z.literal("direct_message"), conversationId: id }),
-  z.object({ ...eventBase, type: z.literal("comment"), videoId: id }),
+  z.object({ ...eventBase, type: z.literal("comment"), videoId: id, videoTitle: z.string().trim().transform((text) => text.slice(0, INBOUND_LIMITS.name)).optional() }),
 ]);
 export const inboundAccountInputSchema = z.object({
   source: z.enum(INBOUND_SOURCES),
@@ -41,6 +41,7 @@ export const inboundAccountInputSchema = z.object({
   name: z.string().trim().min(1).max(INBOUND_LIMITS.name),
   collect: z.object({ direct_message: z.boolean(), comment: z.boolean() }).strict().default({ direct_message: true, comment: true }),
   videos: z.array(z.object({ id: z.string().regex(/^[\w-]{1,30}$/, "is the number in the video's address"), title: z.string().trim().max(INBOUND_LIMITS.name).default("") }).strict()).max(INBOUND_LIMITS.videos).default([]),
+  allVideos: z.boolean().optional(),
   relttk: z.object({ port: z.number().int().min(1).max(65_535), session: id }).strict().optional(),
   token: z.string().trim().min(1).max(500).optional(),
 }).strict();
@@ -147,7 +148,7 @@ export function createInboundListener(deps: InboundListenerDeps) {
 
   function blockOf(of: StoredConversation, { event, receivedAt }: StoredEvent): string {
     const comment = event.type === "comment", into = store.accounts().find((one) => one.id === of.account);
-    const title = comment && into?.videos.find((video) => video.id === event.videoId)?.title;
+    const title = comment && (into?.videos.find((video) => video.id === event.videoId)?.title || event.videoTitle);
     return eventBlock(
       { appName: appOf(event), eventName: comment ? "Comment" : "Direct message", accountLabel: into?.name ?? event.accountId },
       { id: event.eventId, receivedAt, test: false, data: {
@@ -457,7 +458,7 @@ export function createInboundListener(deps: InboundListenerDeps) {
     deps.changed();
     return { account, known };
   }
-  function setAccount(of: string, change: Partial<Pick<InboundAccount, "state" | "collect" | "videos" | "name">>): InboundAccount {
+  function setAccount(of: string, change: Partial<Pick<InboundAccount, "state" | "collect" | "videos" | "allVideos" | "name">>): InboundAccount {
     const next: InboundAccount = { ...account(of), ...change, updatedAt: now() };
     store.saveAccount(next);
     connect(next);
@@ -482,7 +483,7 @@ export function createInboundListener(deps: InboundListenerDeps) {
     const into = store.accounts().find((one) => one.source === event.source && one.accountId === event.accountId) ?? fail("Nobody watches this account.", 409);
     if (into.state !== "running") fail("Collection is paused for this account.", 409);
     if (event.senderId === into.accountId) return { outcome: "self", key };
-    if (!into.collect[event.type] || (event.type === "comment" && !into.videos.some((video) => video.id === event.videoId))) return { outcome: "off", key };
+    if (!into.collect[event.type] || (event.type === "comment" && !into.allVideos && !into.videos.some((video) => video.id === event.videoId))) return { outcome: "off", key };
     const of = store.add(into.id, event, now());
     if (!of) return { outcome: "duplicate", key };
     if (of.state !== "open") {

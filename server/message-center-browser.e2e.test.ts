@@ -76,6 +76,18 @@ describe("reading TikTok with the login in a bot's browser", () => {
     expect([(await t.runs()).length, t.turns(t.main.id).length]).toEqual([1, 1]);
   }, 90_000);
 
+  it("takes in comments on every video the account has, once asked to", async () => {
+    const { id } = await account(), old = "7300000000000000001", posted = "7300000000000000002";
+    await api(`/accounts/${id}`, "PATCH", { allVideos: true });
+    await expect.poll(async () => (await account()).connection.videos, WAIT).toBe(1);
+    await standIn({ comment: { video: old, id: "on-old", text: PRAISE } });
+    await standIn({ comment: { video: posted, id: "on-new", text: PRAISE } });
+    expect(await t.settled("on-old")).toMatchObject({ kind: "comment", video: { id: old, title: "Video 1" } });
+    expect(await t.settled("on-new")).toMatchObject({ kind: "comment", video: { id: posted, title: "Video 2" } });
+    expect((await account()).videos).toEqual([]);
+    expect(await t.runs()).toHaveLength(3);
+  }, 90_000);
+
   it("waits when TikTok ends the login, and goes on by itself once that browser is signed in again", async () => {
     await standIn({ end: SHOP });
     await reading("login_required");

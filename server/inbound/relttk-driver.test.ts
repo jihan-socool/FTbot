@@ -154,6 +154,16 @@ describe.skipIf(!ROOT)("the real ReLttk with a stand-in for TikTok", () => {
     expect(asked().filter((line) => /logout|qrcode/.test(line))).toEqual([]);
   }, 60_000);
 
+  it("lists an account's videos across pages, with how many comments each has and nothing else", async () => {
+    tiktok({});
+    await signIn("", inBrowser(USER)).reaches("done");
+    open.push(relttk.hold(USER).release);
+    const list = async (count: number) => (await (await get(`/api/profiles/shop.test/videos?session=${USER}&count=${count}`)).json() as { videos: object[] }).videos;
+    await vi.waitFor(async () => expect(await list(1_000)).toHaveLength(45), { timeout: 20_000 });
+    expect(await list(30)).toHaveLength(30);
+    expect((await list(1_000))[44]).toEqual({ id: "7300000000000000044", title: "Video 44", comments: 44 });
+  }, 60_000);
+
   it("leaves a browser's login alone when it is another account's, over, or missing", async () => {
     tiktok({ user: OTHER, username: "someone.else" });
     const other = signIn(USER, inBrowser(OTHER));

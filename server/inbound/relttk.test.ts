@@ -6,19 +6,21 @@ import { relttkSource, RELTTK_TIMING, type RelttkSourceDeps, type RelttkTiming }
 import type { InboundSourceContext } from "./source.ts";
 
 const ACCOUNT = "7000000000000000100", VIDEO = "7300000000000000009";
-const FAST: RelttkTiming = { ...RELTTK_TIMING, retryMs: 30, retryMaxMs: 120, checkMs: 40, reconcileMs: 60_000, commentsMs: 40, commentsMaxMs: 160 };
+const FAST: RelttkTiming = { ...RELTTK_TIMING, retryMs: 30, retryMaxMs: 120, checkMs: 40, reconcileMs: 60_000, againMs: 40, commentsMs: 40, commentsMaxMs: 160 };
 const NOT_RUN: RelttkSourceDeps["process"] = { hold: () => { throw new Error("an account set up by hand starts nothing"); } };
 const open: Array<() => unknown> = [];
 afterEach(async () => { for (const close of open.splice(0).reverse()) await close(); });
 
-async function watching(prepare: (fake: FakeRelttk) => void = () => {}, more: { videos?: string[]; collect?: Partial<InboundAccount["collect"]>; token?: string; timing?: Partial<RelttkTiming>; process?: RelttkSourceDeps["process"]; relttk?: InboundAccount["relttk"] } = {}) {
+async function watching(prepare: (fake: FakeRelttk) => void = () => {}, more: { videos?: string[]; collect?: Partial<InboundAccount["collect"]>; token?: string; timing?: Partial<RelttkTiming>; process?: RelttkSourceDeps["process"]; relttk?: InboundAccount["relttk"]; allVideos?: boolean } = {}) {
   const fake = await startFakeRelttk(ACCOUNT);
   prepare(fake);
   open.push(() => fake.close().catch(() => {}));
   const events: InboundEvent[] = [], kept = new Map<string, unknown>(), states: string[] = [];
   let connection: InboundConnection = { state: "off", gaps: [] };
   const account: InboundAccount = { id: "l", source: "relttk", accountId: ACCOUNT, name: "Shop", collect: { direct_message: true, comment: true, ...more.collect }, state: "running", createdAt: 0, updatedAt: 0,
-    videos: (more.videos ?? [VIDEO]).map((id) => ({ id, title: "" })), relttk: more.relttk ?? { port: fake.port, session: "shop" } };
+    videos: (more.videos ?? [VIDEO]).map((id) => ({ id, title: "" })), relttk: more.allVideos ? { managed: true, username: "shop.test" } : more.relttk ?? { port: fake.port, session: "shop" }, ...(more.allVideos ? { allVideos: true } : {}) };
+  // A managed account's ReLttk runs the login named by its number.
+  if (more.allVideos) { fake.status({ session: ACCOUNT }); more.process = { hold: () => ({ endpoint: async () => ({ port: fake.port, token: FAKE_RELTTK_TOKEN }), release() {} }) }; }
   const context: InboundSourceContext = {
     account, accept: (event) => { events.push(event); return { outcome: "accepted", key: event.eventId }; },
     connection: ({ gap, ...change }) => { connection = { ...connection, ...change, gaps: gap ? [gap, ...connection.gaps] : connection.gaps }; if (states.at(-1) !== connection.state) states.push(connection.state); },
@@ -68,6 +70,51 @@ describe("TikTok through ReLttk", () => {
     expect(t.events).toMatchObject([{ type: "comment", eventId: "new", videoId: VIDEO, senderId: "300", senderName: "Lan" }]);
     t.fake.comments.find((comment) => comment.id === "new")!.replies = 3;
     await until(() => expect(t.connection.detail).toContain("3 replies"));
+  });
+
+  describe("with all of the account's videos", () => {
+    const at = (fake: FakeRelttk, id: string) => fake.requests.filter((line) => line.includes(`/items/${id}/`)).length;
+    const commented = (fake: FakeRelttk, video: string, id: string, more: object = {}) => { fake.comment(id, id, { video, ...more }); fake.videos.find((one) => one.id === video)!.comments += 1; };
+    const own = (prepare: (fake: FakeRelttk) => void, timing: Partial<RelttkTiming> = {}) => watching(prepare, { allVideos: true, videos: [], timing });
+    const many = (fake: FakeRelttk) => { for (let n = 1; n <= 40; n += 1) fake.videos.push({ id: String(n), title: `Video ${n}`, comments: 7 }); };
+
+    it("reads only the videos whose number of comments changed, old ones and new ones too", async () => {
+      const t = await own(many);
+      await synced(t);
+      await new Promise((resolve) => setTimeout(resolve, 300));
+      expect(t.fake.requests.join("\n"), "nothing changed, so no comments are asked for").not.toContain("/comments");
+      expect(t.connection.videos).toBe(40);
+      commented(t.fake, "2", "on a recent one");
+      await until(() => expect(t.events).toMatchObject([{ type: "comment", videoId: "2", videoTitle: "Video 2", eventId: "on a recent one" }]));
+      commented(t.fake, "39", "on an old one");
+      await until(() => expect(t.texts()).toContain("on an old one"));
+      t.fake.videos.unshift({ id: "41", title: "Just posted", comments: 0 });
+      commented(t.fake, "41", "on a new one");
+      await until(() => expect(t.events.at(-1)).toMatchObject({ videoId: "41", videoTitle: "Just posted" }));
+      await new Promise((resolve) => setTimeout(resolve, 300));
+      expect([t.events.length, at(t.fake, "1"), at(t.fake, "2"), at(t.fake, "41")], "each is read twice at most").toEqual([3, 0, 2, 2]);
+    });
+
+    it("leaves comments from before alone, and finds one TikTok counted before it listed it", async () => {
+      const t = await own((fake) => { fake.videos.push({ id: "1", title: "", comments: 1 }); fake.comment("old", "last week", { video: "1", time: Math.floor(Date.now() / 1_000) - 7 * 86_400 }); }, { commentsMs: 400 });
+      await synced(t);
+      t.fake.videos[0]!.comments += 1;
+      await until(() => expect(at(t.fake, "1")).toBe(1));
+      t.fake.comment("late", "late", { video: "1" });
+      await until(() => expect(t.texts()).toEqual(["late"]));
+    });
+
+    it("reads back after a break what was said meanwhile, and tries a video again that could not be read", async () => {
+      const t = await own(many);
+      await synced(t);
+      t.stop();
+      commented(t.fake, "3", "while off");
+      t.fake.failing(true);
+      t.begin();
+      await until(() => expect(t.connection.detail).toMatch(/could not be read.*502/));
+      t.fake.failing(false);
+      await until(() => expect(t.texts()).toEqual(["while off"]));
+    });
   });
 
   it("reads back what the stream lost while ReLttk was away, once", async () => {

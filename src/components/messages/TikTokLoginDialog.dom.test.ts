@@ -195,6 +195,24 @@ it("sends the person back to the bot's browser when TikTok ended its sign-in", a
   expect(dialog()!.textContent).toContain("This browser is signed in as @outlet.test, not Shop US.");
 });
 
+it("can watch every video of the account instead of chosen ones", async () => {
+  accounts = [{ ...shop, collect: { direct_message: true, comment: true } }];
+  await changed();
+  const row = () => document.querySelector('[data-channel-account="a1"]')!, all = () => row().querySelector<HTMLElement>('[aria-label="All videos on this account"]')!;
+  expect(row().textContent).toContain("Every new comment wakes the main bot.");
+  expect(row().querySelector('[aria-label="Video link or number"]')).not.toBeNull();
+  await act(async () => { all().click(); });
+  await settle();
+  expect(changes()).toEqual([["PATCH", "/accounts/a1", { allVideos: true }]]);
+  accounts = [{ ...accounts[0]!, allVideos: true, connection: { state: "connected", gaps: [], videos: 37 } }];
+  await changed();
+  expect(row().textContent).toContain("37 found. The ones you post later are added by themselves.");
+  expect(row().querySelector('[aria-label="Video link or number"]')).toBeNull();
+  accounts = [{ ...shop, collect: { direct_message: true, comment: true }, relttk: { port: 3102, session: "shop" } }];
+  await changed();
+  expect(all(), "only an account FTbot signed in to can list its videos").toBeNull();
+});
+
 it("still adds an account by hand under the advanced settings", async () => {
   expect(document.querySelector("form")).toBeNull();
   await click("Advanced settings");

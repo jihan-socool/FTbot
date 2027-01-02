@@ -53,8 +53,17 @@ class ReadOnlyApi(apiserver.ApiServer):
             web.get("/api/conversations", self.conversations),
             web.get("/api/messages/history", self.history),
             web.get("/api/items/{item_id}/comments", self.comments),
+            web.get("/api/profiles/{username}/videos", self.user_videos),
         ])
         return app
+
+    async def user_videos(self, request):
+        """An account's videos, newest first, and how many comments each has."""
+        found = await self._client(request).get_user_videos(request.match_info["username"], self._int(request, "count", 30, 1000))
+        return apiserver._reply(videos=[{
+            "id": str(video["id"]), "title": str(video.get("desc") or "")[:120],
+            "comments": int((video.get("stats") or video["statsV2"])["commentCount"]),
+        } for video in found])
 
     async def open(self) -> int:
         self._runner = web.AppRunner(self.app(), access_log=None, shutdown_timeout=1)
