@@ -44,7 +44,7 @@ export interface BrowserSitesDeps {
   stop?: (target: BrowserSitesTarget) => Promise<boolean>;
 }
 
-interface Cookie { name: string; domain: string; path: string; partitionKey?: unknown }
+interface Cookie { name: string; domain: string; path: string; value?: unknown; partitionKey?: unknown }
 interface SavedOrigin { origin: string; localStorage?: unknown; sessionStorage?: unknown }
 interface SavedState { cookies: unknown[]; origins: unknown[] }
 
@@ -334,6 +334,18 @@ function serially<T>(session: string, work: () => Promise<T>): Promise<T> {
 
 export function listSignedInSites(target: BrowserSitesTarget, deps: BrowserSitesDeps = {}): Promise<SignedInSites> {
   return serially(target.session, () => visit(target, deps, null, false));
+}
+
+export interface SiteCookie { name: string; value: string; domain: string }
+
+/** One site's cookies, from the running browser or else its saved state; it is never started for them. Security: they are the
+ * person's sign-in, so they stay in this process and the program that signs in with them, out of answers and logs. */
+export function siteCookies(target: BrowserSitesTarget, site: string, deps: Pick<BrowserSitesDeps, "engine"> = {}): Promise<SiteCookie[]> {
+  return serially(target.session, async () => {
+    const { cookies } = await runningState(target, deps) ?? savedState(directoryOf(target), target.session, target.encryptionKey);
+    return cookies.filter(isCookie).filter((cookie) => inSite(hostOfCookie(cookie), site))
+      .flatMap(({ name, value, domain }) => (typeof value === "string" && value ? [{ name, value, domain }] : []));
+  });
 }
 
 /** The running browser first, then the saved state, so the next launch restores neither. */

@@ -37,9 +37,11 @@ export type InboundReceipt = { outcome: "accepted" | "duplicate" | "self" | "off
 
 export interface InboundVideo { id: string; title: string }
 
-/** How ReLttk is reached: FTbot runs it and someone signed in by scanning TikTok's code, or the owner runs one and gave
- * its port and session. */
-export type RelttkAccess = { managed: true; username: string } | { managed?: undefined; port: number; session: string };
+/** How ReLttk is reached: FTbot runs it with a login of its own or the one in a bot's browser (`browser` is that bot's id),
+ * or the owner runs one and gave its port and session. */
+export type RelttkAccess = { managed: true; username: string; browser?: string } | { managed?: undefined; port: number; session: string };
+/** A bots' browser that is signed in to TikTok: the bot it is asked for by, and the names of all that use it. */
+export interface TikTokBrowser { bot: string; names: string[] }
 
 export interface InboundAccount {
   id: string;
@@ -73,11 +75,12 @@ export interface TikTokLoginMethod { kind: "sms" | "email" | "password"; to: str
 /** "download": what ReLttk runs on could not be fetched. "unsupported": nothing of it runs on this computer. "no-code":
  * TikTok gave no code to scan. "refused": TikTok did not complete the sign-in. "verification": the extra check failed.
  * "other-account": another account than the one to sign in to again was used; `username` is that one. "no-account":
- * signed in, but TikTok did not say to which account. "stopped": ReLttk ended. */
-export const TIKTOK_LOGIN_FAILURES = ["download", "unsupported", "no-code", "refused", "verification", "other-account", "no-account", "stopped", "unexpected"] as const;
+ * signed in, but TikTok did not say to which account. "signed-out": the bot's browser has no TikTok login, or one TikTok
+ * ended. "browser": the bot's browser could not be read. "stopped": ReLttk ended. */
+export const TIKTOK_LOGIN_FAILURES = ["download", "unsupported", "no-code", "refused", "verification", "other-account", "no-account", "signed-out", "browser", "stopped", "unexpected"] as const;
 export type TikTokLoginFailure = (typeof TIKTOK_LOGIN_FAILURES)[number];
 
-/** Where a sign-in by TikTok's code stands (/api/inbound/tiktok-login). `qr` is what the code to scan holds. A "connected"
+/** Where a sign-in by TikTok's code, or with a bot's browser, stands (/api/inbound/tiktok-login). `qr` is what the code to scan holds. A "connected"
  * one names the account it belongs to, which was here before when `known`. */
 export type TikTokLoginStep =
   | { state: "preparing"; fetching: boolean }
@@ -172,6 +175,8 @@ export interface InboundConversationDetail extends InboundConversation {
 export interface InboundAccountView extends InboundAccount {
   /** The app, as people know it. */
   app: string;
+  /** The bot whose browser this account's login comes from; empty once that bot is gone. */
+  browserBot?: string;
   connection: InboundConnection;
   today: Record<InboundKind, number>;
   lastAt: number | null;

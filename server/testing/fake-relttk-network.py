@@ -76,6 +76,8 @@ def tiktok(method: str, url: str, body: bytes | None = None) -> Answer:
         verified = right and given["action"] != ["3"]
         return Answer({"message": "success" if right else "error", "data": {"description": "wrong"}})
     if at == "/passport/web/account/info":
+        if now.get("ended"):
+            return Answer({"data": {"description": "session expired"}})
         return Answer({"data": {"user_id_str": user, "username": now.get("username", "shop.test"), "screen_name": "Test shop"}})
     if at == "/passport/token/beat/web":
         return Answer({"message": "error", "data": {"name": "session_expired"}} if now.get("closed") else {"message": "success"})

@@ -4,18 +4,27 @@
 // by server/testing/fake-relttk-driver.ts: its codes lead nowhere, and no TikTok account is touched.
 import assert from "node:assert/strict";
 import { randomBytes } from "node:crypto";
-import { mkdirSync, readFileSync } from "node:fs";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { Page } from "playwright";
+import { browserEngineEncryptionKey, browserRestoreKey } from "../server/browser-engine.ts";
+import { encryptBrowserState } from "../server/browser-sites.ts";
 import type { StandInSeen, StandInStep } from "../server/testing/fake-relttk-driver.ts";
 import { launchVerificationServer } from "./control-omb.ts";
 import { fixtureApi, mountPreview, type MountedPreview } from "./testing/preview-fixture.ts";
 
 const SHOP = { userId: "7000000000000000100", username: "shop.test", name: "Test shop" }, OUTLET = { userId: "7000000000000000200", username: "outlet.test", name: "Outlet" };
 // Only a test server, which this key makes it, uses the stand-in; another one would ask the real TikTok for a code.
-const fixture = await launchVerificationServer({ ...process.env, OMB_TEST_INTERNAL_CAPABILITY_KEY: randomBytes(32).toString("base64url"), OMB_TEST_RELTTK_DRIVER: fileURLToPath(new URL("../server/testing/fake-relttk-driver.ts", import.meta.url)) });
+const fixture = await launchVerificationServer({ ...process.env, OMB_TEST_INTERNAL_CAPABILITY_KEY: randomBytes(32).toString("base64url"), OMB_TEST_RELTTK_DRIVER: fileURLToPath(new URL("../server/testing/fake-relttk-driver.ts", import.meta.url)) },
+  // An engine is installed but never run: the bots' browsers are read from the saved state written below.
+  undefined, undefined, { binaryPath: process.execPath, executablePath: process.execPath });
 const api = fixtureApi(fixture.info.url);
+function signInBrowser(bot: string, login: string): void {
+  const session = `bot-${bot}`, directory = join(fixture.info.dataDir, ".agent-browser", "sessions");
+  mkdirSync(directory, { recursive: true });
+  writeFileSync(join(directory, `${browserRestoreKey(session)}-${session}.json.enc`), encryptBrowserState(JSON.stringify({ cookies: [{ name: "sessionid", value: login, domain: ".tiktok.com", path: "/" }], origins: [] }), browserEngineEncryptionKey(fixture.info.dataDir)));
+}
 async function standIn(what?: StandInStep): Promise<StandInSeen> {
   const { port } = JSON.parse(readFileSync(join(fixture.info.dataDir, "relttk", "state", "stand-in.json"), "utf8")) as { port: number };
   return await (await fetch(`http://127.0.0.1:${port}/control`, what ? { method: "POST", body: JSON.stringify(what) } : {})).json() as StandInSeen;
@@ -125,22 +134,47 @@ try {
   await page.getByLabel("ReLttk port").scrollIntoViewIfNeeded();
   await shot("13-advanced-settings");
 
+  const [bot] = (await api("GET", "/api/bots")).bots as Array<{ id: string; name: string }>;
+  const SECOND = "7000000000000000300", reader = page.locator("[data-channel-account]").filter({ hasText: `@user${SECOND}` });
+  await press("Use a bot's browser");
+  await dialog.getByText("No bot's browser is signed in to TikTok").waitFor();
+  await shot("14-no-browser-signed-in");
+  signInBrowser(bot!.id, `${SECOND}.first`);
+  await press("Try again", dialog);
+  await dialog.getByRole("button", { name: bot!.name, exact: true }).waitFor();
+  await shot("15-choose-browser");
+  await press(bot!.name, dialog);
+  await reaches("connected");
+  await press("Start collecting", dialog);
+  await reader.getByText("Connected", { exact: true }).waitFor();
+  await standIn({ end: SECOND });
+  await reader.getByText("Needs a new sign-in").waitFor();
+  await reader.scrollIntoViewIfNeeded();
+  await shot("16-browser-signed-out");
+  signInBrowser(bot!.id, `${SECOND}.second`);
+  await reader.getByText("Connected", { exact: true }).waitFor({ timeout: 60_000 });
+  await shot("17-goes-on-by-itself");
+
   await look("zh", "daylight", { width: 1180, height: 820 });
   await openChannels("消息中心", "渠道设置");
-  await shot("14-channels-zh-light");
+  await shot("18-channels-zh-light");
   await press("使用 TikTok 登录");
   await reaches("scan");
-  await shot("15-scan-zh-light");
+  await shot("19-scan-zh-light");
   await page.setViewportSize({ width: 390, height: 844 });
-  await shot("16-scan-zh-narrow");
+  await shot("20-scan-zh-narrow");
   await standIn({ accept: OUTLET });
   await reaches("connected");
-  await shot("17-connected-zh-narrow");
+  await shot("21-connected-zh-narrow");
   await press("完成", dialog);
-  await shot("18-two-accounts-zh-narrow");
+  await shot("22-accounts-zh-narrow");
+  await press("使用 Bot 的浏览器");
+  await dialog.getByRole("button", { name: bot!.name, exact: true }).waitFor();
+  await shot("23-choose-browser-zh-narrow");
+  await press("取消", dialog);
 
   const said = heard.join("\n"), html = await page.content();
-  for (const secret of ["stand-in-login-", "sessionid", '"token"', '"port"']) for (const place of [said, html]) assert.equal(place.includes(secret), false, `${secret} reached the page`);
+  for (const secret of ["stand-in-login-", `${SECOND}.`, "sessionid", '"token"', '"port"']) for (const place of [said, html]) assert.equal(place.includes(secret), false, `${secret} reached the page`);
   assert.deepEqual(errors, []);
   console.log(JSON.stringify({ passed: true, evidence: output, realTikTokAccountTested: false }));
 } catch (error) {

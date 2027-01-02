@@ -3,7 +3,7 @@ import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
-import type { InboundAccountView, TikTokLoginStep } from "../../../shared/inbound-events";
+import type { InboundAccountView, TikTokBrowser, TikTokLoginStep } from "../../../shared/inbound-events";
 
 const fixture = vi.hoisted(() => ({ api: vi.fn() }));
 vi.mock("@/state/store-select", () => ({ useStoreSelector: (selector: (state: unknown) => unknown) => selector({ config: {} }), useStoreDispatch: () => () => {} }));
@@ -22,7 +22,7 @@ const shop: InboundAccountView = {
 };
 const QR = "https://www.tiktok.com/login/qr?test=1";
 
-let accounts: InboundAccountView[], login: ({ id: string } & TikTokLoginStep) | null, begun: number, asked: [string, string, unknown][], refuse: string;
+let browsers: TikTokBrowser[], accounts: InboundAccountView[], login: ({ id: string } & TikTokLoginStep) | null, begun: number, asked: [string, string, unknown][], refuse: string;
 let root: Root;
 const dialog = () => document.querySelector<HTMLElement>("[data-tiktok-login]");
 const at = () => dialog()?.dataset.tiktokLogin;
@@ -38,11 +38,12 @@ const type = (input: HTMLInputElement, text: string) => act(async () => {
 const changes = () => asked.filter(([method]) => method !== "GET");
 
 beforeEach(async () => {
-  accounts = []; login = null; begun = 0; asked = []; refuse = "";
+  browsers = []; accounts = []; login = null; begun = 0; asked = []; refuse = "";
   fixture.api.mockReset().mockImplementation(async (path: string, init: { method?: string; body?: string } = {}) => {
     const method = init.method ?? "GET", body = init.body ? JSON.parse(init.body) : undefined, [, , , part, id, what] = path.split("?")[0]!.split("/");
     asked.push([method, path.replace("/api/inbound", ""), body]);
     if (part === undefined) return { accounts };
+    if (part === "tiktok-browsers") return { browsers };
     if (part === "tiktok-login") {
       if (method === "POST" && !id) {
         if (refuse) throw new ApiError(refuse, 400, { error: refuse });
@@ -153,6 +154,45 @@ it("signs in again to an account TikTok signed out, and names another that scann
   expect(dialog()!.textContent).toContain("Collecting goes on.");
   await click("Done");
   expect(button("Sign in again")).toBeUndefined();
+});
+
+it("connects with the sign-in of a bot's browser, chosen from those that have one", async () => {
+  await click("Use a bot's browser");
+  expect(at()).toBe("pick");
+  expect(dialog()!.textContent).toContain("No bot's browser is signed in to TikTok");
+  browsers = [{ bot: "b1", names: ["Mango"] }, { bot: "b2", names: ["Juno", "Plum"] }];
+  await click("Try again");
+  expect(dialog()!.textContent).toContain("or sign it out in the browser too");
+  expect(changes(), "looking begins no sign-in").toEqual([]);
+  await click("Juno, Plum");
+  expect(changes()).toEqual([["POST", "/tiktok-login", { browser: "b2" }]]);
+  expect(at()).toBe("preparing");
+  expect(dialog()!.textContent).toContain("Reading the sign-in…");
+  await reaches({ state: "failed", why: "signed-out" });
+  expect(dialog()!.textContent).toContain("no longer signed in to TikTok");
+  await click("Try again");
+  expect(at()).toBe("pick");
+  await click("Juno, Plum");
+  expect(begun).toBe(2);
+  accounts = [{ ...shop, browserBot: "Juno", state: "paused", connection: { state: "off", gaps: [] } }];
+  await reaches({ state: "connected", account: "a1", name: "Shop US", username: "shop.test", known: false });
+  await click("Done");
+  expect(document.querySelector('[data-channel-account="a1"]')!.textContent).toContain("@shop.test · Juno's browser");
+});
+
+it("sends the person back to the bot's browser when TikTok ended its sign-in", async () => {
+  accounts = [{ ...shop, browserBot: "Mango", connection: { state: "login_required", detail: "TikTok wants a new sign-in.", gaps: [] } }];
+  browsers = [{ bot: "b1", names: ["Mango"] }];
+  await changed();
+  const row = () => document.querySelector('[data-channel-account="a1"]')!.textContent;
+  expect(row()).toContain("Sign in to TikTok again in Mango's browser. Collecting then goes on by itself.");
+  await click("Remove");
+  expect(row()).toContain("the browser stays signed in");
+  await click("Sign in again");
+  await click("Mango");
+  expect(changes()).toEqual([["POST", "/tiktok-login", { account: "a1", browser: "b1" }]]);
+  await reaches({ state: "failed", why: "other-account", username: "outlet.test" });
+  expect(dialog()!.textContent).toContain("This browser is signed in as @outlet.test, not Shop US.");
 });
 
 it("still adds an account by hand under the advanced settings", async () => {

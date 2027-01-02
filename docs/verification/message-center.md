@@ -58,6 +58,21 @@ its own small program, `server/inbound/relttk/driver.py`, which calls ReLttk's o
   the sign-in and its token is deleted. Removing an account signs it out at TikTok and deletes its login and the
   messages ReLttk kept.
 
+**With a bot's browser.** Message Center → Channels → **Use a bot's browser** reads an account with the TikTok login a bot's
+built-in browser already has, so nothing is scanned. `GET /api/inbound/tiktok-browsers` lists the browsers that have one, and
+`POST …/tiktok-login` with `{browser: <bot id>}` connects it, paused.
+
+- **Only TikTok's cookies** leave the browser's saved state (`siteCookies` in `server/browser-sites.ts`), and only for the ReLttk
+  on this computer, which keeps them as it keeps a login of its own. The browser is read running or closed, never started.
+- **Signed in again, it goes on.** When TikTok ends the login, FTbot looks in that browser every 30 seconds and takes up a new one
+  by itself. One TikTok refused is not tried twice, and another account's is not taken.
+- **It stays the browser's.** Removing the account deletes ReLttk's copy and does not sign out at TikTok. Signing out in the
+  browser ends collecting too, and TikTok may end both because ReLttk uses the login as well.
+- **Not every browser.** Temporary browsers, My Chrome and the new browser engine (`browserEngine.engine: "chrome"`) keep no
+  sign-ins FTbot can read here, so they are not listed.
+
+Checking for messages uses no model, however an account is signed in: the main bot runs only once a new message was kept.
+
 **By hand.** Under Advanced settings an account can still be read through a ReLttk the owner runs, by port, session name
 and API token. That token, which controls the whole account, is kept in `relttk-token` (owner only, never answered,
 logged or backed up).
@@ -110,6 +125,7 @@ pnpm exec vitest run server/inbound scripts/relttk.test.ts server/host/outside-l
 OMB_TEST_PORTS=21900-21999 pnpm exec vitest run server/message-center.e2e.test.ts
 OMB_TEST_PORTS=22000-22099 pnpm exec vitest run server/message-center-relttk.e2e.test.ts
 OMB_TEST_PORTS=22100-22199 pnpm exec vitest run server/message-center-login.e2e.test.ts
+OMB_TEST_PORTS=22200-22299 pnpm exec vitest run server/message-center-browser.e2e.test.ts
 OMB_TEST_RELTTK_PARTS=~/relttk-parts pnpm exec vitest run server/inbound/relttk-driver.test.ts   # downloads the parts there once
 node --experimental-strip-types scripts/verify-tiktok-login.ts   # screenshots in OMB_UI_EVIDENCE_DIR; its codes lead nowhere
 ```
@@ -130,6 +146,10 @@ success, an expired code, a new one, cancelling, a refusal, TikTok's extra check
 a login TikTok ended, a restart and a change over from by hand. `server/inbound/relttk-driver.test.ts` runs the driver and the
 real pinned ReLttk against a stand-in for TikTok's network; without `OMB_TEST_RELTTK_PARTS` it is skipped, as in CI.
 `scripts/verify-tiktok-login.ts` goes through the same steps in the real app.
+
+`server/message-center-browser.e2e.test.ts` connects with a closed browser's saved state: no other site's cookies reach the
+stand-in, checks with nothing new start no run, a message starts one, a new login in the browser is taken up without a click,
+and removing the account signs nothing out.
 
 **What it does not prove:** no check scans a code with a phone or signs in to a real account; do that by hand with a test
 account before relying on a new ReLttk revision. The scripted engine follows a script, so nothing here shows how well a real model decides. The

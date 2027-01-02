@@ -17,7 +17,7 @@ const SMALL = "ui-button ui-button-sm";
 export const videoIdFrom = (address: string): string | null => /(?:^|\/video\/)(\d{5,30})(?:[/?#]|$)/.exec(address.trim())?.[1] ?? null;
 
 export function ChannelSettings({ accounts }: { accounts: InboundAccountView[] }) {
-  const [signingIn, setSigningIn] = useState(false), [advanced, setAdvanced] = useState(false);
+  const [signingIn, setSigningIn] = useState<"code" | "browser" | null>(null), [advanced, setAdvanced] = useState(false);
   return (
     <>
       <section aria-label={t("messages.channels.accounts")}>
@@ -25,13 +25,14 @@ export function ChannelSettings({ accounts }: { accounts: InboundAccountView[] }
         {accounts.length > 0 && <ul className="flex flex-col gap-3">{accounts.map((account) => <Account key={account.id} account={account} />)}</ul>}
         {accounts.length === 0 && <p className="mb-3 text-[13px] text-ink-secondary">{t("messages.channels.none")}</p>}
         <div className={cn("flex flex-wrap items-center gap-2", accounts.length > 0 && "mt-3")}>
-          <button type="button" className="ui-button ui-button-primary" onClick={() => setSigningIn(true)}>{t("messages.login.title")}</button>
+          <button type="button" className="ui-button ui-button-primary" onClick={() => setSigningIn("code")}>{t("messages.login.title")}</button>
+          <button type="button" className="ui-button" onClick={() => setSigningIn("browser")}>{t("messages.browser.title")}</button>
           <button type="button" className="ui-button" aria-expanded={advanced} aria-controls="channel-advanced" onClick={() => setAdvanced(!advanced)}>
             {t("messages.channels.advanced")}<ChevronDown size={14} aria-hidden="true" className={cn("transition-transform duration-150 motion-reduce:transition-none", advanced && "rotate-180")} />
           </button>
         </div>
         <div id="channel-advanced" hidden={!advanced}>{advanced && <AddAccount onDone={() => setAdvanced(false)} />}</div>
-        {signingIn && <TikTokLoginDialog onClose={() => setSigningIn(false)} />}
+        {signingIn && <TikTokLoginDialog fromBrowser={signingIn === "browser"} onClose={() => setSigningIn(null)} />}
         <p className="mt-3 text-[12px] leading-4 text-ink-tertiary">{t("messages.channels.whileRunning")}</p>
       </section>
       <section aria-label={t("messages.channels.after")}>
@@ -84,15 +85,15 @@ function Account({ account }: { account: InboundAccountView }) {
       <div className="flex flex-wrap items-center gap-3">
         <span className="min-w-40 flex-1">
           <span dir="auto" className="block truncate text-[13px] font-medium text-ink">{account.name}</span>
-          <span className="block truncate text-[12px] text-ink-tertiary">{account.app} · {relttk?.managed && relttk.username ? <bdi>@{relttk.username}</bdi> : account.accountId}</span>
+          <span className="block truncate text-[12px] text-ink-tertiary">{account.app} · {relttk?.managed && relttk.username ? <bdi>@{relttk.username}</bdi> : account.accountId}{account.browserBot && <> · <bdi>{t("messages.browser.of", { name: account.browserBot })}</bdi></>}</span>
         </span>
         {signedOut && relttk && <button type="button" className={cn(SMALL, "ui-button-primary")} onClick={() => setSigningIn(true)}>{t("messages.login.againButton")}</button>}
         <button type="button" className={cn(SMALL, !running && "ui-button-primary")} disabled={busy} onClick={() => void change(running ? "/pause" : "/start", "POST")}>{t(running ? "messages.channels.pause" : "messages.channels.start")}</button>
         <button type="button" className={SMALL} disabled={busy} aria-expanded={removing} onClick={() => setRemoving(!removing)}>{t("messages.channels.remove")}</button>
       </div>
-      {signingIn && <TikTokLoginDialog again={account} onClose={() => setSigningIn(false)} />}
+      {signingIn && <TikTokLoginDialog again={account} fromBrowser={Boolean(account.browserBot)} onClose={() => setSigningIn(false)} />}
       {removing && (
-        <p className="mt-2 flex flex-wrap items-center gap-2 text-[12px] text-ink-secondary">{t("messages.channels.removeKeeps")}
+        <p className="mt-2 flex flex-wrap items-center gap-2 text-[12px] text-ink-secondary">{t(account.browserBot === undefined ? "messages.channels.removeKeeps" : "messages.browser.removeKeeps")}
           <button type="button" className={cn(SMALL, "!text-danger")} disabled={busy} onClick={() => void change("", "DELETE")}>{t("messages.channels.remove")}</button>
         </p>
       )}
@@ -101,6 +102,7 @@ function Account({ account }: { account: InboundAccountView }) {
         <dt className="text-ink-tertiary">{t("messages.channels.connection")}</dt>
         <dd className={running && ["retrying", "login_required"].includes(connection.state) ? "text-warning" : "text-ink-secondary"}>
           {running ? t(CONNECTION_LABEL[connection.state]) : t("messages.channels.pausedKeeps")}
+          {signedOut && account.browserBot && <span className="block text-ink-tertiary">{t("messages.browser.signInThere", { name: account.browserBot })}</span>}
           {connection.detail && !(signedOut && relttk?.managed) && <span dir="auto" className="block text-ink-tertiary">{connection.detail}</span>}
         </dd>
         <dt className="text-ink-tertiary">{t("messages.channels.lastSync")}</dt>

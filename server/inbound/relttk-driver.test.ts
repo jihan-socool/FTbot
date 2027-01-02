@@ -6,6 +6,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
+import type { SiteCookie } from "../browser-sites.ts";
 import { RELTTK_DRIVER, relttkEnvironment, relttkParts, relttkPython } from "./relttk-parts.ts";
 import { createRelttkProcess, type RelttkLoginEvent, type RelttkProcess } from "./relttk-process.ts";
 
@@ -17,9 +18,15 @@ const asked = () => (existsSync(`${plan}.log`) ? readFileSync(`${plan}.log`, "ut
 const saved = () => readdirSync(join(state, "session")).sort();
 const until = <T>(check: () => T) => vi.waitFor(check, { timeout: 20_000, interval: 50 });
 
-function signIn(expect_ = "") {
+const inBrowser = (user: string): SiteCookie[] => [
+  { name: "sessionid", value: "stale-www", domain: "www.tiktok.com" }, { name: "sessionid", value: `secret-${user}`, domain: ".tiktok.com" },
+  { name: "multi_sids", value: `${user}%3Ax`, domain: ".tiktok.com" }, { name: "sessionid", value: "another-site", domain: ".nottiktok.com" },
+];
+const file = (user: string) => JSON.parse(readFileSync(join(state, "session", `${user}.json`), "utf8")) as Record<string, unknown>;
+
+function signIn(expect_ = "", browser?: SiteCookie[]) {
   const heard: RelttkLoginEvent[] = [];
-  const login = relttk.login(expect_, (event) => heard.push(event));
+  const login = relttk.login(expect_, (event) => heard.push(event), browser);
   open.push(login.cancel);
   return { ...login, heard, states: () => heard.map((event) => event.state), reaches: (step: string) => until(() => expect(heard.at(-1)?.state).toBe(step)) };
 }
@@ -131,6 +138,47 @@ describe.skipIf(!ROOT)("the real ReLttk with a stand-in for TikTok", () => {
     expect((await fetch(`http://127.0.0.1:${port}/api/sessions`)).status).toBe(401);
     expect((await get("/api/sessions")).status).toBe(200);
     for (const path of ["/api/messages/send", "/api/conversations/accept", "/api/conversations/read", "/api/users/1/block", "/api/sessions/1/stop"]) expect((await get(path, "POST")).status, path).toBe(404);
+  }, 60_000);
+
+  it("takes a browser's login without a code, connects with it, and forgets it without signing it out", async () => {
+    tiktok({});
+    const login = signIn("", inBrowser(USER));
+    await login.reaches("done");
+    expect(login.heard).toEqual([{ state: "checking" }, { state: "done", userId: USER, username: "shop.test", name: "Test shop" }]);
+    expect(file(USER)).toEqual({ sessionid: `secret-${USER}`, multi_sids: `${USER}%3Ax`, _browser: true });
+    if (process.platform !== "win32") expect(statSync(join(state, "session", `${USER}.json`)).mode & 0o077).toBe(0);
+    open.push(relttk.hold(USER).release);
+    await vi.waitFor(async () => expect((await (await get("/api/sessions")).json() as { sessions: object[] }).sessions).toContainEqual(expect.objectContaining({ session: USER, user_id: USER, connected: true })), { timeout: 20_000 });
+    await relttk.forget(USER);
+    expect(saved()).toEqual([]);
+    expect(asked().filter((line) => /logout|qrcode/.test(line))).toEqual([]);
+  }, 60_000);
+
+  it("leaves a browser's login alone when it is another account's, over, or missing", async () => {
+    tiktok({ user: OTHER, username: "someone.else" });
+    const other = signIn(USER, inBrowser(OTHER));
+    await other.reaches("failed");
+    expect(other.heard.at(-1)).toEqual({ state: "failed", why: "other-account", username: "someone.else" });
+    tiktok({ ended: true });
+    for (const cookies of [inBrowser(USER), [{ name: "ttwid", value: "visitor", domain: ".tiktok.com" }]]) {
+      const over = signIn("", cookies);
+      await over.reaches("failed");
+      expect(over.heard.at(-1)).toEqual({ state: "failed", why: "signed-out" });
+    }
+    expect(saved()).toEqual([]);
+    expect(asked()).not.toContain("GET /logout");
+  }, 60_000);
+
+  it("keeps a code on screen while a browser's login is taken up again, and signs out at TikTok a login of its own that replaced one", async () => {
+    tiktok({ status: "new" });
+    const code = signIn();
+    await code.reaches("scan");
+    await signIn("", inBrowser(USER)).reaches("done");
+    tiktok({ status: "confirmed" });
+    await code.reaches("done");
+    expect(file(USER)).not.toHaveProperty("_browser");
+    await relttk.forget(USER);
+    expect(asked()).toContain("GET /logout");
   }, 60_000);
 
   it("signs out at TikTok and removes the login when an account is forgotten", async () => {
