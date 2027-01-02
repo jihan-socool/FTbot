@@ -21,3 +21,12 @@ export function intlLocale(language: string | undefined): string {
     return "en-US";
   }
 }
+
+/** The language's English name, to tell a model which one to write in; undefined when the tag names none. */
+export function languageName(language: string | undefined): string | undefined {
+  try {
+    return language ? new Intl.DisplayNames(["en"], { type: "language" }).of(language) : undefined;
+  } catch {
+    return undefined;
+  }
+}

@@ -16,6 +16,7 @@ import { connectorCardText } from "../connector-card-text.ts";
 import type { DraftReply } from "../read-and-draft.ts";
 import { localDate, validZone } from "./check-plan.ts";
 import { FIRST_HOUR_OFFER_KEY } from "../../shared/person-wait.ts";
+import { languageName } from "../language.ts";
 import { firstHourWords, type FirstHourWords } from "./first-hour-words.ts";
 import { anyValue, minutesSaved, type ValueLedger, type ValueTally } from "./value-ledger.ts";
 
@@ -133,21 +134,13 @@ export function greetingMessage(bot: Pick<BotRecord, "name">, person: { name?: s
   return { role: "bot", kind: "text", text: firstHourWords(language).greeting(firstName(person), bot.name) };
 }
 
-const languageName = (language: string | undefined): string => {
-  try {
-    return (language && new Intl.DisplayNames(["en"], { type: "language" }).of(language)) || "the language they write to you in";
-  } catch {
-    return "the language they write to you in";
-  }
-};
-
 /** The control-plane prompt of the first look: it is never stored as the person's message. */
 export function lookPrompt(input: { apps: readonly LookApp[]; name?: string; language?: string }): string {
   const mail = input.apps.includes("gmail"), calendar = input.apps.includes("googlecalendar");
   const who = input.name ?? "The person";
   return [
     `FTbot first look: ${who} just connected ${input.apps.map((app) => APP_NAME[app]).join(" and ")}. Give them their first look now, without being asked again.`,
-    `Read their ${[mail && "Gmail", calendar && "Google Calendar"].filter(Boolean).join(" and ")}, then write one short, concrete message in ${languageName(input.language)}:`,
+    `Read their ${[mail && "Gmail", calendar && "Google Calendar"].filter(Boolean).join(" and ")}, then write one short, concrete message in ${languageName(input.language) ?? "the language they write to you in"}:`,
     ...(calendar ? ["- This week: their meetings over the next 7 days, one line each (day, time, who), and say which ones overlap."] : []),
     ...(mail ? [
       `- Needs you: at most ${LOOK_DRAFTS} emails from the last few days that need their reply or action. For each, write a short reply as a Gmail draft in that email's thread, to its sender, then list it as "sender: subject, why. Draft ready in Gmail."`,

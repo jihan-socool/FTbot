@@ -7,6 +7,10 @@ import type { RoutineCheckResult } from "./routines.ts";
 export const ROUTINE_LINE = {
   "routines.server.checksFailed": "The checks could not run; they try again at the next check.",
   "routines.server.nothingNew": "Nothing new since the last check",
+  "routines.server.tiktokSignIn": "Sign in to TikTok Social again in Apps → TikTok promotion.",
+  "routines.server.tiktokUnreachable": "TikTok could not be read; the next check tries again.",
+  "routines.server.tiktokNoMainBot": "There is no private chat with your main bot to ask in.",
+  "routines.server.tiktokAnalysis": "The bot's AI could not read the numbers; the next check tries again.",
   "routines.server.limitWait": "Waiting for the AI's usage limit to reset; this run starts again at {resets}",
   "routines.server.retryAfter": "Starting again shortly after {why}: {failure}",
   "routines.server.retryAfterRestart": "Starting again shortly after FTbot restarted while it ran",

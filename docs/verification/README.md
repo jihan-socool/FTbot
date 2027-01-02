@@ -162,6 +162,11 @@ bot's turn getting the `postiz` tools with the token kept out of every answer,
 transcript and log, plain refusals, revocation and disconnect, against loopback
 stand-ins for Postiz.
 
+The [TikTok promotion fixture](tiktok-promotion.md) checks the TikTok card and
+its chat cards: both sign-ins, the scan, the amount, the confirmation only a
+person's own window can give, the launch, and a lost answer that is looked up
+and never sent again, against a loopback stand-in for both TikTok MCP servers.
+
 The [X card fixture](x-connector.md) checks the Apps page's X card: a plan's
 included calls with the month's use, the person's own treg key (saved, tested,
 removed, used first) and a used-up month, against loopback stand-ins for treg

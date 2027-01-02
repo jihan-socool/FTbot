@@ -64,6 +64,9 @@ where they belong instead of adding new places.
 - **No new asks.** No new permission asks, approval cards, confirm dialogs,
   nags or waits that interrupt the person, and no default below Full access.
   A bot gets on with the work; a change that needs undoing gets **Undo**.
+  The one exception is spending real money on ads, which no Undo brings back:
+  the TikTok promotion card asks for the amount and one confirmation
+  ([docs/tiktok-promotion.md](docs/tiktok-promotion.md)).
 - **Bots set themselves up.** A new bot asks its questions in chat
   (`/setup`). Don't add form fields for things the bot can learn by asking.
 - **Simple mode comes first.** It is the default for new installs. Design the
@@ -281,7 +284,7 @@ and use it everywhere, rather than styling a one-off.
 | A menu | `MENU_SHEET`, `MENU_ROW`, `MENU_LABEL`, `MENU_SEPARATOR`, `MENU_META` and the rest of `src/components/menu-recipe.ts`; `SidebarPopoverMenu` for anchored menus; `useMenuMotion` |
 | A dropdown | `Select` from `src/components/Select.tsx`; never a native `<select>` |
 | A dialog | `.ui-modal`; `useModalDialog` for the focus trap, Escape and returning focus |
-| A confirmation | Don't add one (see [section 2](#2-where-things-go)). Existing ones use `ConfirmDialog` |
+| A confirmation | Don't add one, except before real money is spent (see [section 2](#2-where-things-go)). Existing ones use `ConfirmDialog` |
 | Closing on Escape or outside click | `usePopoverDismiss` |
 | A switch | `Switch` from `src/components/SettingsPrimitives.tsx` |
 | Settings rows | `SettingsGroup`, `SettingRow`, `SettingsDisclosureRow` |

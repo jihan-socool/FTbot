@@ -18,7 +18,7 @@ import { evaluateConnectorTools } from "../connector-verdict.ts";
 import type { DecisionRow } from "../decision-log.ts";
 import type { ProviderAdapter } from "../contracts.ts";
 import { createReadAndDraft, type ReadAndDraftDeps } from "../read-and-draft.ts";
-import type { Routine, RoutineChecks, RoutineManager, RoutineRun } from "../routines.ts";
+import type { Routine, RoutineCheckResult, RoutineChecks, RoutineManager, RoutineRun } from "../routines.ts";
 import type { BotRecord, Store } from "../store.ts";
 import { deciderEnabled, type Decider } from "../decider/index.ts";
 import type { Extractor } from "../extractor/index.ts";
@@ -52,6 +52,8 @@ const isWatch = (routine: Routine): boolean => routine.target === "bot" && routi
 type RequestOpened = Extract<RuntimeEvent, { type: "request.opened" }>;
 
 export interface ProactiveDeps {
+  /** The TikTok scan, when that is what this routine is; null for every other. */
+  tiktok?(routine: Routine): Promise<RoutineCheckResult | null>;
   store: Store;
   cfg: AppConfig;
   composio: {
@@ -174,7 +176,7 @@ export function createProactive(deps: ProactiveDeps) {
   });
   /** One brief, the main agent's: a briefing routine of any other bot finds nothing to do. */
   const routineChecks: RoutineChecks = {
-    check: (routine, context) => (deps.team || (routine.deliver === "brief" && routine.botId !== owner()?.id) ? Promise.resolve({}) : checks.check(routine, context)),
+    check: async (routine, context) => await deps.tiktok?.(routine) ?? (deps.team || (routine.deliver === "brief" && routine.botId !== owner()?.id) ? {} : checks.check(routine, context)),
     release: checks.release,
     settled: (run) => {
       checks.settled(run);

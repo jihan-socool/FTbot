@@ -10,6 +10,8 @@ export interface McpSignInStatus {
 }
 
 interface Deps {
+  /** Where these sign-in routes live, when the connection is not one of the MCP servers. */
+  base?: string;
   api: (path: string, init?: { method?: string; body?: string }) => Promise<any>;
   open: (url: string) => Promise<void>;
   sleep?: (ms: number) => Promise<void>;
@@ -36,7 +38,7 @@ export function mcpSignInLink(value: string | null | undefined): string | null {
 }
 
 export async function runMcpSignIn(name: string, deps: Deps): Promise<McpSignInStatus> {
-  const base = `/api/mcp/servers/${encodeURIComponent(name)}/sign-in`;
+  const base = deps.base ?? `/api/mcp/servers/${encodeURIComponent(name)}/sign-in`;
   const sleep = deps.sleep ?? ((ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms)));
   const started = (await deps.api(base, { method: "POST" })).auth as McpSignInStatus;
   if (started.phase !== "waiting") return started;
@@ -93,8 +95,8 @@ export async function runMcpSignIn(name: string, deps: Deps): Promise<McpSignInS
 }
 
 /** Send the callback as a JSON body, never as a query parameter or a fetch target. */
-export async function completeMcpSignIn(name: string, flowId: string, callbackUrl: string, api: Deps["api"]): Promise<McpSignInStatus> {
-  const result = await api(`/api/mcp/servers/${encodeURIComponent(name)}/sign-in/${encodeURIComponent(flowId)}`, {
+export async function completeMcpSignIn(name: string, flowId: string, callbackUrl: string, api: Deps["api"], base = `/api/mcp/servers/${encodeURIComponent(name)}/sign-in`): Promise<McpSignInStatus> {
+  const result = await api(`${base}/${encodeURIComponent(flowId)}`, {
     method: "POST", body: JSON.stringify({ callbackUrl: callbackUrl.trim() }),
   });
   return result.auth as McpSignInStatus;

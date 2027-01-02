@@ -59,6 +59,7 @@ vi.mock("./EmailCard", () => ({
 vi.mock("./PostizCard", () => ({
   PostizCard: () => createElement("div", { "data-postiz-card": true }, "Postiz"),
 }));
+vi.mock("./TikTokSetup", () => ({ TikTokTile: () => null }));
 import { HOSTED_MCP_APPS } from "@/lib/hosted-mcp-apps";
 import { APPS_PREVIEW_COUNT, PluginsPanel, USED_BY_AVATAR_SIZE, botsUsingService } from "./PluginsPanel";
 import { AppTile, AppTileView, type AppTileProps } from "./AppTile";
@@ -74,6 +75,7 @@ const X_CONNECTED = 21;
 const CATEGORY = 20;
 const POSTIZ_CONNECTED = 22;
 const EMAIL_CONNECTED = 23;
+const TIKTOK_CONNECTED = 25;
 const MODE = 4;
 const SEARCH = 15;
 const HOSTED_CONNECTED = 18;
@@ -193,6 +195,21 @@ describe("Apps pop-up", () => {
     expect(wrapper(render().nodes).props.className).toBe("contents");
     fixture.overrides.set(SEARCH, "gmail");
     expect(wrapper(render().nodes).props.className).toBe("hidden");
+  });
+  it("shows the TikTok card in the grid and under Social, and counts it once an account is connected", () => {
+    const wrapper = () => render().nodes.find((node) => node.props["data-native-card"] === "tiktok")!.props.className;
+    expect(wrapper()).toBe("contents");
+    fixture.overrides.set(TIKTOK_CONNECTED, true);
+    expect(render().html).toContain("2 connected");
+    fixture.overrides.set(CATEGORY, "Social");
+    expect(wrapper()).toBe("contents");
+    fixture.overrides.set(CATEGORY, "Productivity");
+    expect(wrapper()).toBe("hidden");
+    fixture.overrides.set(CATEGORY, null);
+    fixture.overrides.set(SEARCH, "spark ads");
+    expect(wrapper()).toBe("contents");
+    fixture.overrides.set(SEARCH, "gmail");
+    expect(wrapper()).toBe("hidden");
   });
   it("shows the X card in the grid for every install and counts it once bots have X", () => {
     const wrapper = (tree: Node[]) => tree.find((node) => node.props["data-native-card"] === "x")!;
@@ -566,7 +583,7 @@ describe("Apps pop-up", () => {
     expect(fixture.overrides.get(20)).toBe("Productivity");
   });
 
-  const MCP_SERVERS = 24, SUGGESTIONS = 28;
+  const MCP_SERVERS = 24, SUGGESTIONS = 29;
   const headings = (html: string) => [...html.matchAll(/<h3 id="[^"]*"[^>]*>([^<]*)/g)].map((match) => match[1]);
   const tiles = (html: string) => [...html.matchAll(/data-app-tile="([^"]*)"/g)].map((match) => match[1]).filter((slug) => !HOSTED_MCP_APPS.some((app) => app.id === slug));
   const server = (name: string, extra: Record<string, unknown> = {}) => ({ name, type: "http", url: `https://${name}.example/mcp`, headerKeys: [], enabled: true, ...extra });
@@ -654,7 +671,7 @@ describe("Apps pop-up", () => {
   it("doesn't call the Connected view empty while an MCP server is listed there", () => {
     fixture.overrides.set(STATUS, {});
     fixture.overrides.set(TAB, "connected");
-    fixture.overrides.set(21, false); fixture.overrides.set(22, false); fixture.overrides.set(23, false);
+    fixture.overrides.set(21, false); fixture.overrides.set(22, false); fixture.overrides.set(23, false); fixture.overrides.set(TIKTOK_CONNECTED, false);
     fixture.overrides.set(18, Object.fromEntries(HOSTED_MCP_APPS.map((app) => [app.id, false])));
     const emptyTitle = connectedInventoryCopy("ready").title;
     expect(render().html).toContain(emptyTitle);

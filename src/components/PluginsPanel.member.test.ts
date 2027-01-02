@@ -10,6 +10,7 @@ vi.mock("@/state/store", () => ({
 }));
 vi.mock("./McpServersPanel", () => ({ McpServersPanel: () => null }));
 vi.mock("./XCard", () => ({ X_CARD_SEARCH: "x", XCard: () => null }));
+vi.mock("./TikTokSetup", () => ({ TikTokTile: () => null }));
 
 const { PluginsPanel } = await import("./PluginsPanel");
 
