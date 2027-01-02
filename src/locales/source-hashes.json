@@ -4404,7 +4404,8 @@
       "server.tiktok.reviewReady": "f01caf2754f7f54472b6f1e51ea4d4a38bd7b8d87cebca29e11aaf1c0b54ca84",
       "server.tiktok.tryAgain": "759d772159f56dff06a03018c2655220fe958f10a7fa50d7e6eee729279e9d4e",
       "server.tiktok.questionClosed": "1b8a09444b8df6fd32627f730c964c73cb1b7eb47ac823a5617ec62030056fb0",
-      "server.tiktok.which": "730cb25e0075feedec987fbd955a4fc3e1c8bd214a63360df06807818e1612d3"
+      "server.tiktok.which": "730cb25e0075feedec987fbd955a4fc3e1c8bd214a63360df06807818e1612d3",
+      "server.inbound.offer": "a1d606b9f397d82413ea5c57cce2e4b577dc23f5112baec6d41516928b8ea58d"
     },
     "es": {
       "whop.description": "1a07cf04ef17029448d3781415cbac16d54e66b821907a40d94e0e6349710e70",
@@ -39734,7 +39735,6 @@
       "messages.login.passwordHint": "82130442d7eb00b2075fc1cb89c7056fbea20bc47a3b63ee2677462b831257a9",
       "messages.login.continue": "31fbef162594de01bab0cd525c51f74de7bcb15063029fa1a54b2cf5944c80d8",
       "messages.login.connected": "a3892a2be834b8a5f56d60c5e83bd73c74a5c1c634350c96acc402d4023eb8e4",
-      "messages.login.connectedNew": "bda46661ffbc733b9ddcb6287567d4e58b8bdcc5cfa047e02845108c954910e3",
       "messages.login.connectedKnown": "6c943fb1715bf4c296ae99c155fee91aa1c8ce2586b833165afb9c13d4f276e8",
       "messages.login.connectedRunning": "ff6b6a5aef299b2cfdbc7eea3a3fbfca4ca96861c8ad9108b4acb924c41de309",
       "messages.login.failed": "fce8f0bbd455a5fa8fcab49d95ca64a7bc36ef7c1be4be83d2030a9f651c139f",
@@ -39787,7 +39787,17 @@
       "messages.channels.commentsAllHint": "316e05a3e09ed0bea79c8d1307c10897ba6ed287057225fb7a17a25fd7d3e44a",
       "messages.channels.allVideos": "f9d0e40f166ad3d49f7e84c6d50bdc43c26d7305478f9df92458e73cdba5a984",
       "messages.channels.allVideosHint": "48fe5b005e0473b100939ae5c6b570f40ad303b0f6ad825ca3ba33119b98e6d6",
-      "messages.channels.allVideosNow": "f56bc1e7686659be425fc33a23ec04ae3834052b6d695c952f32e833e35b8d99"
+      "messages.channels.allVideosNow": "f56bc1e7686659be425fc33a23ec04ae3834052b6d695c952f32e833e35b8d99",
+      "server.inbound.offer": "a1d606b9f397d82413ea5c57cce2e4b577dc23f5112baec6d41516928b8ea58d",
+      "messages.takeover.account": "fd795050222784cbacc44f05d8fdf54fddd795774d15e9160775c722a76cbb48",
+      "messages.takeover.browser": "1b524d6609949bd591bb21cd0913878c62acc81989ffda3572e3488f74f919c9",
+      "messages.takeover.what": "216cd0e71067ca978edd5f211a0f68a73c99d7df1f3406c7324d1833c49f95bd",
+      "messages.takeover.risk": "c7a5599479d37d65b1eec46e1ae99db86564454f8f139e5698384b7b53c27319",
+      "messages.takeover.yes": "66abfef02cd8305f244c2d1a9540c31a2ab8f0e9b5f7c8cac521aa0a1cee7358",
+      "messages.takeover.working": "7bd0b91bfe0ca439f224e6758b3e7396691d1dd513ce09c820635e0b541e849f",
+      "messages.takeover.done": "2140bbf8d5fe7c8d8fdc0dbdaab80cbe8f13ae9e55822ed484b2ef90609be376",
+      "messages.takeover.open": "555efe29d5970ccea33f21977c68a5ff86af11ce0ccec865f951649380b17f1f",
+      "messages.takeover.declined": "3b4d48b74b35e8b6dba4e5321fe255e2d328cfb2b28721666a65d736cc15e479"
     },
     "zh": {
       "pro.fromPrice": "7a28d86ed14ca8ca0924bf27afed43c4b8d0389007baa0256a246ea600834463",
@@ -50855,7 +50865,6 @@
       "messages.login.passwordHint": "82130442d7eb00b2075fc1cb89c7056fbea20bc47a3b63ee2677462b831257a9",
       "messages.login.continue": "31fbef162594de01bab0cd525c51f74de7bcb15063029fa1a54b2cf5944c80d8",
       "messages.login.connected": "a3892a2be834b8a5f56d60c5e83bd73c74a5c1c634350c96acc402d4023eb8e4",
-      "messages.login.connectedNew": "bda46661ffbc733b9ddcb6287567d4e58b8bdcc5cfa047e02845108c954910e3",
       "messages.login.connectedKnown": "6c943fb1715bf4c296ae99c155fee91aa1c8ce2586b833165afb9c13d4f276e8",
       "messages.login.connectedRunning": "ff6b6a5aef299b2cfdbc7eea3a3fbfca4ca96861c8ad9108b4acb924c41de309",
       "messages.login.failed": "fce8f0bbd455a5fa8fcab49d95ca64a7bc36ef7c1be4be83d2030a9f651c139f",
@@ -50908,7 +50917,17 @@
       "messages.channels.commentsAllHint": "316e05a3e09ed0bea79c8d1307c10897ba6ed287057225fb7a17a25fd7d3e44a",
       "messages.channels.allVideos": "f9d0e40f166ad3d49f7e84c6d50bdc43c26d7305478f9df92458e73cdba5a984",
       "messages.channels.allVideosHint": "48fe5b005e0473b100939ae5c6b570f40ad303b0f6ad825ca3ba33119b98e6d6",
-      "messages.channels.allVideosNow": "f56bc1e7686659be425fc33a23ec04ae3834052b6d695c952f32e833e35b8d99"
+      "messages.channels.allVideosNow": "f56bc1e7686659be425fc33a23ec04ae3834052b6d695c952f32e833e35b8d99",
+      "server.inbound.offer": "a1d606b9f397d82413ea5c57cce2e4b577dc23f5112baec6d41516928b8ea58d",
+      "messages.takeover.account": "fd795050222784cbacc44f05d8fdf54fddd795774d15e9160775c722a76cbb48",
+      "messages.takeover.browser": "1b524d6609949bd591bb21cd0913878c62acc81989ffda3572e3488f74f919c9",
+      "messages.takeover.what": "216cd0e71067ca978edd5f211a0f68a73c99d7df1f3406c7324d1833c49f95bd",
+      "messages.takeover.risk": "c7a5599479d37d65b1eec46e1ae99db86564454f8f139e5698384b7b53c27319",
+      "messages.takeover.yes": "66abfef02cd8305f244c2d1a9540c31a2ab8f0e9b5f7c8cac521aa0a1cee7358",
+      "messages.takeover.working": "7bd0b91bfe0ca439f224e6758b3e7396691d1dd513ce09c820635e0b541e849f",
+      "messages.takeover.done": "2140bbf8d5fe7c8d8fdc0dbdaab80cbe8f13ae9e55822ed484b2ef90609be376",
+      "messages.takeover.open": "555efe29d5970ccea33f21977c68a5ff86af11ce0ccec865f951649380b17f1f",
+      "messages.takeover.declined": "3b4d48b74b35e8b6dba4e5321fe255e2d328cfb2b28721666a65d736cc15e479"
     },
     "zh-tw": {
       "whop.description": "1a07cf04ef17029448d3781415cbac16d54e66b821907a40d94e0e6349710e70",
@@ -61905,7 +61924,6 @@
       "messages.login.passwordHint": "82130442d7eb00b2075fc1cb89c7056fbea20bc47a3b63ee2677462b831257a9",
       "messages.login.continue": "31fbef162594de01bab0cd525c51f74de7bcb15063029fa1a54b2cf5944c80d8",
       "messages.login.connected": "a3892a2be834b8a5f56d60c5e83bd73c74a5c1c634350c96acc402d4023eb8e4",
-      "messages.login.connectedNew": "bda46661ffbc733b9ddcb6287567d4e58b8bdcc5cfa047e02845108c954910e3",
       "messages.login.connectedKnown": "6c943fb1715bf4c296ae99c155fee91aa1c8ce2586b833165afb9c13d4f276e8",
       "messages.login.connectedRunning": "ff6b6a5aef299b2cfdbc7eea3a3fbfca4ca96861c8ad9108b4acb924c41de309",
       "messages.login.failed": "fce8f0bbd455a5fa8fcab49d95ca64a7bc36ef7c1be4be83d2030a9f651c139f",
@@ -61958,7 +61976,17 @@
       "messages.channels.commentsAllHint": "316e05a3e09ed0bea79c8d1307c10897ba6ed287057225fb7a17a25fd7d3e44a",
       "messages.channels.allVideos": "f9d0e40f166ad3d49f7e84c6d50bdc43c26d7305478f9df92458e73cdba5a984",
       "messages.channels.allVideosHint": "48fe5b005e0473b100939ae5c6b570f40ad303b0f6ad825ca3ba33119b98e6d6",
-      "messages.channels.allVideosNow": "f56bc1e7686659be425fc33a23ec04ae3834052b6d695c952f32e833e35b8d99"
+      "messages.channels.allVideosNow": "f56bc1e7686659be425fc33a23ec04ae3834052b6d695c952f32e833e35b8d99",
+      "server.inbound.offer": "a1d606b9f397d82413ea5c57cce2e4b577dc23f5112baec6d41516928b8ea58d",
+      "messages.takeover.account": "fd795050222784cbacc44f05d8fdf54fddd795774d15e9160775c722a76cbb48",
+      "messages.takeover.browser": "1b524d6609949bd591bb21cd0913878c62acc81989ffda3572e3488f74f919c9",
+      "messages.takeover.what": "216cd0e71067ca978edd5f211a0f68a73c99d7df1f3406c7324d1833c49f95bd",
+      "messages.takeover.risk": "c7a5599479d37d65b1eec46e1ae99db86564454f8f139e5698384b7b53c27319",
+      "messages.takeover.yes": "66abfef02cd8305f244c2d1a9540c31a2ab8f0e9b5f7c8cac521aa0a1cee7358",
+      "messages.takeover.working": "7bd0b91bfe0ca439f224e6758b3e7396691d1dd513ce09c820635e0b541e849f",
+      "messages.takeover.done": "2140bbf8d5fe7c8d8fdc0dbdaab80cbe8f13ae9e55822ed484b2ef90609be376",
+      "messages.takeover.open": "555efe29d5970ccea33f21977c68a5ff86af11ce0ccec865f951649380b17f1f",
+      "messages.takeover.declined": "3b4d48b74b35e8b6dba4e5321fe255e2d328cfb2b28721666a65d736cc15e479"
     },
     "uk": {
       "pro.fromPrice": "7a28d86ed14ca8ca0924bf27afed43c4b8d0389007baa0256a246ea600834463",
