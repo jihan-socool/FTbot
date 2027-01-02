@@ -446,8 +446,8 @@ export function createInboundListener(deps: InboundListenerDeps) {
   }
   /** Takes in the TikTok account someone just signed in to, off until started. One already here keeps its name, choices,
    * state and messages, and is read through the new sign-in from now on, however it was read before. */
-  function signedIn({ accountId, username, name }: { accountId: string; username: string; name: string }): { account: InboundAccount; known: boolean } {
-    const at = now(), earlier = store.accountOf("relttk", accountId), relttk = { managed: true as const, username };
+  function signedIn({ accountId, username, name, browser }: { accountId: string; username: string; name: string; browser?: string }): { account: InboundAccount; known: boolean } {
+    const at = now(), earlier = store.accountOf("relttk", accountId), relttk = { managed: true as const, username, ...(browser ? { browser } : {}) };
     const known = earlier !== null && store.accounts().some((one) => one.id === earlier.id);
     if (known && !earlier.relttk?.managed) deps.sources.relttk.forget?.(earlier);
     const account: InboundAccount = known ? { ...earlier, relttk, updatedAt: at }
@@ -504,7 +504,7 @@ export function createInboundListener(deps: InboundListenerDeps) {
       const overview = views.overview(since);
       return {
         ...overview, hold: overview.waiting ? holdNow() ?? hold : null,
-        accounts: accounts.map((one) => ({ ...one, ...views.account(one, since), app: deps.sources[one.source].label, connection: live.get(one.id)?.connection ?? { state: "off", gaps: [] } })),
+        accounts: accounts.map((one) => ({ ...one, ...views.account(one, since), app: deps.sources[one.source].label, ...(one.relttk?.managed && one.relttk.browser ? { browserBot: deps.botName(one.relttk.browser) ?? "" } : {}), connection: live.get(one.id)?.connection ?? { state: "off", gaps: [] } })),
       };
     },
     act(of: string, what: keyof typeof acts, by: string): InboundConversationDetail {

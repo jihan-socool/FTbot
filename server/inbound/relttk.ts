@@ -30,7 +30,14 @@ export const RELTTK_TIMING: RelttkTiming = {
   silentMs: 75_000, requestMs: 60_000,
 };
 
-export interface RelttkSourceDeps { token(account: string): string | null; process: Pick<RelttkProcess, "hold">; timing?: RelttkTiming; now?: () => number }
+export interface RelttkSourceDeps {
+  token(account: string): string | null;
+  process: Pick<RelttkProcess, "hold">;
+  /** Takes up the login the account's bot browser has now, when that is another than before. */
+  renew?(account: InboundAccount): void;
+  timing?: RelttkTiming;
+  now?: () => number;
+}
 
 interface Status { session: string; user_id: string; connected: boolean; needs_login: boolean; running?: boolean }
 interface Message { server_id: string; conv_id: string; sender_id: string; is_group: boolean; own: boolean; kind: string; text: string; comment_text?: string; time: number }
@@ -54,18 +61,22 @@ export function relttkSource(deps: RelttkSourceDeps): InboundSource {
   };
 }
 
-interface Access { session: string; endpoint(): Promise<RelttkEndpoint>; release(): void; /** What to say when that session is signed out, or unknown there. */ signedOut: string; unknown: string }
+interface Access { session: string; endpoint(): Promise<RelttkEndpoint>; release(): void; /** Called each time ReLttk says the login is over or missing. */ renew(): void; /** What to say when that session is signed out, or unknown there. */ signedOut: string; unknown: string }
 
-function accessTo(account: InboundAccount, { token, process }: RelttkSourceDeps): Access {
+function accessTo(account: InboundAccount, { token, process, renew }: RelttkSourceDeps): Access {
   const access = account.relttk!;
   if (access.managed) {
-    return { session: account.accountId, ...process.hold(account.accountId), signedOut: "TikTok wants a new sign-in. Sign in to this account again.", unknown: "This computer has no sign-in for this account. Sign in to it again." };
+    if (access.browser) {
+      const why = "TikTok wants a new sign-in. Sign in again in the bot's browser, and reading goes on by itself.";
+      return { session: account.accountId, ...process.hold(account.accountId), renew: () => renew?.(account), signedOut: why, unknown: why };
+    }
+    return { session: account.accountId, ...process.hold(account.accountId), renew() {}, signedOut: "TikTok wants a new sign-in. Sign in to this account again.", unknown: "This computer has no sign-in for this account. Sign in to it again." };
   }
   const { port, session } = access, given = token(account.id) ?? "";
-  return { session, endpoint: async () => ({ port, token: given }), release() {}, signedOut: "TikTok wants a new sign-in. Scan the code ReLttk shows.", unknown: `ReLttk has no session named ${session}. Sign in there first.` };
+  return { session, endpoint: async () => ({ port, token: given }), release() {}, renew() {}, signedOut: "TikTok wants a new sign-in. Scan the code ReLttk shows.", unknown: `ReLttk has no session named ${session}. Sign in there first.` };
 }
 
-function watch(context: InboundSourceContext, { session, endpoint, release, signedOut, unknown }: Access, timing: RelttkTiming, now: () => number): () => void {
+function watch(context: InboundSourceContext, { session, endpoint, release, renew, signedOut, unknown }: Access, timing: RelttkTiming, now: () => number): () => void {
   const { account } = context, { collect } = account, videos = collect.comment ? account.videos : [];
   const stopped = new AbortController();
   const timers = new Map<string, ReturnType<typeof setTimeout>>();
@@ -176,7 +187,7 @@ function watch(context: InboundSourceContext, { session, endpoint, release, sign
     try {
       const { sessions } = await get<{ sessions: Status[] }>("/api/sessions");
       const status = sessions.find((entry) => entry.session === session);
-      if (!status) return offline("login_required", unknown);
+      if (!status) { renew(); return offline("login_required", unknown); }
       if (status.running === false && !status.needs_login) return offline("retrying", `ReLttk's session ${session} is stopped.`);
       onStatus(status);
     } catch { /* the stream itself reports a ReLttk that went away */ }
@@ -188,7 +199,7 @@ function watch(context: InboundSourceContext, { session, endpoint, release, sign
   }
 
   function onStatus(status: Status): void {
-    if (status.needs_login) return offline("login_required", signedOut);
+    if (status.needs_login) { renew(); return offline("login_required", signedOut); }
     if (!status.connected) return offline("retrying", "ReLttk is connecting to TikTok.");
     if (String(status.user_id) !== account.accountId) return offline("login_required", "ReLttk is signed in to another account, so nothing is read.");
     if (live) return;

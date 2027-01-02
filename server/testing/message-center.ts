@@ -12,9 +12,9 @@ const KEY = "message-center-e2e-capability";
 export const WAIT = { timeout: 60_000, interval: 100 };
 type Bot = { id: string; name: string } & Record<string, any>;
 
-export async function startMessageCenter(plan: (bots: { main: Bot; sales: Bot; support: Bot }, dataDir: string) => object) {
+export async function startMessageCenter(plan: (bots: { main: Bot; sales: Bot; support: Bot }, dataDir: string) => object, browser?: { binaryPath: string; executablePath: string }) {
   const env = { ...process.env, OMB_TEST_INTERNAL_CAPABILITY_KEY: KEY, FAKE_CLAUDE_VERSION: "2.1.284", OMB_INBOUND_TIME_SCALE: "0.05" };
-  const session: VerificationServer = await launchVerificationServer(env, undefined, undefined, undefined, undefined, { scripted: true });
+  const session: VerificationServer = await launchVerificationServer(env, undefined, undefined, browser, undefined, { scripted: true });
   let restarted: ChildProcess | undefined;
   const { url, dataDir } = session.info, restartLog = join(dataDir, "restarted.log");
   const api = <T = any>(path: string, method = "GET", body?: unknown, headers?: Record<string, string>) =>

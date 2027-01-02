@@ -32,7 +32,7 @@ import {
 import { BrowserRoom, defaultBrowserRoomSize, spareForRoom } from "../browser-room.ts";
 import { BrowserSweep, browserIdleMs, type BrowserCleanupWireRequest } from "../browser-lifecycle-cleanup.ts";
 import { AudienceBrowsers, audienceBrowserSuffix } from "../browser/audience.ts";
-import type { BrowserSitesTarget } from "../browser-sites.ts";
+import { siteCookies, type BrowserSitesTarget, type SiteCookie } from "../browser-sites.ts";
 import { namedUploadPaths } from "../browser-upload.ts";
 import { createBrowserDaemons } from "./browser-daemons.ts";
 import type { BrowserSitesRef } from "../routes/browser-sites.ts";
@@ -750,6 +750,26 @@ export function createBrowserHost(deps: BrowserHostDeps) {
     if (refusal) return { status: 409, error: refusal };
     return { binaryPath: engine.binaryPath, session, env: browserSessionSpec(engine.binaryPath, session, profile, await browserEgress.open(session)).env, encryptionKey: browserEngineEncryptionKey() };
   }
+  /** The browsers of this server's bots whose saved sign-ins can be read, each once, with the bots that use it. */
+  function readableBrowsers(): Array<{ session: string; bots: Array<{ id: string; name: string }> }> {
+    const browsers = new Map<string, Array<{ id: string; name: string }>>();
+    if (!builtInBrowserEnabled(cfg) || browserEngineStatus().kind !== "ready") return [];
+    for (const { id, name, browser, browserProfile, hidden } of store.bots) {
+      if (hidden || browser === false || browserProfile === "guest" || signedInSitesRefusal(browserProfile)) continue;
+      const session = currentBrowserSession(id, browserProfile);
+      browsers.set(session, [...browsers.get(session) ?? [], { id, name }]);
+    }
+    return [...browsers].map(([session, bots]) => ({ session, bots }));
+  }
+  /** One site's cookies in a bot's browser, which is never started for them; null when that browser can't be read. */
+  async function botSiteCookies(botId: string, site: string): Promise<SiteCookie[] | null> {
+    const engine = browserEngineStatus(), session = readableBrowsers().find(({ bots }) => bots.some((bot) => bot.id === botId))?.session;
+    if (engine.kind !== "ready" || !session) return null;
+    const used = usedBrowserSessions.get(session), running = browserRunning(session, used);
+    // agent-browser relaunches a running browser that is asked with other launch settings, its gate's port among them.
+    const { env } = used ?? browserSessionSpec(engine.binaryPath, session, store.bot(botId)?.browserProfile, running ? await browserEgress.open(session) : undefined);
+    return siteCookies({ binaryPath: engine.binaryPath, session, env, encryptionKey: browserEngineEncryptionKey() }, site, running ? {} : { engine: async () => null });
+  }
   /** What Settings shows of the engine that runs bots' browsers here; My Chrome stays on agent-browser. */
   function engineSummary<T extends { kind: "engine" | "unavailable"; myChrome: boolean }>(agentBrowser: T): (T | (ReturnType<ChromeEngine["summary"]> & { myChrome: boolean })) & { engine: BrowserEngineKind; pane?: true; cookieImport?: true; noChrome?: true; serverSites?: boolean; proxyConfigured?: boolean; proxySaved?: boolean } {
     const serverSites = sitesSwitch ? { serverSites: cfg.browserEngine?.egress?.localNetwork === true } : {};
@@ -772,7 +792,7 @@ export function createBrowserHost(deps: BrowserHostDeps) {
     browserRuntime, browserLive, browserRoom, usedBrowserSessions, browserSweep, temporaryBrowserSessions, browserIdleMs: idleMs,
     currentBrowserSession, forgetTemporaryBrowser, myChromeAvailable, lentChromeSummary, usesMyChrome, browserSessionSpec, browserIntegration,
     browserReady, currentBrowserSpec, loginInput, browserSystemPrompt, signedInSitesRefusal, closeBrowser, browserEngineSwitched,
-    eraseDeletedBrowser, engineSummary, engineBrowsers, browserAudience, browserSessionsOf, signedInSitesTarget, uploadPaths,
+    eraseDeletedBrowser, engineSummary, engineBrowsers, browserAudience, browserSessionsOf, signedInSitesTarget, readableBrowsers, botSiteCookies, uploadPaths,
     eraseAudienceBrowsers, browserOwners, closeCapBrowsers,
   };
 }

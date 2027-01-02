@@ -6,7 +6,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { WebSocketServer } from "ws";
 
 import { browserRestoreKey } from "./browser-engine.ts";
-import { connectCdp, decryptBrowserState, encryptBrowserState, listSignedInSites, signOutOfSites, signedInSites, type BrowserSitesTarget, type CdpEvent } from "./browser-sites.ts";
+import { connectCdp, decryptBrowserState, encryptBrowserState, listSignedInSites, signOutOfSites, signedInSites, siteCookies, type BrowserSitesTarget, type CdpEvent } from "./browser-sites.ts";
 import { removeTempDir } from "./testing/cleanup.ts";
 
 const KEY = "a".repeat(64);
@@ -85,6 +85,23 @@ describe("a profile's signed-in sites, from its saved session", () => {
     const { current, target } = profile();
     writeFileSync(current, encryptBrowserState(JSON.stringify({ cookies: [{ name: "a", value: "b", domain: "x.test", path: "/" }], origins: [] }), "b".repeat(64)));
     expect(await listSignedInSites(target, stopped)).toEqual({ running: false, sites: [] });
+  });
+});
+
+describe("one site's cookies", () => {
+  it("come from the saved session of a stopped browser, and never another site's", async () => {
+    const { current, target } = profile();
+    const jar = [cookie("sid", ".wikipedia.org"), cookie("lang", "en.wikipedia.org"), cookie("sid", ".notwikipedia.org"), cookie("SID", ".google.com"), { ...cookie("empty", ".wikipedia.org"), value: "" }];
+    writeFileSync(current, encryptBrowserState(JSON.stringify({ cookies: jar, origins: [] }), KEY));
+    expect(await siteCookies(target, "wikipedia.org", stopped)).toEqual([{ name: "sid", value: "v", domain: ".wikipedia.org" }, { name: "lang", value: "v", domain: "en.wikipedia.org" }]);
+  });
+
+  it("come from the running browser when there is one", async () => {
+    const { current, target } = profile();
+    writeFileSync(current, SAVED_BY_ENGINE);
+    const chrome = await fakeChrome([cookie("new", ".wikipedia.org"), cookie("sid", "www.example.com")]);
+    expect(await siteCookies(target, "wikipedia.org", { engine: chrome.engine })).toEqual([{ name: "new", value: "v", domain: ".wikipedia.org" }]);
+    expect(chrome.commands.map((args) => args.slice(0, 2)), "nothing but a save of its state").toEqual([["state", "save"]]);
   });
 });
 

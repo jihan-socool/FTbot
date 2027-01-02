@@ -23,6 +23,7 @@ import { RELTTK_DRIVER, relttkEnvironment, relttkParts, relttkPython } from "./r
 import { createRelttkProcess, type RelttkLaunch } from "./relttk-process.ts";
 import { simulatedSource, type InboundSources } from "./source.ts";
 import { openInboundStore } from "./store.ts";
+import { createTikTokBrowsers, type BotBrowsers, type TikTokBrowsers } from "./tiktok-browsers.ts";
 import { createTikTokLogins } from "./tiktok-login.ts";
 
 /** Both hold full control of TikTok accounts: never logged, answered or backed up (workspace-backup-policy.ts). The file
@@ -58,7 +59,7 @@ function relttkHere(dataDir: string, testServer: boolean) {
 }
 type RelttkHere = ReturnType<typeof relttkHere>;
 
-function sourcesFor(dataDir: string, relttk: RelttkHere): InboundSources {
+function sourcesFor(dataDir: string, relttk: RelttkHere, browsers: TikTokBrowsers): InboundSources {
   const file = join(dataDir, RELTTK_TOKEN_FILE), scale = Number(process.env.OMB_INBOUND_TIME_SCALE) || 1;
   const timing = Object.fromEntries(Object.entries(RELTTK_TIMING).map(([name, ms]) => [name, name === "requestMs" ? ms : ms * scale])) as unknown as RelttkTiming;
   const tokens = (): Record<string, string> => { try { return JSON.parse(readFileSync(file, "utf8")) as Record<string, string>; } catch { return {}; } };
@@ -69,7 +70,7 @@ function sourcesFor(dataDir: string, relttk: RelttkHere): InboundSources {
   return {
     simulated: simulatedSource,
     relttk: {
-      ...relttkSource({ timing, token: (account) => tokens()[account] ?? null, process: relttk }),
+      ...relttkSource({ timing, token: (account) => tokens()[account] ?? null, process: relttk, renew: (account) => void browsers.renew(account) }),
       keepToken: (account, token) => keep({ ...tokens(), [account]: token }),
       forget(account) {
         if (account.relttk?.managed) return void relttk.forget(account.accountId);
@@ -100,6 +101,7 @@ export interface InboundHostDeps {
   registry: Pick<ProviderRegistry, "get" | "lastSnapshot">;
   runs: InboundListenerDeps["runs"];
   crm: () => CrmStore;
+  browsers: BotBrowsers;
   language(threadId: string): string | undefined;
   /** Why this bot is held or over its cap, in words for the person. */
   paused(botId: string): string | null | undefined;
@@ -127,7 +129,7 @@ export interface InboundHost {
 export function createInboundHost(deps: InboundHostDeps): InboundHost {
   const testKey = process.env.OMB_TEST_INTERNAL_CAPABILITY_KEY ?? "";
   const { dataDir, unavailable, store } = deps;
-  const relttk = relttkHere(dataDir, Boolean(testKey)), sources = deps.sources ?? sourcesFor(dataDir, relttk);
+  const relttk = relttkHere(dataDir, Boolean(testKey)), browsers = createTikTokBrowsers(deps.browsers, relttk), sources = deps.sources ?? sourcesFor(dataDir, relttk, browsers);
   const main = () => mainBotOf(store.bots.filter((bot) => !bot.hidden));
   const line = (bot: { threadId: string }, key: Parameters<typeof serverLine>[1], params?: Record<string, string>) => serverLine(deps.language(bot.threadId), key, params);
 
@@ -170,9 +172,9 @@ export function createInboundHost(deps: InboundHostDeps): InboundHost {
     if (change.type.startsWith("bot")) existing()?.drain();
     else if ((change.type === "message" || change.type === "message.patch") && change.message.handoff) existing()?.handoffsChanged();
   });
-  const logins = createTikTokLogins({ process: relttk, connect: (found) => make().signedIn(found), changed: deps.broadcast });
+  const logins = createTikTokLogins({ process: relttk, cookies: browsers.cookies, connect: (found) => make().signedIn(found), changed: deps.broadcast });
   return {
-    routes: createInboundRoutes({ unavailable, existing, make, logins, personName: deps.personName, testKey }),
+    routes: createInboundRoutes({ unavailable, existing, make, logins, browsers: browsers.signedIn, personName: deps.personName, testKey }),
     existing,
     open() {
       if (up) return;

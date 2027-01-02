@@ -4,7 +4,7 @@ import { timingSafeEqual } from "node:crypto";
 import type { IncomingMessage } from "node:http";
 import { z } from "zod";
 
-import { INBOUND_KINDS, INBOUND_LIMITS, INBOUND_STATES, type InboundConversationList, type InboundOverview } from "../../shared/inbound-events.ts";
+import { INBOUND_KINDS, INBOUND_LIMITS, INBOUND_STATES, type InboundConversationList, type InboundOverview, type TikTokBrowser } from "../../shared/inbound-events.ts";
 import type { RequestAuth } from "../request-auth.ts";
 import { PASS, type RouteHandler } from "../routes/table.ts";
 import { InboundError, inboundAccountInputSchema, type InboundListenerService } from "./listener.ts";
@@ -20,7 +20,7 @@ const LOGIN = /^\/tiktok-login\/([\w-]{1,64})(?:\/(answer))?$/;
 const CONVERSATION = /^\/conversations\/([\w-]{1,64})(?:\/(seen|take|give-back|resolve|archive|reopen|retry|convert|unlink|link|notes))?$/;
 
 const accountPatch = inboundAccountInputSchema.pick({ name: true, collect: true, videos: true }).partial().strict();
-const loginSchema = z.object({ account: z.string().min(1).max(64).optional() }).strict();
+const loginSchema = z.object({ account: z.string().min(1).max(64).optional(), browser: z.string().min(1).max(128).optional() }).strict();
 const loginAnswerSchema = z.union([
   z.object({ method: z.number().int().min(0).max(9) }).strict(), z.object({ code: z.string().trim().regex(/^[0-9A-Za-z]{4,10}$/) }).strict(),
   z.object({ resend: z.literal(true) }).strict(), z.object({ password: z.string().min(1).max(200) }).strict(),
@@ -43,6 +43,8 @@ export interface InboundRouteDeps {
   existing(): InboundListenerService | null;
   make(): InboundListenerService;
   logins: TikTokLogins;
+  /** The bots' browsers that are signed in to TikTok. */
+  browsers(): Promise<TikTokBrowser[]>;
   /** The person a request is from, as a record shows them: empty for this computer's owner. */
   personName(auth: RequestAuth): string;
   /** Set only on a test server: what a request that hands in a simulated message must carry. */
@@ -76,11 +78,12 @@ export function createInboundRoutes(deps: InboundRouteDeps): RouteHandler {
       }
       if (route === "PUT /accounts") return json(res, 200, { account: deps.make().saveAccount(take(inboundAccountInputSchema, await body())) });
       if (route === "POST /tiktok-login") {
-        const { account } = take(loginSchema, await body());
+        const { account, browser } = take(loginSchema, await body());
         const again = account ? center?.account(account) ?? null : undefined;
         if (again === null || (again && again.source !== "relttk")) return json(res, 404, { error: "That TikTok account is not here." });
-        return json(res, 200, deps.logins.begin(again));
+        return json(res, 200, deps.logins.begin(again, browser));
       }
+      if (route === "GET /tiktok-browsers") return json(res, 200, { browsers: await deps.browsers() });
       const [, login, answer] = LOGIN.exec(rest) ?? [];
       if (login) {
         if (method === "GET" && !answer) return json(res, 200, deps.logins.get(login));

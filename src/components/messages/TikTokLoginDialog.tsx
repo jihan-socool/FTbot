@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { CircleCheck, Loader2, Smartphone, TriangleAlert, X } from "lucide-react";
+import { CircleCheck, Globe, Loader2, Smartphone, TriangleAlert, X } from "lucide-react";
 import { QRCodeSVG } from "qrcode.react";
 
-import type { InboundAccountView, TikTokLogin, TikTokLoginAnswer, TikTokLoginFailure, TikTokLoginMethod } from "../../../shared/inbound-events";
+import type { InboundAccountView, TikTokBrowser, TikTokLogin, TikTokLoginAnswer, TikTokLoginFailure, TikTokLoginMethod } from "../../../shared/inbound-events";
 import { useModalDialog } from "@/hooks/use-modal-dialog";
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
@@ -16,24 +16,29 @@ const PATH = "/api/inbound/tiktok-login";
 const METHOD: Record<TikTokLoginMethod["kind"], LocaleKey> = { sms: "messages.login.method.sms", email: "messages.login.method.email", password: "messages.login.method.password" };
 const FAILURE: Record<TikTokLoginFailure, LocaleKey> = {
   download: "messages.login.failed.download", unsupported: "messages.login.failed.unsupported", "no-code": "messages.login.failed.noCode", refused: "messages.login.failed.refused",
-  verification: "messages.login.failed.verification", "other-account": "messages.login.failed.otherAccount", "no-account": "messages.login.failed.noAccount", stopped: "messages.login.failed.stopped", unexpected: "messages.login.failed.unexpected",
+  verification: "messages.login.failed.verification", "other-account": "messages.login.failed.otherAccount", "no-account": "messages.login.failed.noAccount", "signed-out": "messages.browser.failed.signedOut", browser: "messages.browser.failed.unreadable", stopped: "messages.login.failed.stopped", unexpected: "messages.login.failed.unexpected",
 };
 
-/** One sign-in on the server for as long as this is open; `restart` ends it and begins another. */
-function useTikTokLogin(account: string | undefined) {
+/** What reads otherwise when the login comes from a bot's browser and no code is scanned. */
+const BROWSER_FAILURE: Partial<Record<TikTokLoginFailure, LocaleKey>> = { unsupported: "messages.browser.failed.unsupported", "other-account": "messages.browser.failed.otherAccount" };
+
+/** One sign-in on the server for as long as this is open; `restart` ends it and begins another. With `browser` it uses that bot's
+ * browser, and null waits for one to be chosen. */
+function useTikTokLogin(account: string | undefined, browser: string | null | undefined) {
   const { revision } = useInbound();
   const [attempt, setAttempt] = useState(0), [login, setLogin] = useState<TikTokLogin | null>(null), [problem, setProblem] = useState("");
   const id = login?.id;
 
   useEffect(() => {
+    if (browser === null) return;
     let open = true, mine: string | null = null;
     const end = () => { if (mine) void api(`${PATH}/${mine}`, { method: "DELETE" }).catch(() => {}); };
-    api<TikTokLogin>(PATH, { method: "POST", body: JSON.stringify(account ? { account } : {}) }).then((begun) => {
+    api<TikTokLogin>(PATH, { method: "POST", body: JSON.stringify({ ...(account ? { account } : {}), ...(browser ? { browser } : {}) }) }).then((begun) => {
       mine = begun.id;
       if (open) setLogin(begun); else end();
     }, (error) => { if (open) setProblem(crmProblem(error)); });
     return () => { open = false; end(); };
-  }, [account, attempt]);
+  }, [account, browser, attempt]);
 
   useEffect(() => {
     if (!id) return;
@@ -54,12 +59,15 @@ function useTikTokLogin(account: string | undefined) {
   };
 }
 
-/** Signs in to a TikTok account by its code: to `again`, or to whichever account scans it. */
-export function TikTokLoginDialog({ again, onClose }: { again?: InboundAccountView; onClose: () => void }) {
+/** Signs in to a TikTok account by its code, or with the login of a bot's browser (`fromBrowser`): to `again`, or to whichever
+ * account scans it or is signed in there. */
+export function TikTokLoginDialog({ again, fromBrowser = false, onClose }: { again?: InboundAccountView; fromBrowser?: boolean; onClose: () => void }) {
   const ref = useRef<HTMLDivElement>(null);
   useModalDialog(ref, onClose);
-  const { login, problem, restart, answer } = useTikTokLogin(again?.id);
-  const step = problem ? "problem" : login ? (login.state === "verify" ? `verify-${login.ask}` : login.state) : "preparing";
+  const [browser, setBrowser] = useState<string | null>(null), picking = fromBrowser && browser === null;
+  const { login, problem, restart, answer } = useTikTokLogin(again?.id, fromBrowser ? browser : undefined);
+  const over = () => { setBrowser(null); restart(); };
+  const step = picking ? "pick" : problem ? "problem" : login ? (login.state === "verify" ? `verify-${login.ask}` : login.state) : "preparing";
   useEffect(() => { if (!ref.current?.contains(document.activeElement)) ref.current?.focus(); }, [step]);
 
   return createPortal(
@@ -67,13 +75,14 @@ export function TikTokLoginDialog({ again, onClose }: { again?: InboundAccountVi
       <div ref={ref} role="dialog" aria-modal="true" aria-labelledby="tiktok-login-title" tabIndex={-1} data-tiktok-login={step} className="ui-modal flex max-h-full w-full max-w-[400px] flex-col overflow-y-auto p-5 outline-none">
         <div className="flex items-start gap-3">
           <div className="min-w-0 flex-1">
-            <h2 id="tiktok-login-title" className="text-[17px] font-semibold tracking-[-0.01em] text-ink">{t(again ? "messages.login.again" : "messages.login.title")}</h2>
+            <h2 id="tiktok-login-title" className="text-[17px] font-semibold tracking-[-0.01em] text-ink">{t(fromBrowser ? "messages.browser.title" : again ? "messages.login.again" : "messages.login.title")}</h2>
             {again && <p dir="auto" className="truncate text-[13px] text-ink-secondary">{again.name}</p>}
           </div>
           <button type="button" className="ui-icon-button -me-1 -mt-1" aria-label={t("common.close")} onClick={onClose}><X size={16} /></button>
         </div>
         <div className="mt-4 flex min-h-[352px] flex-col">
-          <Step login={login} problem={problem} again={again} restart={restart} answer={answer} onClose={onClose} />
+          {picking ? <PickBrowser onPick={setBrowser} onClose={onClose} />
+            : <Step login={login} problem={problem} again={again} fromBrowser={fromBrowser} restart={fromBrowser ? over : restart} answer={answer} onClose={onClose} />}
         </div>
       </div>
     </div>,
@@ -81,20 +90,59 @@ export function TikTokLoginDialog({ again, onClose }: { again?: InboundAccountVi
   );
 }
 
-interface StepProps { login: TikTokLogin | null; problem: string; again?: InboundAccountView; restart: () => void; answer: (given: TikTokLoginAnswer) => Promise<void>; onClose: () => void }
+interface StepProps { login: TikTokLogin | null; problem: string; again?: InboundAccountView; fromBrowser: boolean; restart: () => void; answer: (given: TikTokLoginAnswer) => Promise<void>; onClose: () => void }
 
-function Step({ login, problem, again, restart, answer, onClose }: StepProps) {
+/** The bots' browsers signed in to TikTok; the server looks each time this is shown. */
+function PickBrowser({ onPick, onClose }: { onPick: (bot: string) => void; onClose: () => void }) {
+  const [found, setFound] = useState<TikTokBrowser[] | null>(null), [problem, setProblem] = useState(""), [attempt, setAttempt] = useState(0);
+  useEffect(() => {
+    let open = true;
+    api<{ browsers: TikTokBrowser[] }>("/api/inbound/tiktok-browsers").then(({ browsers }) => { if (open) setFound(browsers); }, (error) => { if (open) setProblem(crmProblem(error)); });
+    return () => { open = false; };
+  }, [attempt]);
+  const again = () => { setFound(null); setProblem(""); setAttempt((count) => count + 1); };
+  if (problem) return <Failed text={problem} onRetry={again} onClose={onClose} />;
+  if (!found) return <Notice icon={<Spinner />} title={t("messages.browser.looking")}><Cancel onClose={onClose} /></Notice>;
+  if (!found.length) {
+    return (
+      <Notice icon={<Globe size={28} />} title={t("messages.browser.none")} text={t("messages.browser.noneHow")}>
+        <Cancel onClose={onClose} />
+        <button type="button" className="ui-button ui-button-primary" onClick={again}>{t("common.tryAgain")}</button>
+      </Notice>
+    );
+  }
+  return (
+    <>
+      <p role="status" className="text-[13px] text-ink-secondary">{t("messages.browser.pick")}</p>
+      <ul className="mt-3 flex flex-col gap-2">
+        {found.map(({ bot, names }) => (
+          <li key={bot}>
+            <button type="button" className="flex w-full items-center gap-3 rounded-xl border border-hairline px-4 py-3 text-start text-[13px] text-ink hover:bg-ink/[0.05]" onClick={() => onPick(bot)}>
+              <Globe size={16} aria-hidden="true" className="shrink-0 text-ink-tertiary" />
+              <span dir="auto" className="min-w-0 break-words">{names.join(", ")}</span>
+            </button>
+          </li>
+        ))}
+      </ul>
+      <p className="mt-4 border-t border-hairline pt-3 text-[12px] leading-4 text-ink-tertiary">{t("messages.browser.risk")}</p>
+      <Actions><Cancel onClose={onClose} /></Actions>
+    </>
+  );
+}
+
+function Step({ login, problem, again, fromBrowser, restart, answer, onClose }: StepProps) {
   if (problem) return <Failed text={problem} onRetry={restart} onClose={onClose} />;
   if (!login || login.state === "preparing") {
-    return <Notice icon={<Spinner />} title={t("messages.login.preparing")} text={login?.fetching ? t("messages.login.fetching") : undefined}><Cancel onClose={onClose} /></Notice>;
+    return <Notice icon={<Spinner />} title={t(fromBrowser ? "messages.browser.preparing" : "messages.login.preparing")} text={login?.fetching ? t("messages.login.fetching") : undefined}><Cancel onClose={onClose} /></Notice>;
   }
+  if (fromBrowser && login.state === "expired") return <Failed text={t("messages.login.failed.stopped")} onRetry={restart} onClose={onClose} />;
   switch (login.state) {
     case "scan": case "expired": return <Code qr={login.state === "scan" ? login.qr : null} restart={restart} onClose={onClose} />;
     case "confirm": return <Notice icon={<Smartphone size={28} />} title={t("messages.login.confirm")} text={t("messages.login.confirmHow")}><Cancel onClose={onClose} /></Notice>;
     case "checking": return <Notice icon={<Spinner />} title={t("messages.login.checking")}><Cancel onClose={onClose} /></Notice>;
     case "verify": return <Verify key={login.ask} login={login} answer={answer} onClose={onClose} />;
     case "connected": return <Connected login={login} onClose={onClose} />;
-    case "failed": return <Failed text={t(FAILURE[login.why], { name: login.username || "?", account: again?.name ?? "" })} onRetry={login.why === "unsupported" ? undefined : restart} onClose={onClose} />;
+    case "failed": return <Failed text={t((fromBrowser && BROWSER_FAILURE[login.why]) || FAILURE[login.why], { name: login.username || "?", account: again?.name ?? "" })} onRetry={login.why === "unsupported" ? undefined : restart} onClose={onClose} />;
   }
 }
 

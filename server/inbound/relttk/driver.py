@@ -79,11 +79,20 @@ class Failed(Exception):
         self.why, self.more = why, more
 
 
-class Login:
-    """One code from TikTok: scanned and accepted, expired, or failed."""
+def _from_browser(session: str) -> bool:
+    try:
+        with open(os.path.join(SESSIONS, f"{session}.json"), encoding="utf-8") as file:
+            return json.load(file).get("_browser") is True
+    except (OSError, ValueError):
+        return False
 
-    def __init__(self, id: str, expect: str):
-        self.id, self.expect = id, expect
+
+class Login:
+    """One code from TikTok, scanned and accepted, expired, or failed; or the login a bot's browser holds, as its cookies.
+    That one stays the browser's: signing it out here would sign the person out there, so nothing does."""
+
+    def __init__(self, id: str, expect: str, browser: list | None = None):
+        self.id, self.expect, self.browser = id, expect, browser
         self.stop = threading.Event()
         self.answers: queue.Queue = queue.Queue()
         self.expired = False
@@ -116,6 +125,12 @@ class Login:
         return None
 
     def _attempt(self) -> dict:
+        if self.browser is not None:
+            self.say("checking")
+            try:
+                return self._keep(*qrlogin.parse_cookies(json.dumps(self.browser)))
+            except ValueError:
+                raise Failed("signed-out") from None
         device = str(random.randint(7_000_000_000_000_000_000, 7_999_999_999_999_999_999))
         try:
             cookies = qrlogin._try_login(device, self.stop)
@@ -126,7 +141,7 @@ class Login:
         if not cookies:
             raise Failed("expired" if self.expired else "refused")
         if self.stop.is_set():
-            sign_out(cookies)
+            self._sign_out(cookies)
             raise Failed("cancelled")
         self.say("checking")
         return self._keep(cookies, device)
@@ -136,27 +151,31 @@ class Login:
             raise Failed("refused")
         try:
             found = api.get_account(cookies)
-        except Exception:
+        except Exception as error:
+            if self.browser is not None and "Login expired" in str(error):
+                raise Failed("signed-out") from None
             found = {}
         user = str(found.get("uid") or http.own_uid_from_cookies(cookies))
         username = found.get("username") or ""
         if not user.isdigit():
-            sign_out(cookies)
+            self._sign_out(cookies)
             raise Failed("no-account")
         if self.expect and user != self.expect:
-            sign_out(cookies)
+            self._sign_out(cookies)
             raise Failed("other-account", username=username)
-        qrlogin._write_cookies(cookies, user, device)
+        # ReLttk reads only the text values of this file as cookies.
+        qrlogin._write_cookies({**cookies, "_browser": True} if self.browser is not None else cookies, user, device)
         return {"userId": user, "username": username, "name": found.get("nickname") or ""}
 
-
-def sign_out(cookies: dict):
-    try:
-        gone = client.LttkClient.__new__(client.LttkClient)
-        gone._cookies, gone._active_session = cookies, None
-        gone._logout_and_delete()
-    except Exception:
-        pass
+    def _sign_out(self, cookies: dict):
+        if self.browser is not None:
+            return
+        try:
+            gone = client.LttkClient.__new__(client.LttkClient)
+            gone._cookies, gone._active_session = cookies, None
+            gone._logout_and_delete()
+        except Exception:
+            pass
 
 
 current: contextvars.ContextVar = contextvars.ContextVar("login", default=None)
@@ -221,8 +240,10 @@ class Driver:
                 self.bots.start(name)
 
     async def login(self, login: Login):
-        for other in self.logins.values():
-            other.stop.set()
+        if login.browser is None:
+            for other in self.logins.values():
+                if other.browser is None:
+                    other.stop.set()
         self.logins[login.id] = login
         try:
             account = await asyncio.to_thread(login.run)
@@ -235,10 +256,13 @@ class Driver:
             login.say("done", **account)
 
     async def forget(self, id: str, session: str):
-        """Signs the account out at TikTok and removes its login and the messages ReLttk kept of it."""
+        """Signs the account out at TikTok, unless its login is a browser's, and removes that login and the messages ReLttk kept."""
         self.wanted.discard(session)
         try:
-            if session in qrlogin.list_sessions():
+            if _from_browser(session):
+                self.bots.stop(session)
+                os.remove(os.path.join(SESSIONS, f"{session}.json"))
+            elif session in qrlogin.list_sessions():
                 await self.bots.close(session)
             self._forget_messages(session)
         finally:
@@ -264,7 +288,7 @@ class Driver:
             self.wanted = set(command["run"])
             self.converge()
         elif do == "login":
-            self.spawn(self.login(Login(id, command.get("expect", ""))))
+            self.spawn(self.login(Login(id, command.get("expect", ""), command.get("browser"))))
         elif do == "answer" and id in self.logins:
             self.logins[id].answers.put(command["text"])
         elif do == "cancel" and id in self.logins:

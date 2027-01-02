@@ -6,6 +6,7 @@ import { randomBytes, randomUUID } from "node:crypto";
 import { createInterface } from "node:readline";
 import { z } from "zod";
 
+import type { SiteCookie } from "../browser-sites.ts";
 import { RelttkPartsError } from "./relttk-parts.ts";
 
 export interface RelttkEndpoint { port: number; token: string }
@@ -152,8 +153,9 @@ export function createRelttkProcess({ launch, idleMs = IDLE_MS }: RelttkProcessD
       };
     },
 
-    /** One code from TikTok. `heard` hears each step, the last being "done" or "failed", and nothing once it is cancelled. */
-    login(expect: string, hear: (event: RelttkLoginEvent) => void): { answer(text: string): void; cancel(): void } {
+    /** One code from TikTok or, with `browser`, the login these cookies of a bot's browser hold. `hear` hears each step, the last
+     * being "done" or "failed", and nothing once it is cancelled. */
+    login(expect: string, hear: (event: RelttkLoginEvent) => void, browser?: readonly SiteCookie[]): { answer(text: string): void; cancel(): void } {
       const id = randomUUID();
       const end = () => { logins.delete(id); settle(); };
       logins.set(id, (event) => {
@@ -162,7 +164,7 @@ export function createRelttkProcess({ launch, idleMs = IDLE_MS }: RelttkProcessD
       });
       if (start().fetching) hear({ state: "fetching" });
       // Someone who removed an account and signs in again must not have that removal take the new login.
-      void Promise.allSettled([...forgets.values()].map(({ done }) => done)).then(() => { if (logins.has(id)) send({ do: "login", id, expect }); });
+      void Promise.allSettled([...forgets.values()].map(({ done }) => done)).then(() => { if (logins.has(id)) send({ do: "login", id, expect, ...(browser ? { browser } : {}) }); });
       return {
         answer: (text) => send({ do: "answer", id, text }),
         cancel() {
@@ -173,7 +175,8 @@ export function createRelttkProcess({ launch, idleMs = IDLE_MS }: RelttkProcessD
       };
     },
 
-    /** Signs out of TikTok and removes what ReLttk kept of the account. Resolves once that is done or can't be. */
+    /** Signs out of TikTok, unless the login is a bot's browser's, and removes what ReLttk kept of the account. Resolves once that
+     * is done or can't be. */
     forget(session: string): Promise<void> {
       const id = randomUUID(), { promise, resolve } = settled<void>();
       const timer = setTimeout(() => forgets.get(id)?.finish(), FORGET_MS);
