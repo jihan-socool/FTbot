@@ -9,6 +9,7 @@ import { HelperKeySuggestion } from "./HelperKeySuggestion";
 import { MessageBoundary } from "./MessageBoundary";
 import { SettingsCard } from "./SettingsCard";
 import { TikTokCard } from "./TikTokCard";
+import { TikTokTakeoverCard } from "./messages/TikTokTakeoverCard";
 import { WidgetMessage } from "./widget/WidgetMessage";
 
 export function richRowKind(message: Message): Message["kind"] {
@@ -27,6 +28,8 @@ export function RichMessageRow({ botId, botName, threadId, message, room }: { bo
     <MessageBoundary fallbackText={message.text ?? ""}>
       {message.settingsCard
         ? <SettingsCard message={message} />
+        : message.setupSuggestion?.kind === "tiktokTakeover"
+        ? <TikTokTakeoverCard threadId={threadId} messageId={message.id} offer={message.setupSuggestion} />
         : message.setupSuggestion
         ? <HelperKeySuggestion threadId={threadId} message={message} />
         : message.kind === "burst" && message.burst

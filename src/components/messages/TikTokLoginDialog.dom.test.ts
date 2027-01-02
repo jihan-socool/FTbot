@@ -75,11 +75,11 @@ it("signs in from a code to a connected account, which is started only when aske
   expect(dialog()!.textContent).toContain("Confirm on your phone");
   accounts = [{ ...shop, state: "paused", connection: { state: "off", gaps: [] } }];
   await reaches({ state: "connected", account: "a1", name: "Shop US", username: "shop.test", known: false });
-  expect(dialog()!.textContent).toContain("Account connectedShop US@shop.testIt is paused until you start collecting.");
+  expect(dialog()!.textContent).toContain("Account connectedShop US@shop.testThe main bot watches for new private messages and for comments on every video, sorts them and drafts answers. Nothing is sent.");
   expect(changes()).toEqual([["POST", "/tiktok-login", {}]]);
-  await act(async () => { [...dialog()!.querySelectorAll("button")].find((one) => one.textContent === "Start collecting")!.click(); });
+  await act(async () => { [...dialog()!.querySelectorAll("button")].find((one) => one.textContent === "Take over")!.click(); });
   await settle();
-  expect(changes()[1]).toEqual(["POST", "/accounts/a1/start", {}]);
+  expect(changes()[1]).toEqual(["POST", "/accounts/a1/take-over", {}]);
   expect(dialog()).toBeNull();
   expect(document.querySelector('[data-channel-account="a1"]')!.textContent).toContain("@shop.test");
 });

@@ -47,7 +47,12 @@ describe("signing in to TikTok by its code", () => {
     const added = await account(SHOP);
     expect(added).toMatchObject({ name: "Test shop", state: "paused", relttk: { managed: true, username: "shop.test" }, connection: { state: "off" } });
     expect((await standIn()).run, "a paused account is not connected").toEqual([]);
-    await api(`/accounts/${added.id}/start`, "POST");
+    const offered = async () => (await t.messages(t.main.mainThreadId ?? t.main.threadId)).find((message) => message.setupSuggestion?.kind === "tiktokTakeover");
+    await expect.poll(offered, WAIT).toMatchObject({ role: "bot", text: expect.stringContaining("Want me to take over"), setupSuggestion: { signedIn: "account", name: "Test shop" } });
+    expect((await account(SHOP)).state, "the main bot only asks").toBe("paused");
+    await api("/offer", "POST", { threadId: t.main.mainThreadId ?? t.main.threadId, messageId: (await offered()).id, yes: true });
+    expect(await account(SHOP)).toMatchObject({ state: "running", allVideos: true, collect: { direct_message: true, comment: true } });
+    expect((await offered()).setupSuggestion.answer).toBe("done");
     await reading(SHOP, "connected");
     await standIn({ message: { session: SHOP.userId, id: "first", text: PRAISE } });
     expect((await t.settled("first")).state).toBe("archived");

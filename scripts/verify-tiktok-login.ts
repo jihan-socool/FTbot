@@ -103,7 +103,7 @@ try {
   await standIn({ accept: SHOP });
   await reaches("connected");
   await shot("08-connected");
-  await press("Start collecting", dialog);
+  await press("Take over", dialog);
   const shop = page.locator("[data-channel-account]").filter({ hasText: "@shop.test" });
   await shop.getByText("Connected", { exact: true }).waitFor();
   await shot("09-account-collecting");
@@ -145,7 +145,7 @@ try {
   await shot("15-choose-browser");
   await press(bot!.name, dialog);
   await reaches("connected");
-  await press("Start collecting", dialog);
+  await press("Take over", dialog);
   await reader.getByText("Connected", { exact: true }).waitFor();
   await standIn({ end: SECOND });
   await reader.getByText("Needs a new sign-in").waitFor();
@@ -153,7 +153,6 @@ try {
   await shot("16-browser-signed-out");
   signInBrowser(bot!.id, `${SECOND}.second`);
   await reader.getByText("Connected", { exact: true }).waitFor({ timeout: 60_000 });
-  await reader.getByRole("switch", { name: "All videos on this account" }).click();
   await reader.getByText("1 found. The ones you post later are added by themselves.").waitFor({ timeout: 60_000 });
   await shot("17-goes-on-with-all-videos");
 
@@ -174,6 +173,17 @@ try {
   await dialog.getByRole("button", { name: bot!.name, exact: true }).waitFor();
   await shot("23-choose-browser-zh-narrow");
   await press("取消", dialog);
+
+  await look("zh", "daylight", { width: 1180, height: 820 });
+  const offer = page.locator('[data-tiktok-takeover="open"]');
+  await offer.waitFor();
+  assert.equal(await page.locator('[data-tiktok-takeover="done"]').count(), 2, "An account taken over in the sign-in needs no answer");
+  await offer.scrollIntoViewIfNeeded();
+  await shot("24-offer-in-chat-zh");
+  await offer.getByRole("button", { name: "接管", exact: true }).click();
+  await offer.waitFor({ state: "detached" });
+  await shot("25-taken-over-zh");
+  assert.equal((await api("GET", "/api/inbound")).accounts.every((one: { state: string; allVideos?: boolean }) => one.state === "running" && one.allVideos), true);
 
   const said = heard.join("\n"), html = await page.content();
   for (const secret of ["stand-in-login-", `${SECOND}.`, "sessionid", '"token"', '"port"']) for (const place of [said, html]) assert.equal(place.includes(secret), false, `${secret} reached the page`);

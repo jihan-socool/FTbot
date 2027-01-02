@@ -437,6 +437,10 @@ export type CardAnswerer = (
 /** Opens every compaction summary written without a model (recent excerpts only); the chat labels stored records by it. */
 export const EXCERPT_SUMMARY_HEADER = "Historical excerpts in chronological order; newer corrections override older requests. These excerpts may omit earlier details.";
 
+/** The main bot offering to look after a TikTok account someone just signed in to (server/inbound/takeover.ts). `name` is the
+ * account's, or the bot's when only its browser is signed in. */
+export interface TikTokTakeoverOffer { kind: "tiktokTakeover"; signedIn: "account" | "browser"; name: string; answer?: "working" | "done" | "notNow"; /** Why connecting failed; the offer stands. */ problem?: string }
+
 /** One transcript line, serialized as stored. */
 export interface WireMessage extends ServerTextLine, HelperIntroField, SetupCardFields, WaitLineField, CheckBackLineField, HandoffStatusField, BugReportField {
   roomRequest?: { id: string; phase: "request" | "result" };
@@ -468,7 +472,7 @@ export interface WireMessage extends ServerTextLine, HelperIntroField, SetupCard
    * data, never as its own words, and never edited by a bot. */
   serverCard?: true;
   /** A setup suggestion the device renders in its own words (server/host/helper-suggestion.ts); `text` is the English. */
-  setupSuggestion?: { kind: "helperKey"; answer?: "notNow" };
+  setupSuggestion?: { kind: "helperKey"; answer?: "notNow" } | TikTokTakeoverOffer;
   /** A setting's own control, drawn in chat by a device that has it (app_settings show_card); `text` is the English for
    * every other client. */
   settingsCard?: import("./app-settings.ts").SettingsCardData;

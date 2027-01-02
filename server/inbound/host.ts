@@ -23,6 +23,7 @@ import { RELTTK_DRIVER, relttkEnvironment, relttkParts, relttkPython } from "./r
 import { createRelttkProcess, type RelttkLaunch } from "./relttk-process.ts";
 import { simulatedSource, type InboundSources } from "./source.ts";
 import { openInboundStore } from "./store.ts";
+import { createTakeover } from "./takeover.ts";
 import { createTikTokBrowsers, type BotBrowsers, type TikTokBrowsers } from "./tiktok-browsers.ts";
 import { createTikTokLogins } from "./tiktok-login.ts";
 
@@ -97,7 +98,9 @@ export interface InboundHostDeps {
   workspace: string;
   /** Why this server has no Message Center (a Cloud); null on the person's own computer. */
   unavailable: string | null;
-  store: Pick<Store, "bot" | "bots" | "messagesFor" | "onChange">;
+  store: Pick<Store, "bot" | "bots" | "messagesFor" | "onChange" | "appendMessage" | "patchMessage" | "patchTask">;
+  mainThread(botId: string): string | undefined;
+  threadBusy(botId: string, threadId: string): boolean;
   registry: Pick<ProviderRegistry, "get" | "lastSnapshot">;
   runs: InboundListenerDeps["runs"];
   crm: () => CrmStore;
@@ -158,7 +161,7 @@ export function createInboundHost(deps: InboundHostDeps): InboundHost {
     if (!service) {
       service = createInboundListener({
         store: openInboundStore(dataDir, deps.workspace), sources, simulation: Boolean(testKey), mainBot: main, botName: (id) => store.bot(id)?.name, hold, runs: deps.runs, assignments,
-        customers: inboundCustomers(deps.crm), changed: deps.broadcast,
+        customers: inboundCustomers(deps.crm), changed: () => { takeover.settle(); deps.broadcast(); },
         language: () => new Intl.DisplayNames("en", { type: "language" }).of(deps.language(main()?.threadId ?? "") ?? "en") ?? "English",
         held: ({ text }) => { const bot = main(); if (bot) deps.notify(buildNotification("routine-deferred", bot, bot.threadId, line(bot, "server.inbound.waiting", { why: text }))); },
         wroteAgain: ({ sender }) => { const bot = main(); if (bot) deps.notify(buildNoticeNotification(bot, bot.threadId, line(bot, "server.inbound.wroteAgain", { name: sender }))); },
@@ -172,17 +175,29 @@ export function createInboundHost(deps: InboundHostDeps): InboundHost {
     if (change.type.startsWith("bot")) existing()?.drain();
     else if ((change.type === "message" || change.type === "message.patch") && change.message.handoff) existing()?.handoffsChanged();
   });
-  const logins = createTikTokLogins({ process: relttk, cookies: browsers.cookies, connect: (found) => make().signedIn(found), changed: deps.broadcast });
+  const takeover = createTakeover({
+    dataDir, store, mainBot: main, mainThread: deps.mainThread, threadBusy: deps.threadBusy, browsers: unavailable ? { ...browsers, visited() {} } : browsers,
+    line: (threadId, name) => serverLine(deps.language(threadId), "server.inbound.offer", { name }),
+    posted: (bot, threadId, text) => deps.notify(buildNotification("question", bot, threadId, text)),
+    accounts: () => (unavailable ? [] : existing()?.accounts() ?? []), signedIn: (found) => make().signedIn(found).account, takeOver: (account) => make().takeOver(account),
+    lookMs: 20_000 * (Number(process.env.OMB_INBOUND_TIME_SCALE) || 1),
+  });
+  const logins = createTikTokLogins({ process: relttk, cookies: browsers.cookies, changed: deps.broadcast, connect(found) {
+    const signed = make().signedIn(found);
+    if (!signed.known) takeover.offer(found.accountId, { account: signed.account.id, name: signed.account.name });
+    return signed;
+  } });
   return {
-    routes: createInboundRoutes({ unavailable, existing, make, logins, browsers: browsers.signedIn, personName: deps.personName, testKey }),
+    routes: createInboundRoutes({ unavailable, existing, make, logins, browsers: browsers.signedIn, takeover, personName: deps.personName, testKey }),
     existing,
     open() {
       if (up) return;
       up = true;
       if (service) service.open(); else existing();
+      takeover.open();
       if (!unavailable) relttk.forgetOthers((service?.accounts() ?? []).filter((account) => account.relttk?.managed).map((account) => account.accountId));
     },
-    close() { up = false; logins.end(); service?.close(); relttk.stop(); },
+    close() { up = false; logins.end(); takeover.close(); service?.close(); relttk.stop(); },
     woke: (threadId) => deps.runs.listRuns().some((run) => run.threadId === threadId && isInboundRun(run)),
     refusesRoute(threadId, method, path) {
       if (inboundRouteRefused(method, path)) return { status: 403, error: INBOUND_REFUSAL };

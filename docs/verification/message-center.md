@@ -73,6 +73,15 @@ built-in browser already has, so nothing is scanned. `GET …/tiktok-browsers` l
 
 Checking for messages uses no model, however an account is signed in: the main bot runs only once a new message was kept.
 
+**The offer.** When an account is new, the main bot asks in its own chat whether to take it over, with **Take over** and
+**Not now** (`server/inbound/takeover.ts`). The sign-in window has the same button. Taking over starts private messages and the
+comments on every video; it drafts and never sends. `POST …/offer` answers the card and
+`POST …/accounts/:id/take-over` does the same for an account.
+
+- **Also after a sign-in in a bot's browser.** While such a browser connects to tiktok.com, and for ten minutes after, FTbot
+  looks every 20 seconds whether it is signed in. No other browser is looked at. Nothing goes to ReLttk before the offer is taken up.
+- **Once for each account,** kept in `inbound-offers.json`. After Not now it is never offered again; Channels still has it all.
+
 **All videos.** An account FTbot signed in to can watch every video it has, up to 1,000, in place of chosen ones
 (`PATCH …/accounts/:id` with `{allVideos: true}`). TikTok's list of videos says how many comments each has, and only videos
 where that number changed have their comments read. It looks every ten minutes.
@@ -152,6 +161,7 @@ a login TikTok ended, a restart and a change over from by hand. `server/inbound/
 real pinned ReLttk against a stand-in for TikTok's network; without `OMB_TEST_RELTTK_PARTS` it is skipped, as in CI.
 `scripts/verify-tiktok-login.ts` goes through the same steps in the real app.
 
+`server/inbound/takeover.test.ts` and `src/components/messages/TikTokTakeoverCard.dom.test.ts` cover the offer.
 `server/message-center-browser.e2e.test.ts` connects with a closed browser's saved state: no other site's cookies reach the
 stand-in, checks with nothing new start no run, a message starts one, a new login in the browser is taken up without a click,
 and removing the account signs nothing out.
