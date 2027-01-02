@@ -59,7 +59,7 @@ its own small program, `server/inbound/relttk/driver.py`, which calls ReLttk's o
   messages ReLttk kept.
 
 **With a bot's browser.** Message Center → Channels → **Use a bot's browser** reads an account with the TikTok login a bot's
-built-in browser already has, so nothing is scanned. `GET /api/inbound/tiktok-browsers` lists the browsers that have one, and
+built-in browser already has, so nothing is scanned. `GET …/tiktok-browsers` lists the browsers that have one, and
 `POST …/tiktok-login` with `{browser: <bot id>}` connects it, paused.
 
 - **Only TikTok's cookies** leave the browser's saved state (`siteCookies` in `server/browser-sites.ts`), and only for the ReLttk
