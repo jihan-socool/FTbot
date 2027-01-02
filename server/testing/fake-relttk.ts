@@ -6,14 +6,15 @@ import { WebSocketServer, type WebSocket } from "ws";
 
 export const FAKE_RELTTK_TOKEN = "fake-relttk-token";
 
-export interface FakeComment { id: string; uid: string; text: string; nickname: string; username: string; time: number; replies: number }
+export interface FakeComment { id: string; uid: string; text: string; nickname: string; username: string; time: number; replies: number; /** The one video it is on; without it, on every video. */ video?: string }
+export interface FakeVideo { id: string; title: string; comments: number }
 type Message = Record<string, unknown> & { conv_id: string; server_id: string; time: number };
 
 export async function startFakeRelttk(account: string, session = "shop", at = 0) {
   const requests: string[] = [];
   const status = { session, user_id: account, connected: true, needs_login: false };
   const chats = new Map<string, Message[]>();
-  const comments: FakeComment[] = [];
+  const comments: FakeComment[] = [], videos: FakeVideo[] = [];
   const sockets = new Set<WebSocket>();
   let signedIn = true, failing = false, requestCount = 0;
 
@@ -32,7 +33,9 @@ export async function startFakeRelttk(account: string, session = "shop", at = 0)
       const newest = [...chats.get(url.searchParams.get("conv_id")!) ?? []].reverse(), from = Number(url.searchParams.get("cursor")), count = Number(url.searchParams.get("count"));
       return json(200, { messages: newest.slice(from, from + count), next_cursor: from + count, has_more: newest.length > from + count });
     }
-    if (/^\/api\/items\/\d+\/comments$/.test(url.pathname)) return json(200, { comments: comments.slice(0, Math.min(200, Number(url.searchParams.get("count")))) });
+    const item = /^\/api\/items\/(\d+)\/comments$/.exec(url.pathname)?.[1];
+    if (item) return json(200, { comments: comments.filter(({ video }) => !video || video === item).slice(0, Math.min(200, Number(url.searchParams.get("count")))) });
+    if (/^\/api\/profiles\/[^/]+\/videos$/.test(url.pathname)) return json(200, { videos: videos.slice(0, Number(url.searchParams.get("count"))) });
     json(404, { error: "Not Found" });
   });
   const stream = new WebSocketServer({ noServer: true });
@@ -52,7 +55,7 @@ export async function startFakeRelttk(account: string, session = "shop", at = 0)
   const down = async () => { for (const socket of sockets) socket.terminate(); server.closeAllConnections(); await new Promise((resolve) => server.close(resolve)); };
 
   return {
-    port, requests, comments, close: down, down,
+    port, requests, comments, videos, close: down, down,
     up: () => listen(port),
     status(change: Partial<typeof status>) { Object.assign(status, change); say("status", status); },
     signedIn(on: boolean) { signedIn = on; },

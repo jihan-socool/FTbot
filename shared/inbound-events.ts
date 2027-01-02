@@ -29,7 +29,7 @@ interface InboundEventBase {
 }
 export type InboundEvent =
   | (InboundEventBase & { type: "direct_message"; conversationId: string })
-  | (InboundEventBase & { type: "comment"; videoId: string });
+  | (InboundEventBase & { type: "comment"; videoId: string; /** What the source calls a video nobody chose by hand. */ videoTitle?: string });
 
 /** What became of one event: "self" was written by the account itself, "off" is of a kind this account does not collect.
  * Neither is kept. */
@@ -52,6 +52,8 @@ export interface InboundAccount {
   collect: Record<InboundKind, boolean>;
   /** The videos whose comments count. */
   videos: InboundVideo[];
+  /** Comments on every video the account has, and on each it posts later, count instead. Only for an account FTbot signed in to. */
+  allVideos?: boolean;
   relttk?: RelttkAccess;
   state: "running" | "paused";
   createdAt: number;
@@ -62,6 +64,8 @@ export interface InboundAccount {
 export interface InboundConnection {
   state: "off" | "connecting" | "connected" | "login_required" | "retrying";
   detail?: string;
+  /** How many videos an account with `allVideos` was last seen to have. */
+  videos?: number;
   /** The last time everything the source can read had been read. */
   lastSyncAt?: number;
   retryAt?: number;

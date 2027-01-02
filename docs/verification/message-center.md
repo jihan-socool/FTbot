@@ -51,7 +51,7 @@ its own small program, `server/inbound/relttk/driver.py`, which calls ReLttk's o
   are not fetched.
 - **One process for every account** (`server/inbound/relttk-process.ts`). It starts with the first sign-in or collecting
   account, listens on a loopback port the system picks, ends when FTbot does, and a minute after nothing needs it.
-- **What stays out of sight.** Its key is new at every start and is passed on stdin, never on disk. It serves the five
+- **What stays out of sight.** Its key is new at every start and is passed on stdin, never on disk. It serves the six
   reads FTbot makes and nothing else. TikTok logins stay in `relttk/state/session/`, owner only on macOS and Linux. They are never
   answered, logged or backed up, so a restored workspace needs a new sign-in.
 - **The same account twice** is one account: it keeps its name, videos and messages. One added by hand changes over to
@@ -73,6 +73,11 @@ built-in browser already has, so nothing is scanned. `GET …/tiktok-browsers` l
 
 Checking for messages uses no model, however an account is signed in: the main bot runs only once a new message was kept.
 
+**All videos.** An account FTbot signed in to can watch every video it has, up to 1,000, in place of chosen ones
+(`PATCH …/accounts/:id` with `{allVideos: true}`). TikTok's list of videos says how many comments each has, and only videos
+where that number changed have their comments read. It looks every ten minutes.
+Comments from before it was turned on count as old. A comment that comes while another is deleted shows with the next one.
+
 **By hand.** Under Advanced settings an account can still be read through a ReLttk the owner runs, by port, session name
 and API token. That token, which controls the whole account, is kept in `relttk-token` (owner only, never answered,
 logged or backed up).
@@ -83,7 +88,7 @@ reply, accept a request or mark a chat read. ReLttk keeps the account's last 1,0
 What it does not see:
 
 - **Message requests.** A stranger's first DM waits in TikTok until someone accepts it there. The status says how many wait.
-- **Some comments.** Up to ten chosen videos, read once a minute, at most 200 comments each and no replies. Comments that exist at the
+- **Some comments.** Up to ten chosen videos, read every ten minutes, at most 200 comments each and no replies. TikTok sorts them, so on a busy video a new one may never show. Comments that exist at the
   first read count as old. The status says when the limit is reached or replies were added.
 - **Long breaks.** After every reconnect, and every ten minutes, private chats are read back, at most 200 messages each.
   What was older is listed under `connection.gaps`.

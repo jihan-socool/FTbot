@@ -15,12 +15,14 @@ export type StandInStep =
   | { accept: { userId: string; username: string; name: string } }
   /** TikTok ended this account's login. */
   | { end: string }
-  | { message: { session: string; id: string; text: string } };
+  | { message: { session: string; id: string; text: string } }
+  /** Someone commented on this video, which every account here has. */
+  | { comment: { video: string; id: string; text: string } };
 export interface StandInSeen { login: { id: string; expect: string } | null; codes: number; answers: string[]; cancelled: number; run: string[]; forgotten: string[]; /** Accounts signed out at TikTok. */ signedOut: string[]; /** Each login taken from a browser: the sites and names of its cookies. */ browsers: string[][]; requests: string[] }
 
 const state = process.argv[2]!, sessions = join(state, "session");
 const seen: StandInSeen = { login: null, codes: 0, answers: [], cancelled: 0, run: [], forgotten: [], signedOut: [], browsers: [], requests: [] };
-const ended = new Set<string>(), sockets = new Set<WebSocket>(), chats = new Map<string, Record<string, unknown>[]>();
+const ended = new Set<string>(), sockets = new Set<WebSocket>(), chats = new Map<string, Record<string, unknown>[]>(), comments: { video: string; id: string; text: string; at: number }[] = [];
 let token = "";
 
 const say = (what: string, more: object = {}) => process.stdout.write(`${JSON.stringify({ say: what, ...more })}\n`);
@@ -59,6 +61,7 @@ function control(what: StandInStep): void {
     chats.set(session, [...chats.get(session) ?? [], message]);
     return push("message", session, message);
   }
+  if ("comment" in what) { comments.push({ ...what.comment, at: Date.now() }); return; }
   const { accept } = what;
   if (seen.login?.expect && seen.login.expect !== accept.userId) return over({ state: "failed", why: "other-account", username: accept.username });
   writeFileSync(file(accept.userId), JSON.stringify({ sessionid: `stand-in-login-${accept.userId}` }), { mode: 0o600 });
@@ -88,7 +91,9 @@ const server = createServer(async (req, res) => {
   }
   if (url.pathname === "/api/conversations") return json(200, { conversations: url.searchParams.get("type") === "requests" || !messages.length ? [] : [{ conv_id: messages[0]!.conv_id, name: "Minh", last_time: messages.at(-1)!.time }] });
   if (url.pathname === "/api/messages/history") return json(200, { messages: [...messages].reverse(), next_cursor: 0, has_more: false });
-  if (/^\/api\/items\/\d+\/comments$/.test(url.pathname)) return json(200, { comments: [] });
+  const on = /^\/api\/items\/(\d+)\/comments$/.exec(url.pathname)?.[1];
+  if (on) return json(200, { comments: comments.filter(({ video }) => video === on).map(({ id, text, at }) => ({ id, uid: "300", nickname: "Lan", text, time: Math.floor(at / 1_000), replies: 0 })) });
+  if (/^\/api\/profiles\/[^/]+\/videos$/.test(url.pathname)) return json(200, { videos: [...new Set(["7300000000000000001", ...comments.map(({ video }) => video)])].map((id) => ({ id, title: `Video ${id.slice(-1)}`, comments: comments.filter(({ video }) => video === id).length })) });
   json(404, {});
 });
 const stream = new WebSocketServer({ noServer: true });

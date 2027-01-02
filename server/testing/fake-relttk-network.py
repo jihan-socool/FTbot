@@ -81,6 +81,13 @@ def tiktok(method: str, url: str, body: bytes | None = None) -> Answer:
         return Answer({"data": {"user_id_str": user, "username": now.get("username", "shop.test"), "screen_name": "Test shop"}})
     if at == "/passport/token/beat/web":
         return Answer({"message": "error", "data": {"name": "session_expired"}} if now.get("closed") else {"message": "success"})
+    if at == "/api/user/detail":
+        return Answer({"userInfo": {"user": {"secUid": "own"}}})
+    if at == "/api/post/item_list":
+        start = int(urllib.parse.parse_qs(urllib.parse.urlsplit(url).query)["cursor"][0])
+        # As TikTok answers: 30 a page, each with far more than is asked for here.
+        return Answer({"statusCode": 0, "cursor": str(start + 30), "hasMore": start + 30 < 45, "itemList": [
+            {"id": f"73{n:017}", "desc": f"Video {n}", "author": {"uniqueId": "shop.test"}, "stats": {"commentCount": n, "playCount": 9}} for n in range(start, min(45, start + 30))]})
     if at == "/tiktok/v1/im/user/profile":
         return Answer({"status_code": 0, "users": []})
     return Answer({})

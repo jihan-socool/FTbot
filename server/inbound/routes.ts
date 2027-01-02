@@ -19,7 +19,7 @@ const ACCOUNT = /^\/accounts\/([\w-]{1,64})(?:\/(start|pause|events))?$/;
 const LOGIN = /^\/tiktok-login\/([\w-]{1,64})(?:\/(answer))?$/;
 const CONVERSATION = /^\/conversations\/([\w-]{1,64})(?:\/(seen|take|give-back|resolve|archive|reopen|retry|convert|unlink|link|notes))?$/;
 
-const accountPatch = inboundAccountInputSchema.pick({ name: true, collect: true, videos: true }).partial().strict();
+const accountPatch = inboundAccountInputSchema.pick({ name: true, collect: true, videos: true, allVideos: true }).partial().strict();
 const loginSchema = z.object({ account: z.string().min(1).max(64).optional(), browser: z.string().min(1).max(128).optional() }).strict();
 const loginAnswerSchema = z.union([
   z.object({ method: z.number().int().min(0).max(9) }).strict(), z.object({ code: z.string().trim().regex(/^[0-9A-Za-z]{4,10}$/) }).strict(),
